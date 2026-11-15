@@ -3,7 +3,7 @@
  * Weekly schedule grid for tutors to manage availability
  */
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import {
   Calendar,
   Sun,
@@ -21,44 +21,29 @@ import { Badge } from '@/components/ui/badge'
 import { cn } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { useToast } from '@/components/ui/toaster'
+import { getAvailability, updateAvailability, type Availability } from '@/services/availabilityService'
 
-type TimeSlot = 'morning' | 'afternoon' | 'evening'
 type DayOfWeek = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday'
-
-type DayAvailability = {
-  morning: boolean
-  afternoon: boolean
-  evening: boolean
-}
-
-type Availability = Record<DayOfWeek, DayAvailability>
 
 const days: DayOfWeek[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 const dayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const dayFullLabels = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
-const slots: { id: TimeSlot; label: string; icon: React.ReactNode; time: string }[] = [
+const slots: { id: 'morning' | 'afternoon' | 'evening'; label: string; icon: React.ReactNode; time: string }[] = [
   { id: 'morning', label: 'Morning', icon: <Sun className="w-4 h-4" />, time: '8AM - 12PM' },
   { id: 'afternoon', label: 'Afternoon', icon: <Coffee className="w-4 h-4" />, time: '12PM - 5PM' },
   { id: 'evening', label: 'Evening', icon: <Moon className="w-4 h-4" />, time: '5PM - 10PM' },
 ]
 
-const initialAvailability: Availability = {
-  monday: { morning: false, afternoon: true, evening: true },
-  tuesday: { morning: true, afternoon: false, evening: true },
-  wednesday: { morning: false, afternoon: true, evening: true },
-  thursday: { morning: true, afternoon: false, evening: true },
-  friday: { morning: false, afternoon: true, evening: false },
-  saturday: { morning: true, afternoon: true, evening: false },
-  sunday: { morning: false, afternoon: false, evening: false },
-}
-
 export function MyAvailability() {
   const { user } = useAuth()
   const { toast } = useToast()
-  const [availability, setAvailability] = useState<Availability>(initialAvailability)
+  const [availability, setAvailability] = useState<Availability>({})
+  const [originalAvailability, setOriginalAvailability] = useState<Availability>({})
   const [hasChanges, setHasChanges] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   // Check if user has tutor role
   if (user?.role !== 'tutor' && user?.role !== 'both') {
@@ -75,12 +60,33 @@ export function MyAvailability() {
     )
   }
 
-  const toggleSlot = (day: DayOfWeek, slot: TimeSlot) => {
+  // Load availability on mount
+  useEffect(() => {
+    const loadAvailability = async () => {
+      setLoading(true)
+      setError(null)
+      try {
+        const response = await getAvailability()
+        if (response.availability) {
+          setAvailability(response.availability)
+          setOriginalAvailability(JSON.parse(JSON.stringify(response.availability)))
+        }
+      } catch (err) {
+        console.error('Failed to load availability:', err)
+        setError('Failed to load availability. Please try again.')
+      } finally {
+        setLoading(false)
+      }
+    }
+    loadAvailability()
+  }, [])
+
+  const toggleSlot = (day: DayOfWeek, slot: 'morning' | 'afternoon' | 'evening') => {
     setAvailability((prev) => ({
       ...prev,
       [day]: {
         ...prev[day],
-        [slot]: !prev[day][slot],
+        [slot]: !prev[day]?.[slot],
       },
     }))
     setHasChanges(true)
@@ -89,19 +95,20 @@ export function MyAvailability() {
   const handleSave = async () => {
     setSaving(true)
     try {
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+      const response = await updateAvailability({ availability })
+      setAvailability(response.availability)
+      setOriginalAvailability(JSON.parse(JSON.stringify(response.availability)))
+      setHasChanges(false)
       toast({
         title: 'Availability Saved',
         description: 'Your weekly schedule has been updated.',
         variant: 'success',
         onClose: () => {},
       })
-      setHasChanges(false)
     } catch (error) {
       toast({
         title: 'Save Failed',
-        description: 'Something went wrong. Please try again.',
+        description: error instanceof Error ? error.message : 'Something went wrong. Please try again.',
         variant: 'error',
         onClose: () => {},
       })
@@ -111,11 +118,11 @@ export function MyAvailability() {
   }
 
   const handleReset = () => {
-    setAvailability(initialAvailability)
+    setAvailability(JSON.parse(JSON.stringify(originalAvailability)))
     setHasChanges(false)
     toast({
       title: 'Reset Complete',
-      description: 'Availability reset to default schedule.',
+      description: 'Availability reset to saved schedule.',
       variant: 'default',
       onClose: () => {},
     })
@@ -124,9 +131,11 @@ export function MyAvailability() {
   const getActiveSlotsCount = () => {
     let count = 0
     Object.values(availability).forEach((day) => {
-      Object.values(day).forEach((active) => {
-        if (active) count++
-      })
+      if (day) {
+        Object.values(day).forEach((active) => {
+          if (active) count++
+        })
+      }
     })
     return count
   }
@@ -138,6 +147,30 @@ export function MyAvailability() {
     return (dayIndex + 1) % 7 === today
   }
 
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-8 h-8 border-4 border-sl-accent-primary border-t-transparent rounded-full animate-spin" />
+          <p className="text-sl-text-secondary">Loading availability...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <Card className="text-center py-12">
+        <CardContent>
+          <Calendar className="w-12 h-12 text-sl-error mx-auto mb-4" />
+          <h3 className="text-lg font-medium text-sl-text-primary mb-2">Error</h3>
+          <p className="text-sl-text-secondary mb-4">{error}</p>
+          <Button onClick={() => window.location.reload()}>Retry</Button>
+        </CardContent>
+      </Card>
+    )
+  }
+
   return (
     <div className="space-y-6 animate-in slide-up">
       {/* Header */}
@@ -147,7 +180,7 @@ export function MyAvailability() {
           <p className="text-sl-text-secondary mt-1">Set your weekly availability for tutoring sessions</p>
         </div>
         <div className="flex gap-3">
-          <Button variant="secondary" onClick={handleReset} disabled={saving}>
+          <Button variant="secondary" onClick={handleReset} disabled={saving || !hasChanges}>
             <RotateCcw className="w-4 h-4 mr-2" />
             Reset
           </Button>
@@ -181,7 +214,7 @@ export function MyAvailability() {
               </div>
               <div>
                 <p className="text-2xl font-bold text-sl-text-primary">
-                  {days.filter((d) => availability[d].morning || availability[d].afternoon || availability[d].evening).length}
+                  {days.filter((d) => availability[d]?.morning || availability[d]?.afternoon || availability[d]?.evening).length}
                 </p>
                 <p className="text-sm text-sl-text-secondary">Active Days</p>
               </div>
@@ -257,7 +290,7 @@ export function MyAvailability() {
                 </tr>
               </thead>
               <tbody>
-                {slots.map((slot) => (
+                {slots.map((slot: { id: 'morning' | 'afternoon' | 'evening'; label: string; icon: React.ReactNode; time: string }) => (
                   <tr key={slot.id} className="border-b border-sl-border/50 last:border-0">
                     <th className="w-32 p-3 text-left font-medium text-sl-text-secondary" scope="row">
                       <div className="flex items-center gap-3">
@@ -278,15 +311,15 @@ export function MyAvailability() {
                           className={cn(
                             'w-full h-10 rounded-xl transition-all duration-200',
                             'focus:outline-none focus:ring-2 focus:ring-sl-accent-primary focus:ring-offset-2 focus:ring-offset-sl-bg-main',
-                            availability[day][slot.id]
+                            availability[day]?.[slot.id]
                               ? 'bg-sl-success/20 hover:bg-sl-success/30 border border-sl-success/30'
                               : 'bg-sl-bg-input hover:bg-sl-bg-secondary border border-sl-border',
                             isToday(day) && 'ring-1 ring-sl-accent-primary/30'
                           )}
-                          aria-label={`${dayFullLabels[days.indexOf(day)]} ${slot.label}: ${availability[day][slot.id] ? 'Available' : 'Unavailable'}`}
-                          aria-pressed={availability[day][slot.id]}
+                          aria-label={`${dayFullLabels[days.indexOf(day)]} ${slot.label}: ${availability[day]?.[slot.id] ? 'Available' : 'Unavailable'}`}
+                          aria-pressed={availability[day]?.[slot.id] || false}
                         >
-                          {availability[day][slot.id] ? (
+                          {availability[day]?.[slot.id] ? (
                             <CheckCircle className="w-5 h-5 text-sl-success mx-auto" />
                           ) : (
                             <XCircle className="w-5 h-5 text-sl-border mx-auto" />
@@ -353,7 +386,7 @@ export function MyAvailability() {
                   if (['saturday', 'sunday'].includes(day)) {
                     return [day, { morning: true, afternoon: true, evening: false }]
                   }
-                  return [day, availability[day]]
+                  return [day, availability[day] || { morning: false, afternoon: false, evening: false }]
                 })
               ) as Availability
               setAvailability(newAvail)

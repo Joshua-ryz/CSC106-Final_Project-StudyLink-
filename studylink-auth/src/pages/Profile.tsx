@@ -3,7 +3,7 @@
  * View and edit user profile information
  */
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import {
   User,
@@ -28,6 +28,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useToast } from '@/components/ui/toaster'
+import { getProfile, updateProfile, updateTutorProfile, type UserProfile, type UpdateProfileRequest, type UpdateTutorProfileRequest } from '@/services/profileService'
 
 const profileSchema = z.object({
   fullName: z.string().min(2, 'Full name must be at least 2 characters').max(100),
@@ -51,6 +52,9 @@ export function Profile() {
   const { toast } = useToast()
   const [isEditing, setIsEditing] = useState(false)
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [profileData, setProfileData] = useState<UserProfile | null>(null)
 
   const {
     register,
@@ -60,8 +64,8 @@ export function Profile() {
   } = useForm<ProfileFormData>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
-      fullName: user?.fullName || '',
-      course: user?.course || '',
+      fullName: '',
+      course: '',
       bio: '',
       subjects: '',
       hourlyRate: '',
@@ -71,10 +75,46 @@ export function Profile() {
 
   const isTutor = user?.role === 'tutor' || user?.role === 'both'
 
+  // Load profile data on mount
+  useEffect(() => {
+    const loadProfile = async () => {
+      setLoading(true)
+      try {
+        const profile = await getProfile()
+        setProfileData(profile)
+        // Set form values
+        reset({
+          fullName: profile.fullName || '',
+          course: profile.course || '',
+          bio: profile.tutorProfile?.bio || profile.bio || '',
+          subjects: profile.tutorProfile?.subjects.join(', ') || '',
+          hourlyRate: profile.tutorProfile?.hourlyRate?.toString() || '',
+          expertise: profile.tutorProfile?.expertise || 'intermediate',
+        })
+      } catch (err) {
+        console.error('Failed to load profile:', err)
+        toast({
+          title: 'Error',
+          description: 'Failed to load profile. Please refresh the page.',
+          variant: 'error',
+          onClose: () => {},
+        })
+      } finally {
+        setLoading(false)
+      }
+    }
+    loadProfile()
+  }, [reset, toast])
+
   const onSubmit = async (data: ProfileFormData) => {
+    setSaving(true)
     try {
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+      // Update basic profile
+      const profileUpdate: UpdateProfileRequest = {
+        fullName: data.fullName,
+        course: data.course,
+      }
+      await updateProfile(profileUpdate)
 
       // Update local auth state
       updateUser({
@@ -82,7 +122,19 @@ export function Profile() {
         course: data.course,
       })
 
+      // Update tutor profile if applicable
+      if (isTutor) {
+        const tutorUpdate: UpdateTutorProfileRequest = {
+          subjects: (data.subjects || '').split(',').map(s => s.trim()).filter(Boolean),
+          expertise: data.expertise as 'beginner' | 'intermediate' | 'advanced',
+          bio: data.bio,
+          hourlyRate: data.hourlyRate ? parseFloat(data.hourlyRate) : undefined,
+        }
+        await updateTutorProfile(tutorUpdate)
+      }
+
       setIsEditing(false)
+      setSaving(false)
       toast({
         title: 'Profile Updated',
         description: 'Your profile has been saved successfully.',
@@ -90,9 +142,10 @@ export function Profile() {
         onClose: () => {},
       })
     } catch (error) {
+      setSaving(false)
       toast({
         title: 'Update Failed',
-        description: 'Something went wrong. Please try again.',
+        description: error instanceof Error ? error.message : 'Something went wrong. Please try again.',
         variant: 'error',
         onClose: () => {},
       })
@@ -100,14 +153,16 @@ export function Profile() {
   }
 
   const handleCancel = () => {
-    reset({
-      fullName: user?.fullName || '',
-      course: user?.course || '',
-      bio: '',
-      subjects: '',
-      hourlyRate: '',
-      expertise: 'intermediate',
-    })
+    if (profileData) {
+      reset({
+        fullName: profileData.fullName || '',
+        course: profileData.course || '',
+        bio: profileData.tutorProfile?.bio || profileData.bio || '',
+        subjects: profileData.tutorProfile?.subjects.join(', ') || '',
+        hourlyRate: profileData.tutorProfile?.hourlyRate?.toString() || '',
+        expertise: profileData.tutorProfile?.expertise || 'intermediate',
+      })
+    }
     setIsEditing(false)
     setAvatarPreview(null)
   }
@@ -124,6 +179,19 @@ export function Profile() {
   }
 
   const initials = getInitials(user?.fullName || 'U')
+
+  if (loading) {
+    return (
+      <div className="max-w-3xl mx-auto space-y-6 animate-in slide-up">
+        <div className="flex items-center justify-center min-h-[40vh]">
+          <div className="flex flex-col items-center gap-4">
+            <div className="w-8 h-8 border-4 border-sl-accent-primary border-t-transparent rounded-full animate-spin" />
+            <p className="text-sl-text-secondary">Loading profile...</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="max-w-3xl mx-auto space-y-6 animate-in slide-up">
@@ -222,7 +290,7 @@ export function Profile() {
             Profile Information
           </CardTitle>
           {isEditing ? (
-            <Button type="submit" form="profile-form" loading={isSubmitting}>
+            <Button type="submit" form="profile-form" loading={saving || isSubmitting} disabled={saving}>
               <Save className="w-4 h-4 mr-2" />
               Save Changes
             </Button>
@@ -242,7 +310,7 @@ export function Profile() {
                 <Input
                   id="fullName"
                   {...register('fullName')}
-                  disabled={!isEditing}
+                  disabled={!isEditing || saving}
                   className={!isEditing ? 'bg-sl-bg-secondary' : ''}
                 />
                 {errors.fullName && <p className="mt-1 text-sm text-sl-error">{errors.fullName.message}</p>}
@@ -265,7 +333,7 @@ export function Profile() {
                 <Input
                   id="course"
                   {...register('course')}
-                  disabled={!isEditing}
+                  disabled={!isEditing || saving}
                   className={!isEditing ? 'bg-sl-bg-secondary' : ''}
                 />
                 {errors.course && <p className="mt-1 text-sm text-sl-error">{errors.course.message}</p>}
@@ -302,7 +370,7 @@ export function Profile() {
                       placeholder="Tell students about yourself, your teaching style, and experience..."
                       {...register('bio')}
                       rows={4}
-                      disabled={!isEditing}
+                      disabled={!isEditing || saving}
                       className={!isEditing ? 'bg-sl-bg-secondary' : ''}
                     />
                     <p className="mt-1 text-xs text-sl-text-muted">Max 500 characters</p>
@@ -315,7 +383,7 @@ export function Profile() {
                       id="subjects"
                       placeholder="e.g., Calculus I, Physics, Chemistry"
                       {...register('subjects')}
-                      disabled={!isEditing}
+                      disabled={!isEditing || saving}
                       className={!isEditing ? 'bg-sl-bg-secondary' : ''}
                     />
                     <p className="mt-1 text-xs text-sl-text-muted">Separate subjects with commas</p>
@@ -327,7 +395,7 @@ export function Profile() {
                       <select
                         id="expertise"
                         {...register('expertise')}
-                        disabled={!isEditing}
+                        disabled={!isEditing || saving}
                         className={cn('input-field', !isEditing && 'bg-sl-bg-secondary')}
                       >
                         {expertiseOptions.map((opt) => (
@@ -343,7 +411,7 @@ export function Profile() {
                         type="number"
                         placeholder="350"
                         {...register('hourlyRate')}
-                        disabled={!isEditing}
+                        disabled={!isEditing || saving}
                         className={!isEditing ? 'bg-sl-bg-secondary' : ''}
                       />
                     </div>
@@ -353,7 +421,7 @@ export function Profile() {
             )}
 
             {/* Read-only view for tutor fields when not editing */}
-            {isTutor && !isEditing && (
+            {isTutor && !isEditing && profileData?.tutorProfile && (
               <div className="border-t border-sl-border pt-6 space-y-4">
                 <h3 className="text-lg font-semibold text-sl-text-primary mb-4 flex items-center gap-2">
                   <BookOpen className="w-5 h-5" />
@@ -362,19 +430,19 @@ export function Profile() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                   <div>
                     <p className="text-sl-text-muted">Bio</p>
-                    <p className="text-sl-text-primary">Experienced tutor with a passion for helping students succeed.</p>
+                    <p className="text-sl-text-primary">{profileData.tutorProfile.bio || 'Not set'}</p>
                   </div>
                   <div>
                     <p className="text-sl-text-muted">Subjects</p>
-                    <p className="text-sl-text-primary">Calculus I, Physics, Chemistry</p>
+                    <p className="text-sl-text-primary">{profileData.tutorProfile.subjects.join(', ') || 'Not set'}</p>
                   </div>
                   <div>
                     <p className="text-sl-text-muted">Expertise</p>
-                    <p className="text-sl-text-primary">Advanced</p>
+                    <p className="text-sl-text-primary capitalize">{profileData.tutorProfile.expertise || 'Not set'}</p>
                   </div>
                   <div>
                     <p className="text-sl-text-muted">Hourly Rate</p>
-                    <p className="text-sl-text-primary">₱350/hr</p>
+                    <p className="text-sl-text-primary">{profileData.tutorProfile.hourlyRate ? `₱${profileData.tutorProfile.hourlyRate}/hr` : 'Not set'}</p>
                   </div>
                 </div>
               </div>
@@ -382,11 +450,11 @@ export function Profile() {
 
             {isEditing && (
               <div className="flex gap-3 pt-4 border-t border-sl-border">
-                <Button type="submit" loading={isSubmitting}>
+                <Button type="submit" loading={saving || isSubmitting} disabled={saving}>
                   <Save className="w-4 h-4 mr-2" />
                   Save Changes
                 </Button>
-                <Button type="button" variant="secondary" onClick={handleCancel}>
+                <Button type="button" variant="secondary" onClick={handleCancel} disabled={saving}>
                   Cancel
                 </Button>
               </div>

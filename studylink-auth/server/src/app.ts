@@ -8,10 +8,15 @@ import cors from 'cors'
 import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
 import rateLimit from 'express-rate-limit'
-import { env, isProduction } from './config/env'
+import { env, isProduction, isDevelopment } from './config/env'
 import { errorHandler } from './middleware/errorHandler'
 import { authRoutes } from './routes/auth'
 import { healthRoutes } from './routes/health'
+import { tutorRoutes } from './routes/tutors'
+import { sessionRoutes } from './routes/sessions'
+import { requestRoutes } from './routes/requests'
+import { availabilityRoutes } from './routes/availability'
+import { profileRoutes } from './routes/profile'
 
 const app = express()
 
@@ -32,22 +37,10 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization'],
 }))
 
-// Rate limiting
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // limit each IP to 100 requests per windowMs
-  message: {
-    error: 'Too many requests from this IP, please try again later.',
-  },
-  standardHeaders: true,
-  legacyHeaders: false,
-})
-app.use(limiter)
-
-// Stricter rate limiting for auth endpoints
+// Stricter rate limiting for auth endpoints (more lenient in development for testing)
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 20, // limit each IP to 20 auth requests per windowMs
+  max: isDevelopment ? 10000 : 20, // limit each IP to 10000 (dev) or 20 (prod) auth requests per windowMs
   message: {
     error: 'Too many authentication attempts, please try again later.',
   },
@@ -63,8 +56,35 @@ app.use(cookieParser())
 // Health check routes (no rate limiting)
 app.use('/api/health', healthRoutes)
 
+// Rate limiting (applied after health to avoid limiting health checks)
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: isDevelopment ? 5000 : 100, // limit each IP to 5000 (dev) or 100 (prod) requests per windowMs
+  message: {
+    error: 'Too many requests from this IP, please try again later.',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+})
+app.use(limiter)
+
 // Auth routes with stricter rate limiting
 app.use('/api/auth', authLimiter, authRoutes)
+
+// Tutor discovery routes (public with optional auth)
+app.use('/api/tutors', tutorRoutes)
+
+// Session management routes (authenticated)
+app.use('/api/sessions', sessionRoutes)
+
+// Tutor request management routes (tutor only)
+app.use('/api/tutor-requests', requestRoutes)
+
+// Availability routes (authenticated)
+app.use('/api/availability', availabilityRoutes)
+
+// Profile routes (authenticated)
+app.use('/api/profile', profileRoutes)
 
 // 404 handler
 app.use((_req, res) => {

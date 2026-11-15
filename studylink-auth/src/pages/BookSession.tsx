@@ -26,6 +26,8 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useToast } from '@/components/ui/toaster'
+import { getTutors, getAvailabilitySlots, type Tutor } from '@/services/tutorService'
+import { createSession, type CreateSessionRequest } from '@/services/sessionService'
 
 const bookingSchema = z.object({
   tutorId: z.string().min(1, 'Please select a tutor'),
@@ -47,30 +49,17 @@ const bookingSchema = z.object({
 
 type BookingFormData = z.infer<typeof bookingSchema>
 
-const mockTutors = [
-  { id: '1', name: 'Dr. Sarah Martinez', subjects: ['Calculus I', 'Calculus II', 'Linear Algebra'], rate: 350 },
-  { id: '2', name: 'Prof. James Chen', subjects: ['Physics', 'Thermodynamics', 'Mechanics'], rate: 400 },
-  { id: '3', name: 'Maria Santos', subjects: ['Chemistry', 'Organic Chemistry', 'Biochemistry'], rate: 300 },
-  { id: '4', name: 'Dr. Robert Kim', subjects: ['Biology', 'Genetics', 'Cell Biology'], rate: 380 },
-  { id: '5', name: 'Lisa Thompson', subjects: ['Statistics', 'Probability', 'Data Analysis'], rate: 280 },
-  { id: '6', name: 'Alex Rivera', subjects: ['Programming', 'Python', 'JavaScript', 'Data Structures'], rate: 320 },
-]
-
-const timeSlots = [
-  '08:00', '08:30', '09:00', '09:30', '10:00', '10:30',
-  '11:00', '11:30', '12:00', '12:30', '13:00', '13:30',
-  '14:00', '14:30', '15:00', '15:30', '16:00', '16:30',
-  '17:00', '17:30', '18:00', '18:30', '19:00', '19:30',
-  '20:00', '20:30', '21:00',
-]
-
 export function BookSession() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const { toast } = useToast()
-  const [selectedTutor, setSelectedTutor] = useState<typeof mockTutors[0] | null>(null)
+  const [tutors, setTutors] = useState<Tutor[]>([])
+  const [selectedTutor, setSelectedTutor] = useState<Tutor | null>(null)
   const [availableDates, setAvailableDates] = useState<string[]>([])
+  const [availableSlots, setAvailableSlots] = useState<string[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [loadingTutors, setLoadingTutors] = useState(true)
+  const [loadingSlots, setLoadingSlots] = useState(false)
 
   const {
     register,
@@ -94,31 +83,39 @@ export function BookSession() {
 
   const watchedTutorId = watch('tutorId')
   const watchedDate = watch('date')
+  const watchedDuration = watch('duration')
+  const watchedStartTime = watch('startTime')
 
-  // Pre-select tutor from URL param
+  // Load tutors on mount
   useEffect(() => {
-    const tutorId = searchParams.get('tutor')
-    if (tutorId) {
-      const tutor = mockTutors.find((t) => t.id === tutorId)
-      if (tutor) {
-        setSelectedTutor(tutor)
-        setValue('tutorId', tutor.id)
-        setValue('subject', tutor.subjects[0])
+    const loadTutors = async () => {
+      setLoadingTutors(true)
+      try {
+        const response = await getTutors({ limit: 50, sortBy: 'rating', sortOrder: 'desc' })
+        setTutors(response.data)
+      } catch (err) {
+        console.error('Failed to load tutors:', err)
+        toast({
+          title: 'Error',
+          description: 'Failed to load tutors. Please refresh the page.',
+          variant: 'error',
+          onClose: () => {},
+        })
+      } finally {
+        setLoadingTutors(false)
       }
     }
-  }, [searchParams, setValue])
+    loadTutors()
+  }, [toast])
 
-  // Generate available dates (next 30 days, excluding weekends for demo)
+  // Generate available dates (next 30 days)
   useEffect(() => {
     const dates: string[] = []
     const today = new Date()
     for (let i = 1; i <= 30; i++) {
       const date = new Date(today)
       date.setDate(date.getDate() + i)
-      // Skip weekends for demo
-      if (date.getDay() !== 0 && date.getDay() !== 6) {
-        dates.push(date.toISOString().split('T')[0])
-      }
+      dates.push(date.toISOString().split('T')[0])
     }
     setAvailableDates(dates)
   }, [])
@@ -126,22 +123,67 @@ export function BookSession() {
   // Update subject options when tutor changes
   useEffect(() => {
     if (watchedTutorId) {
-      const tutor = mockTutors.find((t) => t.id === watchedTutorId)
+      const tutor = tutors.find((t) => t.id === watchedTutorId)
       if (tutor) {
         setSelectedTutor(tutor)
-        setValue('subject', tutor.subjects[0])
+        setValue('subject', tutor.subjects[0] || '')
       }
     } else {
       setSelectedTutor(null)
       setValue('subject', '')
     }
-  }, [watchedTutorId, setValue])
+  }, [watchedTutorId, setValue, tutors])
 
-  const onSubmit = async () => {
+  // Load available slots when tutor and date change
+  useEffect(() => {
+    const loadSlots = async () => {
+      if (!watchedTutorId || !watchedDate) {
+        setAvailableSlots([])
+        return
+      }
+
+      setLoadingSlots(true)
+      try {
+        const response = await getAvailabilitySlots(watchedTutorId, watchedDate)
+        setAvailableSlots(response.availableSlots)
+      } catch (err) {
+        console.error('Failed to load availability:', err)
+        setAvailableSlots([])
+      } finally {
+        setLoadingSlots(false)
+      }
+    }
+    loadSlots()
+  }, [watchedTutorId, watchedDate])
+
+  // Pre-select tutor from URL param
+  useEffect(() => {
+    const tutorId = searchParams.get('tutor')
+    if (tutorId) {
+      const tutor = tutors.find((t) => t.id === tutorId)
+      if (tutor) {
+        setSelectedTutor(tutor)
+        setValue('tutorId', tutor.id)
+        setValue('subject', tutor.subjects[0] || '')
+      }
+    }
+  }, [searchParams, setValue, tutors])
+
+  const onSubmit = async (data: BookingFormData) => {
     setIsSubmitting(true)
     try {
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+      const scheduledAt = `${data.date}T${data.startTime}:00`
+
+      const sessionData: CreateSessionRequest = {
+        tutorId: data.tutorId,
+        subject: data.subject,
+        topic: data.topic,
+        scheduledAt,
+        duration: parseInt(data.duration, 10) as 60 | 90 | 120,
+        notes: data.notes,
+      }
+
+      await createSession(sessionData)
 
       toast({
         title: 'Session Requested!',
@@ -154,7 +196,7 @@ export function BookSession() {
     } catch (error) {
       toast({
         title: 'Booking Failed',
-        description: 'Something went wrong. Please try again.',
+        description: error instanceof Error ? error.message : 'Something went wrong. Please try again.',
         variant: 'error',
         onClose: () => {},
       })
@@ -163,16 +205,31 @@ export function BookSession() {
     }
   }
 
-  const totalPrice = selectedTutor ? (selectedTutor.rate * parseInt(watch('duration') || '60') / 60) : 0
+  const totalPrice = selectedTutor && watchedDuration
+    ? (selectedTutor.hourlyRate || 0) * parseInt(watchedDuration, 10) / 60
+    : 0
+
+  if (loadingTutors) {
+    return (
+      <div className="max-w-3xl mx-auto space-y-6 animate-in slide-up">
+        <div className="flex items-center justify-center min-h-[40vh]">
+          <div className="flex flex-col items-center gap-4">
+            <div className="w-8 h-8 border-4 border-sl-accent-primary border-t-transparent rounded-full animate-spin" />
+            <p className="text-sl-text-secondary">Loading tutors...</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="max-w-3xl mx-auto space-y-6 animate-in slide-up">
       {/* Header */}
       <div className="flex items-center gap-4">
         <Link to="/find-tutor" className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-lg transition-all duration-200">
-            <ArrowLeft className="w-4 h-4" />
-            Back to Tutors
-          </Link>
+          <ArrowLeft className="w-4 h-4" />
+          Back to Tutors
+        </Link>
         <div>
           <h1 className="text-2xl font-bold text-sl-text-primary">Book a Session</h1>
           <p className="text-sl-text-secondary">Schedule your tutoring session</p>
@@ -189,38 +246,42 @@ export function BookSession() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {mockTutors.map((tutor) => (
-                <button
-                  key={tutor.id}
-                  type="button"
-                  onClick={() => {
-                    setValue('tutorId', tutor.id)
-                    setValue('subject', tutor.subjects[0])
-                  }}
-                  className={cn(
-                    'p-4 text-left rounded-xl border-2 transition-all duration-200',
-                    'hover:border-sl-accent-primary/50 hover:bg-sl-bg-secondary',
-                    watchedTutorId === tutor.id
-                      ? 'border-sl-accent-primary bg-sl-accent-primary/10 shadow-glow-primary'
-                      : 'border-sl-border'
-                  )}
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center">
-                      <User className="w-5 h-5 text-sl-accent-primary" />
+            {tutors.length === 0 ? (
+              <p className="text-sl-text-secondary text-center py-4">No tutors available</p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {tutors.map((tutor) => (
+                  <button
+                    key={tutor.id}
+                    type="button"
+                    onClick={() => {
+                      setValue('tutorId', tutor.id)
+                      setValue('subject', tutor.subjects[0] || '')
+                    }}
+                    className={cn(
+                      'p-4 text-left rounded-xl border-2 transition-all duration-200',
+                      'hover:border-sl-accent-primary/50 hover:bg-sl-bg-secondary',
+                      watchedTutorId === tutor.id
+                        ? 'border-sl-accent-primary bg-sl-accent-primary/10 shadow-glow-primary'
+                        : 'border-sl-border'
+                    )}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center">
+                        <User className="w-5 h-5 text-sl-accent-primary" />
+                      </div>
+                      <div>
+                        <p className="font-medium text-sl-text-primary">{tutor.name}</p>
+                        <p className="text-sm text-sl-text-secondary">₱{tutor.hourlyRate || 0}/hr</p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="font-medium text-sl-text-primary">{tutor.name}</p>
-                      <p className="text-sm text-sl-text-secondary">₱{tutor.rate}/hr</p>
-                    </div>
-                  </div>
-                  {watchedTutorId === tutor.id && (
-                    <CheckCircle className="absolute top-3 right-3 w-5 h-5 text-sl-accent-primary" />
-                  )}
-                </button>
-              ))}
-            </div>
+                    {watchedTutorId === tutor.id && (
+                      <CheckCircle className="absolute top-3 right-3 w-5 h-5 text-sl-accent-primary" />
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
             {errors.tutorId && (
               <p className="mt-2 text-sm text-sl-error flex items-center gap-1">
                 <AlertCircle className="w-4 h-4" />
@@ -337,6 +398,7 @@ export function BookSession() {
                   id="date"
                   {...register('date')}
                   className="input-field"
+                  disabled={!watchedTutorId}
                 >
                   <option value="">Select date</option>
                   {availableDates.map((date) => (
@@ -354,13 +416,20 @@ export function BookSession() {
                   id="startTime"
                   {...register('startTime')}
                   className="input-field"
+                  disabled={!watchedDate || loadingSlots}
                 >
                   <option value="">Select time</option>
-                  {timeSlots.map((time) => (
-                    <option key={time} value={time}>
-                      {formatTime(`2000-01-01T${time}:00`)}
-                    </option>
-                  ))}
+                  {loadingSlots ? (
+                    <option value="" disabled>Loading...</option>
+                  ) : availableSlots.length === 0 ? (
+                    <option value="" disabled>No available slots</option>
+                  ) : (
+                    availableSlots.map((time) => (
+                      <option key={time} value={time}>
+                        {formatTime(`2000-01-01T${time}:00`)}
+                      </option>
+                    ))
+                  )}
                 </select>
                 {errors.startTime && <p className="mt-1 text-sm text-sl-error">{errors.startTime.message}</p>}
               </div>
@@ -383,7 +452,7 @@ export function BookSession() {
         </Card>
 
         {/* Price Summary */}
-        {selectedTutor && watchedDate && watch('startTime') && (
+        {selectedTutor && watchedDate && watchedStartTime && (
           <Card className="bg-sl-accent-primary/5 border-sl-accent-primary/20">
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
@@ -394,12 +463,12 @@ export function BookSession() {
                   <div>
                     <p className="font-medium text-sl-text-primary">Session Summary</p>
                     <p className="text-sm text-sl-text-secondary">
-                      {formatDate(watchedDate)} at {formatTime(`2000-01-01T${watch('startTime')}:00`)} • {watch('duration')} min
+                      {formatDate(watchedDate)} at {formatTime(`2000-01-01T${watchedStartTime}:00`)} • {watchedDuration} min
                     </p>
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="text-2xl font-bold text-sl-text-primary">₱{totalPrice}</p>
+                  <p className="text-2xl font-bold text-sl-text-primary">₱{totalPrice.toFixed(0)}</p>
                   <p className="text-xs text-sl-text-muted">Total</p>
                 </div>
               </div>
@@ -420,7 +489,7 @@ export function BookSession() {
             variant="primary"
             loading={isSubmitting}
             className="flex-1"
-            disabled={!selectedTutor || !watchedDate || !watch('startTime')}
+            disabled={!selectedTutor || !watchedDate || !watchedStartTime}
           >
             Request Session
             <ChevronDown className="w-4 h-4 ml-2" />

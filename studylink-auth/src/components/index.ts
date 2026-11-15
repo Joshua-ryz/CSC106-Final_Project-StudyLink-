@@ -22,6 +22,10 @@ export { RoleSelector } from './RoleSelector'
 export { PrimaryButton } from './PrimaryButton'
 export { ErrorBoundary } from './ErrorBoundary'
 
+// Route Guards
+export { ProtectedRoute, PublicRoute } from './ProtectedRoute'
+export { RoleProtectedRoute } from './RoleProtectedRoute'
+
 // Types re-export
 export type { SubjectCardProps } from './SubjectCard'
 export type { YearLevelSelectProps } from './YearLevelSelect'

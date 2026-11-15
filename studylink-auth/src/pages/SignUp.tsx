@@ -63,7 +63,7 @@ function getStrengthBgColor(textColor: string): string {
 
 export function SignUp() {
   const navigate = useNavigate()
-  const { login: setAuthUser, setLoading } = useAuth()
+  const { login: setAuthUser } = useAuth()
   const { toast } = useToast()
   const [currentStep, setCurrentStep] = useState(1)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -119,6 +119,25 @@ export function SignUp() {
   const watchedCollege = watch('college')
   const watchedYearLevel = watch('yearLevel')
 
+  // Clear role-specific fields when role changes
+  useEffect(() => {
+    if (watchedRole === 'seeker') {
+      // Clear tutor-only fields
+      setValue('subjectsCanTutor', [], { shouldValidate: true })
+      setValue('expertiseLevels', { beginner: false, intermediate: false, advanced: false }, { shouldValidate: true })
+      setValue('tutorAvailability', { morning: false, afternoon: false, evening: false }, { shouldValidate: true })
+      setValue('about', '', { shouldValidate: true })
+    } else if (watchedRole === 'tutor') {
+      // Clear seeker-only fields
+      setValue('subjectsNeedHelp', [], { shouldValidate: true })
+      setValue('studentAvailability', { morning: false, afternoon: false, evening: false }, { shouldValidate: true })
+      setValue('goal', '', { shouldValidate: true })
+    } else if (watchedRole === 'both') {
+      // For both, keep both sets - don't clear anything
+    }
+    // Note: yearLevel, college, fullName, email, course, password, confirmPassword are shared
+  }, [watchedRole, setValue])
+
   // Update password strength when password changes
   useEffect(() => {
     if (watchedPassword) {
@@ -169,11 +188,21 @@ export function SignUp() {
         break
       case 3:
         if (watchedRole === 'seeker') {
+          // Tutee: college, year level, subjects needing help, availability
+          // Note: college is validated on step 1 (course field), so not here
           fieldsToValidate = ['yearLevel', 'subjectsNeedHelp', 'studentAvailability']
+          // Cross-field validation for seeker refinements
+          fieldsToValidate = [...fieldsToValidate, 'role', 'yearLevel', 'subjectsNeedHelp', 'studentAvailability']
         } else if (watchedRole === 'tutor') {
-          fieldsToValidate = ['subjectsCanTutor', 'expertiseLevels', 'tutorAvailability']
+          // Tutor: college (from step 1), subjects can tutor, expertise levels, availability, year level
+          fieldsToValidate = ['yearLevel', 'subjectsCanTutor', 'expertiseLevels', 'tutorAvailability']
+          // Cross-field validation for tutor refinements
+          fieldsToValidate = [...fieldsToValidate, 'role', 'subjectsCanTutor', 'expertiseLevels', 'tutorAvailability']
         } else if (watchedRole === 'both') {
+          // Both: everything + duplicate check
           fieldsToValidate = ['yearLevel', 'subjectsNeedHelp', 'studentAvailability', 'subjectsCanTutor', 'expertiseLevels', 'tutorAvailability']
+          // Cross-field validation for both refinements
+          fieldsToValidate = [...fieldsToValidate, 'role', 'subjectsNeedHelp', 'subjectsCanTutor', 'yearLevel', 'studentAvailability', 'tutorAvailability', 'expertiseLevels']
         }
         break
       case 4:
@@ -185,6 +214,8 @@ export function SignUp() {
     if (isValid && currentStep < steps.length) {
       setCurrentStep(getNextStep())
     } else if (!isValid) {
+      // Log failing fields
+      console.error('[SignUp] Step validation failed at step', currentStep, '- fields:', Object.keys(errors))
       // Scroll to first error
       const firstErrorKey = Object.keys(errors)[0] as keyof FormData
       if (firstErrorKey) {
@@ -199,38 +230,94 @@ export function SignUp() {
     }
   }
 
+  // Error handler for form validation failures
+  const onSubmitError = (errors: Record<string, any>) => {
+    console.error('[SignUp] Form validation failed:', errors)
+    console.error('[SignUp] Error fields:', Object.keys(errors))
+    const errorFields = Object.keys(errors)
+    if (errorFields.length === 0) return
+
+    // Map field to step number
+    const fieldToStep: Record<string, number> = {
+      fullName: 1, email: 1, course: 1,
+      role: 2,
+      yearLevel: 3, subjectsNeedHelp: 3, studentAvailability: 3, subjectsCanTutor: 3, expertiseLevels: 3, tutorAvailability: 3,
+      password: 4, confirmPassword: 4,
+    }
+
+    // Find the earliest step with an error
+    const stepsWithErrors = errorFields.map(f => fieldToStep[f]).filter(Boolean)
+    const targetStep = stepsWithErrors.length > 0 ? Math.min(...stepsWithErrors) : 1
+
+    // Show toast with first error message
+    const firstErrorKey = errorFields[0]
+    const firstError = errors[firstErrorKey]
+    const message = firstError?.message || `Please fix the error in ${firstErrorKey}`
+
+    toast({
+      title: 'Validation Error',
+      description: `Step ${targetStep}: ${message}`,
+      variant: 'error',
+      onClose: () => {},
+    })
+
+    // Navigate to the step with the error
+    setCurrentStep(targetStep)
+  }
+
   const onSubmit = async (data: any) => {
+    console.log('[SignUp] onSubmit called with data:', data)
     setIsSubmitting(true)
-    setLoading(true)
     clearErrors()
 
     try {
       // NOTE: College field is not yet supported by the backend API.
       // It is collected in the form for future use but not sent to the backend.
 
-      // Combine student and tutor availability for the backend (OR merge)
-      const studentAvail = data.studentAvailability || { morning: false, afternoon: false, evening: false }
-      const tutorAvail = data.tutorAvailability || { morning: false, afternoon: false, evening: false }
-      const combinedAvailability = {
-        morning: studentAvail.morning || tutorAvail.morning,
-        afternoon: studentAvail.afternoon || tutorAvail.afternoon,
-        evening: studentAvail.evening || tutorAvail.evening,
-      }
+      // Build request based on selected role - only send fields for that role
+      const role = data.role
+      const isSeeker = role === 'seeker'
+      const isTutor = role === 'tutor'
+      const isBoth = role === 'both'
 
-      const response = await registerUser({
+      // Use role-specific availability, not merged
+      const availability = isSeeker
+        ? (data.studentAvailability || { morning: false, afternoon: false, evening: false })
+        : (data.tutorAvailability || { morning: false, afternoon: false, evening: false })
+
+      const requestData: any = {
         fullName: data.fullName,
         email: data.email,
         password: data.password,
+        confirmPassword: data.confirmPassword,
         course: data.course,
         role: data.role,
-        yearLevel: data.yearLevel,
-        subjectsNeedHelp: data.subjectsNeedHelp.join(', '),
-        subjectsCanTutor: data.subjectsCanTutor.join(', '),
-        expertiseLevels: data.expertiseLevels,
-        availability: combinedAvailability,
-        goal: data.goal,
-        about: data.about,
-      })
+        yearLevel: data.yearLevel || '',
+        availability,
+      }
+
+      // Seeker and Both: send seeker fields
+      if (isSeeker || isBoth) {
+        requestData.subjectsNeedHelp = (data.subjectsNeedHelp || []).join(',')
+        requestData.goal = data.goal || ''
+      } else {
+        requestData.subjectsNeedHelp = ''
+        requestData.goal = ''
+      }
+
+      // Tutor and Both: send tutor fields
+      if (isTutor || isBoth) {
+        requestData.subjectsCanTutor = (data.subjectsCanTutor || []).join(',')
+        requestData.expertiseLevels = data.expertiseLevels || { beginner: false, intermediate: false, advanced: false }
+        requestData.about = data.about || ''
+      } else {
+        requestData.subjectsCanTutor = ''
+        requestData.expertiseLevels = { beginner: false, intermediate: false, advanced: false }
+        requestData.about = ''
+      }
+
+      console.log('[SignUp] Sending to backend:', requestData)
+      const response = await registerUser(requestData)
 
       setAuthUser(response.user)
 
@@ -256,7 +343,6 @@ export function SignUp() {
       }
     } finally {
       setIsSubmitting(false)
-      setLoading(false)
     }
   }
 
@@ -363,7 +449,7 @@ export function SignUp() {
             <SubjectSelector
               value={watchedSubjectsNeedHelp || []}
               onChange={(selected) => setValue('subjectsNeedHelp', selected, { shouldValidate: true })}
-              disabledSubjects={watchedSubjectsCanTutor || []}
+              disabledSubjects={watchedRole === 'both' ? (watchedSubjectsCanTutor || []) : []}
               context="student"
               error={errors.subjectsNeedHelp?.message}
               ariaLabel="Select subjects you need help with"
@@ -413,10 +499,19 @@ export function SignUp() {
               Tutor Details
             </legend>
 
+            <YearLevelSelect
+              label="Year Level"
+              value={watchedYearLevel || ''}
+              onChange={(val) => setValue('yearLevel', val, { shouldValidate: true })}
+              error={errors.yearLevel?.message}
+              leftIcon={<Calendar className="w-5 h-5" />}
+              id="yearLevel"
+            />
+
             <SubjectSelector
               value={watchedSubjectsCanTutor || []}
               onChange={(selected) => setValue('subjectsCanTutor', selected, { shouldValidate: true })}
-              disabledSubjects={watchedSubjectsNeedHelp || []}
+              disabledSubjects={watchedRole === 'both' ? (watchedSubjectsNeedHelp || []) : []}
               context="tutor"
               error={errors.subjectsCanTutor?.message}
               ariaLabel="Select subjects you can tutor"
@@ -592,11 +687,11 @@ export function SignUp() {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
+        <form onSubmit={handleSubmit(onSubmit, onSubmitError)} className="space-y-5" noValidate>
           {renderStepContent()}
 
           {/* Navigation Buttons - Sticky Footer */}
-          <div className="flex items-center justify-between pt-4 mt-4 border-t border-sl-border animate-in slide-up sticky bottom-0 bg-sl-bg-card pb-4 z-10" style={{ marginBottom: '-1.5rem', marginLeft: '-2rem', marginRight: '-2rem', paddingLeft: '2rem', paddingRight: '2rem' }}>
+          <div className="flex items-center justify-between pt-4 mt-4 border-t border-sl-border animate-in slide-up sticky bottom-0 bg-sl-bg-card pb-4 z-10 pointer-events-none" style={{ marginBottom: '-1.5rem', marginLeft: '-2rem', marginRight: '-2rem', paddingLeft: '2rem', paddingRight: '2rem' }}>
             {currentStep > 1 && (
               <Button
                 type="button"
@@ -605,6 +700,7 @@ export function SignUp() {
                 onClick={prevStep}
                 disabled={isSubmitting}
                 iconLeft={<ArrowLeft className="w-4 h-4" aria-hidden="true" />}
+                className="pointer-events-auto"
               >
                 Back
               </Button>
@@ -620,6 +716,7 @@ export function SignUp() {
                 onClick={nextStep}
                 disabled={isSubmitting}
                 iconRight={<ArrowRight className="w-4 h-4" aria-hidden="true" />}
+                className="pointer-events-auto"
               >
                 Continue
               </Button>
@@ -627,10 +724,9 @@ export function SignUp() {
               <PrimaryButton
                 type="submit"
                 loading={isSubmitting}
-                className="w-full sm:w-auto"
+                className="w-full sm:w-auto pointer-events-auto"
               >
                 Create Account
-                <ArrowRight className="ml-2 w-4 h-4" aria-hidden="true" />
               </PrimaryButton>
             )}
           </div>

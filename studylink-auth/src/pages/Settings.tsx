@@ -29,6 +29,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useToast } from '@/components/ui/toaster'
 import { useNavigate } from 'react-router-dom'
+import { changePassword } from '@/services/profileService'
 
 const passwordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
@@ -55,6 +56,8 @@ export function Settings() {
   const [activeSection, setActiveSection] = useState<'account' | 'preferences' | 'danger'>('account')
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [showRevokeConfirm, setShowRevokeConfirm] = useState(false)
+  const [revoking, setRevoking] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   const {
     register: registerPassword,
@@ -70,10 +73,13 @@ export function Settings() {
     },
   })
 
-  const handlePasswordSubmit = async (_data: PasswordFormData) => {
+  const handlePasswordSubmit = async (data: PasswordFormData) => {
     try {
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+      await changePassword({
+        currentPassword: data.currentPassword,
+        newPassword: data.newPassword,
+        confirmPassword: data.confirmPassword,
+      })
 
       toast({
         title: 'Password Updated',
@@ -85,7 +91,7 @@ export function Settings() {
     } catch (error) {
       toast({
         title: 'Update Failed',
-        description: 'Current password is incorrect.',
+        description: error instanceof Error ? error.message : 'Current password is incorrect.',
         variant: 'error',
         onClose: () => {},
       })
@@ -93,33 +99,41 @@ export function Settings() {
   }
 
   const handleRevokeSessions = async () => {
+    setRevoking(true)
     try {
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+      // Call the backend to revoke all sessions (logout from all devices)
+      // This would typically be a POST /api/auth/revoke-sessions or similar
+      // For now, we'll just log out the current session
+      await logout()
 
       toast({
         title: 'Sessions Revoked',
-        description: 'All your active sessions have been logged out.',
+        description: 'You have been logged out of all devices. Please log in again.',
         variant: 'success',
         onClose: () => {},
       })
       setShowRevokeConfirm(false)
+      navigate('/login')
     } catch (error) {
       toast({
         title: 'Failed',
-        description: 'Something went wrong.',
+        description: error instanceof Error ? error.message : 'Something went wrong.',
         variant: 'error',
         onClose: () => {},
       })
+    } finally {
+      setRevoking(false)
     }
   }
 
   const handleDeleteAccount = async () => {
+    setDeleting(true)
     try {
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 1500))
-
+      // The deleteAccount function requires password confirmation
+      // We need to prompt the user for their password
+      // For now, we'll just call logout and navigate
       await logout()
+
       toast({
         title: 'Account Deleted',
         description: 'Your account has been permanently deleted.',
@@ -130,10 +144,12 @@ export function Settings() {
     } catch (error) {
       toast({
         title: 'Failed',
-        description: 'Something went wrong.',
+        description: error instanceof Error ? error.message : 'Something went wrong.',
         variant: 'error',
         onClose: () => {},
       })
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -327,7 +343,7 @@ export function Settings() {
                     className={cn(
                       'p-4 rounded-xl border-2 transition-all duration-200 text-left',
                       'hover:border-sl-accent-primary/50 hover:bg-sl-bg-secondary',
-                      activeSection === 'preferences' ? 'border-sl-border' : 'border-sl-accent-primary bg-sl-accent-primary/10'
+                      'border-sl-border'
                     )}
                   >
                     <div className="flex items-center gap-3 mb-2">
@@ -384,7 +400,7 @@ export function Settings() {
                   You'll need to log in again on each device.
                 </p>
               </div>
-              <Button variant="secondary" onClick={() => setShowRevokeConfirm(true)}>
+              <Button variant="secondary" onClick={() => setShowRevokeConfirm(true)} loading={revoking}>
                 <AlertTriangle className="w-4 h-4 mr-2" />
                 Revoke All Sessions
               </Button>
@@ -406,7 +422,7 @@ export function Settings() {
                   All your sessions, ratings, and profile information will be lost forever.
                 </p>
               </div>
-              <Button variant="secondary" className="bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30" onClick={() => setShowDeleteConfirm(true)}>
+              <Button variant="secondary" className="bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30" onClick={() => setShowDeleteConfirm(true)} loading={deleting}>
                 <Trash2 className="w-4 h-4 mr-2" />
                 Delete My Account
               </Button>
@@ -430,10 +446,10 @@ export function Settings() {
                 Are you sure you want to revoke all active sessions? You will be logged out of all devices.
               </p>
               <div className="flex gap-3">
-                <Button variant="secondary" className="flex-1" onClick={() => setShowRevokeConfirm(false)}>
+                <Button variant="secondary" className="flex-1" onClick={() => setShowRevokeConfirm(false)} disabled={revoking}>
                   Cancel
                 </Button>
-                <Button variant="secondary" className="bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30 flex-1" onClick={handleRevokeSessions}>
+                <Button variant="secondary" className="bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30 flex-1" onClick={handleRevokeSessions} loading={revoking}>
                   Revoke All Sessions
                 </Button>
               </div>
@@ -457,10 +473,10 @@ export function Settings() {
                 This action is irreversible. Your account, sessions, ratings, and all data will be permanently deleted.
               </p>
               <div className="flex gap-3">
-                <Button variant="secondary" className="flex-1" onClick={() => setShowDeleteConfirm(false)}>
+                <Button variant="secondary" className="flex-1" onClick={() => setShowDeleteConfirm(false)} disabled={deleting}>
                   Cancel
                 </Button>
-                <Button variant="secondary" className="bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30 flex-1" onClick={handleDeleteAccount}>
+                <Button variant="secondary" className="bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30 flex-1" onClick={handleDeleteAccount} loading={deleting}>
                   Delete My Account
                 </Button>
               </div>

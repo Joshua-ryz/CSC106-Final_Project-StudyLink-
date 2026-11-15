@@ -280,7 +280,7 @@ router.post('/register', validateBody(registerSchema), asyncHandler(async (req, 
         yearLevel: yearLevel || '',
         subjectsNeedHelp: subjectsNeedHelp || '',
         goal: goal || '',
-        availability: availability || { morning: false, afternoon: false, evening: false },
+        studentAvailability: availability || { morning: false, afternoon: false, evening: false },
       }),
       // Create tutor profile if role is tutor or both
       ...(tutorProfileData && {

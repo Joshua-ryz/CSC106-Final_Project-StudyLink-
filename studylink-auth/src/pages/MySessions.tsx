@@ -3,7 +3,7 @@
  * Tabbed view of upcoming, past, and cancelled sessions
  */
 
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Calendar,
@@ -13,110 +13,17 @@ import {
   Star,
   Filter,
   BookOpen,
+  Users,
+  User,
 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { cn, formatDate, formatTime } from '@/utils'
+import { useAuth } from '@/hooks/useAuth'
+import { getSessions, type Session, type SessionStatus } from '@/services/sessionService'
 
-type SessionStatus = 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED' | 'COMPLETED'
 type Tab = 'upcoming' | 'past' | 'cancelled'
-
-interface Session {
-  id: string
-  subject: string
-  topic?: string
-  tutorName?: string
-  studentName?: string
-  tutorId?: string
-  studentId?: string
-  scheduledAt: string
-  duration: number
-  status: SessionStatus
-  role: 'tutor' | 'student'
-  rating?: number
-  review?: string
-  meetingType: 'online' | 'in-person'
-  location?: string
-  meetingLink?: string
-}
-
-const mockSessions: Session[] = [
-  {
-    id: '1',
-    subject: 'Calculus I',
-    topic: 'Derivatives & Limits',
-    tutorName: 'Dr. Sarah Martinez',
-    scheduledAt: new Date(Date.now() + 86400000).toISOString(),
-    duration: 60,
-    status: 'ACCEPTED',
-    role: 'student',
-    meetingType: 'online',
-    meetingLink: 'https://meet.studylink.com/session-1',
-  },
-  {
-    id: '2',
-    subject: 'Physics',
-    topic: 'Thermodynamics',
-    tutorName: 'Prof. James Chen',
-    scheduledAt: new Date(Date.now() + 172800000).toISOString(),
-    duration: 90,
-    status: 'PENDING',
-    role: 'student',
-    meetingType: 'in-person',
-    location: 'Library Study Room 3',
-  },
-  {
-    id: '3',
-    subject: 'Chemistry',
-    topic: 'Organic Chemistry Basics',
-    tutorName: 'Maria Santos',
-    scheduledAt: new Date(Date.now() - 86400000).toISOString(),
-    duration: 60,
-    status: 'COMPLETED',
-    role: 'student',
-    rating: 5,
-    review: 'Great explanation of reaction mechanisms!',
-    meetingType: 'online',
-  },
-  {
-    id: '4',
-    subject: 'Biology',
-    topic: 'Cell Division',
-    studentName: 'Alex Johnson',
-    scheduledAt: new Date(Date.now() + 259200000).toISOString(),
-    duration: 90,
-    status: 'ACCEPTED',
-    role: 'tutor',
-    meetingType: 'online',
-    meetingLink: 'https://meet.studylink.com/session-4',
-  },
-  {
-    id: '5',
-    subject: 'Statistics',
-    topic: 'Probability Distributions',
-    studentName: 'Sam Wilson',
-    scheduledAt: new Date(Date.now() - 172800000).toISOString(),
-    duration: 60,
-    status: 'COMPLETED',
-    role: 'tutor',
-    rating: 4,
-    review: 'Student was well prepared.',
-    meetingType: 'in-person',
-    location: 'Cafeteria',
-  },
-  {
-    id: '6',
-    subject: 'Linear Algebra',
-    topic: 'Eigenvalues',
-    tutorName: 'Dr. Robert Kim',
-    scheduledAt: new Date(Date.now() - 259200000).toISOString(),
-    duration: 60,
-    status: 'CANCELLED',
-    role: 'student',
-    meetingType: 'online',
-  },
-]
 
 const getStatusBadge = (status: SessionStatus) => {
   const variants: Record<SessionStatus, { variant: 'default' | 'success' | 'warning' | 'error' | 'secondary'; label: string }> = {
@@ -146,29 +53,77 @@ const getStatusIcon = (status: SessionStatus) => {
 }
 
 export function MySessions() {
+  const { user } = useAuth()
   const [activeTab, setActiveTab] = useState<Tab>('upcoming')
   const [searchQuery, setSearchQuery] = useState('')
   const [filterStatus, setFilterStatus] = useState<SessionStatus | 'all'>('all')
+  const [sessions, setSessions] = useState<Session[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 0,
+  })
 
+  // Determine role filter based on user role and active tab
+  const getRoleFilter = (): 'student' | 'tutor' | 'all' => {
+    if (user?.role === 'seeker') return 'student'
+    if (user?.role === 'tutor') return 'tutor'
+    return 'all'
+  }
+
+  // Load sessions
+  const loadSessions = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const response = await getSessions({
+        status: activeTab === 'upcoming' ? 'all' : activeTab === 'past' ? 'COMPLETED' : 'CANCELLED',
+        role: getRoleFilter(),
+        page: pagination.page,
+        limit: pagination.limit,
+      })
+      setSessions(response.data)
+      setPagination(prev => ({
+        ...prev,
+        page: response.pagination.page,
+        total: response.pagination.total,
+        totalPages: response.pagination.totalPages,
+      }))
+    } catch (err) {
+      setError('Failed to load sessions. Please try again.')
+      console.error('MySessions error:', err)
+    } finally {
+      setLoading(false)
+    }
+  }, [activeTab, pagination.page, pagination.limit, user?.role])
+
+  useEffect(() => {
+    loadSessions()
+  }, [loadSessions])
+
+  // Compute tab counts from loaded sessions (this is approximate - in reality you'd want a separate stats call)
   const tabs: { id: Tab; label: string; count: number }[] = [
     {
       id: 'upcoming',
       label: 'Upcoming',
-      count: mockSessions.filter((s) => s.status === 'PENDING' || s.status === 'ACCEPTED').length,
+      count: sessions.filter(s => s.status === 'PENDING' || s.status === 'ACCEPTED').length,
     },
     {
       id: 'past',
       label: 'Past',
-      count: mockSessions.filter((s) => s.status === 'COMPLETED').length,
+      count: sessions.filter(s => s.status === 'COMPLETED').length,
     },
     {
       id: 'cancelled',
       label: 'Cancelled',
-      count: mockSessions.filter((s) => s.status === 'CANCELLED' || s.status === 'DECLINED').length,
+      count: sessions.filter(s => s.status === 'CANCELLED' || s.status === 'DECLINED').length,
     },
   ]
 
-  const filteredSessions = mockSessions
+  const filteredSessions = sessions
     .filter((session) => {
       const matchesTab = activeTab === 'upcoming'
         ? session.status === 'PENDING' || session.status === 'ACCEPTED'
@@ -178,14 +133,38 @@ export function MySessions() {
 
       const matchesSearch = session.subject.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (session.topic?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false) ||
-        (session.tutorName?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false) ||
-        (session.studentName?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false)
+        (session.tutor?.fullName?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false) ||
+        (session.student?.fullName?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false)
 
       const matchesFilter = filterStatus === 'all' || session.status === filterStatus
 
       return matchesTab && matchesSearch && matchesFilter
     })
     .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-8 h-8 border-4 border-sl-accent-primary border-t-transparent rounded-full animate-spin" />
+          <p className="text-sl-text-secondary">Loading sessions...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <Card className="text-center py-12">
+        <CardContent>
+          <Calendar className="w-12 h-12 text-sl-error mx-auto mb-4" />
+          <h3 className="text-lg font-medium text-sl-text-primary mb-2">Error</h3>
+          <p className="text-sl-text-secondary mb-4">{error}</p>
+          <Button onClick={loadSessions}>Retry</Button>
+        </CardContent>
+      </Card>
+    )
+  }
 
   return (
     <div className="space-y-6 animate-in slide-up">
@@ -215,7 +194,10 @@ export function MySessions() {
                 key={tab.id}
                 role="tab"
                 aria-selected={activeTab === tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setActiveTab(tab.id)
+                  setPagination(prev => ({ ...prev, page: 1 }))
+                }}
                 className={cn(
                   'flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200',
                   activeTab === tab.id
@@ -246,7 +228,10 @@ export function MySessions() {
               <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-sl-text-muted" />
               <select
                 value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value as SessionStatus | 'all')}
+                onChange={(e) => {
+                  setFilterStatus(e.target.value as SessionStatus | 'all')
+                  setPagination(prev => ({ ...prev, page: 1 }))
+                }}
                 className="input-field pl-10 appearance-none cursor-pointer"
               >
                 <option value="all">All Status</option>
@@ -265,7 +250,10 @@ export function MySessions() {
                 type="text"
                 placeholder="Search sessions..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value)
+                  setPagination(prev => ({ ...prev, page: 1 }))
+                }}
                 className="input-field pl-10"
               />
             </div>
@@ -303,12 +291,10 @@ export function MySessions() {
                     <div className="flex items-start gap-4 flex-1 min-w-0">
                       <div className={cn(
                         'w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0',
-                        session.role === 'tutor' ? 'bg-sl-success/20 text-sl-success' : 'bg-sl-accent-primary/20 text-sl-accent-primary'
+                        session.isTutor ? 'bg-sl-success/20 text-sl-success' : 'bg-sl-accent-primary/20 text-sl-accent-primary'
                       )}>
-                        {session.role === 'tutor' ? (
-                          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                          </svg>
+                        {session.isTutor ? (
+                          <Users className="w-6 h-6" />
                         ) : (
                           <BookOpen className="w-6 h-6" />
                         )}
@@ -333,26 +319,16 @@ export function MySessions() {
                             <Clock className="w-4 h-4" />
                             {formatTime(session.scheduledAt)} • {session.duration}min
                           </span>
-                          <span className="flex items-center gap-1">
-                            {session.meetingType === 'online' ? (
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                              </svg>
-                            ) : (
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                              </svg>
-                            )}
-                            {session.meetingType === 'online' ? 'Online' : 'In-Person'}
-                          </span>
-                          {session.location && (
+                          {session.isStudent && session.tutor && (
                             <span className="flex items-center gap-1">
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                              </svg>
-                              {session.location}
+                              <User className="w-4 h-4" />
+                              with {session.tutor.fullName}
+                            </span>
+                          )}
+                          {session.isTutor && session.student && (
+                            <span className="flex items-center gap-1">
+                              <User className="w-4 h-4" />
+                              with {session.student.fullName}
                             </span>
                           )}
                         </div>
@@ -361,32 +337,13 @@ export function MySessions() {
 
                     {/* Actions */}
                     <div className="flex items-center gap-3 sm:ml-4">
-                      {session.role === 'student' && session.tutorName && (
-                        <span className="text-sm text-sl-text-secondary hidden sm:block">
-                          with {session.tutorName}
-                        </span>
-                      )}
-                      {session.role === 'tutor' && session.studentName && (
-                        <span className="text-sm text-sl-text-secondary hidden sm:block">
-                          with {session.studentName}
-                        </span>
-                      )}
-
-                      {session.status === 'ACCEPTED' && session.meetingType === 'online' && session.meetingLink && (
-                        <a
-                          href={session.meetingLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="btn-primary px-4 py-2 text-sm"
+                      {session.status === 'ACCEPTED' && (
+                        <Link
+                          to={`/session/${session.id}`}
+                          className="inline-flex items-center justify-center px-4 py-2.5 text-sm font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card"
                         >
                           Join Session
-                        </a>
-                      )}
-
-                      {session.status === 'ACCEPTED' && session.meetingType === 'in-person' && (
-                        <Button variant="secondary" size="sm">
-                          View Details
-                        </Button>
+                        </Link>
                       )}
 
                       {session.status === 'PENDING' && (
@@ -408,7 +365,7 @@ export function MySessions() {
                       {session.status === 'COMPLETED' && session.rating && (
                         <div className="flex items-center gap-1 text-yellow-500">
                           <Star className="w-4 h-4 fill-current" />
-                          <span className="font-medium">{session.rating}</span>
+                          <span className="font-medium">{session.rating.score}</span>
                         </div>
                       )}
                     </div>
@@ -417,10 +374,31 @@ export function MySessions() {
               ))}
             </div>
           )}
+
+          {/* Pagination */}
+          {pagination.totalPages > 1 && (
+            <div className="flex items-center justify-center gap-2 p-4 border-t border-sl-border">
+              <button
+                onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
+                disabled={pagination.page === 1}
+                className="px-4 py-2 text-sm font-medium text-sl-text-primary bg-sl-bg-secondary border border-sl-border rounded-lg hover:bg-sl-bg-input disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Previous
+              </button>
+              <span className="px-4 py-2 text-sm text-sl-text-secondary">
+                Page {pagination.page} of {pagination.totalPages}
+              </span>
+              <button
+                onClick={() => setPagination(prev => ({ ...prev, page: prev.page + 1 }))}
+                disabled={pagination.page === pagination.totalPages}
+                className="px-4 py-2 text-sm font-medium text-sl-text-primary bg-sl-bg-secondary border border-sl-border rounded-lg hover:bg-sl-bg-input disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Next
+              </button>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
   )
 }
-
-// Need to create Badge component

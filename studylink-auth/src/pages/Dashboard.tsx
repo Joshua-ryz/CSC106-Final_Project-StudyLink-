@@ -15,11 +15,15 @@ import {
   Plus,
   BookOpen,
   TrendingUp,
+  User,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/hooks/useAuth'
 import { cn, formatDate, formatTime } from '@/utils'
+import { getSessions, type Session } from '@/services/sessionService'
+import { getRequests, getRequestStats, type TutorRequest as TutorRequestType } from '@/services/requestService'
+import { getStats } from '@/services/profileService'
 
 interface StatCard {
   title: string
@@ -30,248 +34,181 @@ interface StatCard {
   color: string
 }
 
-interface Session {
-  id: string
-  subject: string
-  topic?: string
-  tutorName?: string
-  studentName?: string
-  scheduledAt: string
-  duration: number
-  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED' | 'COMPLETED'
-  role: 'tutor' | 'student'
-}
-
-interface TutorRequest {
-  id: string
-  studentName: string
-  subject: string
-  topic?: string
-  scheduledAt: string
-  duration: number
-  message?: string
-}
-
 export function Dashboard() {
   const { user } = useAuth()
   const [stats, setStats] = useState<StatCard[]>([])
   const [upcomingSessions, setUpcomingSessions] = useState<Session[]>([])
-  const [tutorRequests, setTutorRequests] = useState<TutorRequest[]>([])
+  const [tutorRequests, setTutorRequests] = useState<TutorRequestType[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  const userRole = user?.role || 'tutee'
+  const userRole = user?.role || 'seeker'
 
-  // Mock data - replace with API calls later
+  // Fetch real data from API
   useEffect(() => {
     const loadDashboardData = async () => {
       setLoading(true)
-      // Simulate API delay
-      await new Promise((resolve) => setTimeout(resolve, 500))
+      setError(null)
 
-      // Role-based stats
-      if (userRole === 'tutee') {
-        setStats([
-          {
-            title: 'Upcoming Sessions',
-            value: 3,
-            icon: <Calendar className="w-6 h-6" />,
-            color: 'bg-sl-accent-primary/20 text-sl-accent-primary',
-          },
-          {
-            title: 'Available Tutors',
-            value: 12,
-            icon: <Users className="w-6 h-6" />,
-            color: 'bg-sl-success/20 text-sl-success',
-          },
-          {
-            title: 'Sessions Completed',
-            value: 8,
-            icon: <CheckCircle className="w-6 h-6" />,
-            trend: '+2 this month',
-            trendUp: true,
-            color: 'bg-sl-accent-secondary/20 text-sl-accent-secondary',
-          },
-          {
-            title: 'Total Hours',
-            value: '24h',
-            icon: <Clock className="w-6 h-6" />,
-            color: 'bg-sl-warning/20 text-sl-warning',
-          },
-        ])
+      try {
+        // Fetch stats
+        const profileStats = await getStats()
 
-        setUpcomingSessions([
-          {
-            id: '1',
-            subject: 'Calculus I',
-            topic: 'Derivatives & Limits',
-            tutorName: 'Dr. Sarah Martinez',
-            scheduledAt: new Date(Date.now() + 86400000).toISOString(),
-            duration: 60,
-            status: 'ACCEPTED',
-            role: 'student',
-          },
-          {
-            id: '2',
-            subject: 'Physics',
-            topic: 'Newton\'s Laws',
-            tutorName: 'Prof. James Chen',
-            scheduledAt: new Date(Date.now() + 172800000).toISOString(),
-            duration: 90,
-            status: 'PENDING',
-            role: 'student',
-          },
-          {
-            id: '3',
-            subject: 'Chemistry',
-            topic: 'Organic Chemistry Basics',
-            tutorName: 'Maria Santos',
-            scheduledAt: new Date(Date.now() + 259200000).toISOString(),
-            duration: 60,
-            status: 'ACCEPTED',
-            role: 'student',
-          },
-        ])
-      } else if (userRole === 'tutor') {
-        setStats([
-          {
-            title: 'Pending Requests',
-            value: 5,
-            icon: <BookOpen className="w-6 h-6" />,
-            color: 'bg-sl-warning/20 text-sl-warning',
-          },
-          {
-            title: 'Upcoming Sessions',
-            value: 4,
-            icon: <Calendar className="w-6 h-6" />,
-            color: 'bg-sl-accent-primary/20 text-sl-accent-primary',
-          },
-          {
-            title: 'Students Helped',
-            value: 23,
-            icon: <Users className="w-6 h-6" />,
-            trend: '+5 this month',
-            trendUp: true,
-            color: 'bg-sl-success/20 text-sl-success',
-          },
-          {
-            title: 'Average Rating',
-            value: '4.8',
-            icon: <Star className="w-6 h-6" />,
-            color: 'bg-sl-accent-secondary/20 text-sl-accent-secondary',
-          },
-        ])
+        // Fetch upcoming sessions (next 7 days, pending/accepted)
+        const sessionsResponse = await getSessions({
+          status: 'all',
+          role: userRole === 'tutor' ? 'tutor' : userRole === 'seeker' ? 'student' : 'all',
+          limit: 10,
+        })
 
-        setUpcomingSessions([
-          {
-            id: '1',
-            subject: 'Calculus I',
-            topic: 'Derivatives & Limits',
-            studentName: 'Alex Johnson',
-            scheduledAt: new Date(Date.now() + 86400000).toISOString(),
-            duration: 60,
-            status: 'ACCEPTED',
-            role: 'tutor',
-          },
-          {
-            id: '2',
-            subject: 'Physics',
-            topic: 'Thermodynamics',
-            studentName: 'Sam Wilson',
-            scheduledAt: new Date(Date.now() + 172800000).toISOString(),
-            duration: 90,
-            status: 'PENDING',
-            role: 'tutor',
-          },
-        ])
+        // Filter upcoming sessions (next 7 days, not completed/cancelled/declined)
+        const now = new Date()
+        const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
+        const filteredSessions = sessionsResponse.data
+          .filter((s) => {
+            const sessionDate = new Date(s.scheduledAt)
+            return (
+              sessionDate >= now &&
+              sessionDate <= nextWeek &&
+              ['PENDING', 'ACCEPTED'].includes(s.status)
+            )
+          })
+          .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
+          .slice(0, 5)
 
-        setTutorRequests([
-          {
-            id: '1',
-            studentName: 'Emma Davis',
-            subject: 'Chemistry',
-            topic: 'Periodic Trends',
-            scheduledAt: new Date(Date.now() + 432000000).toISOString(),
-            duration: 60,
-            message: 'Struggling with electron configurations',
-          },
-          {
-            id: '2',
-            studentName: 'Mike Chen',
-            subject: 'Biology',
-            topic: 'Cell Division',
-            scheduledAt: new Date(Date.now() + 518400000).toISOString(),
-            duration: 90,
-            message: 'Need help with mitosis stages',
-          },
-        ])
-      } else {
-        // Both role - combined stats
-        setStats([
-          {
-            title: 'Upcoming Sessions',
-            value: 5,
-            icon: <Calendar className="w-6 h-6" />,
-            color: 'bg-sl-accent-primary/20 text-sl-accent-primary',
-          },
-          {
-            title: 'Pending Requests',
-            value: 3,
-            icon: <BookOpen className="w-6 h-6" />,
-            color: 'bg-sl-warning/20 text-sl-warning',
-          },
-          {
-            title: 'Sessions Completed',
-            value: 15,
-            icon: <CheckCircle className="w-6 h-6" />,
-            trend: '+3 this month',
-            trendUp: true,
-            color: 'bg-sl-success/20 text-sl-success',
-          },
-          {
-            title: 'Average Rating',
-            value: '4.7',
-            icon: <Star className="w-6 h-6" />,
-            color: 'bg-sl-accent-secondary/20 text-sl-accent-secondary',
-          },
-        ])
+        setUpcomingSessions(filteredSessions)
 
-        setUpcomingSessions([
-          {
-            id: '1',
-            subject: 'Calculus I',
-            topic: 'Derivatives',
-            tutorName: 'Dr. Sarah Martinez',
-            scheduledAt: new Date(Date.now() + 86400000).toISOString(),
-            duration: 60,
-            status: 'ACCEPTED',
-            role: 'student',
-          },
-          {
-            id: '2',
-            subject: 'Physics',
-            topic: 'Mechanics',
-            studentName: 'Alex Johnson',
-            scheduledAt: new Date(Date.now() + 172800000).toISOString(),
-            duration: 90,
-            status: 'ACCEPTED',
-            role: 'tutor',
-          },
-        ])
+        // Fetch tutor requests if user is tutor or both
+        if (userRole === 'tutor' || userRole === 'both') {
+          const requestsResponse = await getRequests({ status: 'PENDING', limit: 5 })
+          setTutorRequests(requestsResponse.data)
+        }
 
-        setTutorRequests([
-          {
-            id: '1',
-            studentName: 'Emma Davis',
-            subject: 'Chemistry',
-            topic: 'Periodic Trends',
-            scheduledAt: new Date(Date.now() + 432000000).toISOString(),
-            duration: 60,
-            message: 'Struggling with electron configurations',
-          },
-        ])
+        // Build role-based stats from real data
+        if (userRole === 'seeker') {
+          const studentStats = profileStats.student || {
+            totalSessions: 0,
+            upcomingSessions: 0,
+            completedSessions: 0,
+            pendingRequests: 0,
+          }
+
+          setStats([
+            {
+              title: 'Upcoming Sessions',
+              value: studentStats.upcomingSessions,
+              icon: <Calendar className="w-6 h-6" />,
+              color: 'bg-sl-accent-primary/20 text-sl-accent-primary',
+            },
+            {
+              title: 'Sessions Completed',
+              value: studentStats.completedSessions,
+              icon: <CheckCircle className="w-6 h-6" />,
+              color: 'bg-sl-success/20 text-sl-success',
+            },
+            {
+              title: 'Pending Requests',
+              value: studentStats.pendingRequests,
+              icon: <Clock className="w-6 h-6" />,
+              color: 'bg-sl-warning/20 text-sl-warning',
+            },
+            {
+              title: 'Total Sessions',
+              value: studentStats.totalSessions,
+              icon: <BookOpen className="w-6 h-6" />,
+              color: 'bg-sl-accent-secondary/20 text-sl-accent-secondary',
+            },
+          ])
+        } else if (userRole === 'tutor') {
+          const tutorStats = profileStats.tutor || {
+            totalSessions: 0,
+            pendingRequests: 0,
+            acceptedSessions: 0,
+            completedSessions: 0,
+            avgRating: 0,
+            totalReviews: 0,
+          }
+
+          const requestStats = await getRequestStats()
+
+          setStats([
+            {
+              title: 'Pending Requests',
+              value: requestStats.pendingRequests,
+              icon: <BookOpen className="w-6 h-6" />,
+              color: 'bg-sl-warning/20 text-sl-warning',
+            },
+            {
+              title: 'Upcoming Sessions',
+              value: tutorStats.acceptedSessions,
+              icon: <Calendar className="w-6 h-6" />,
+              color: 'bg-sl-accent-primary/20 text-sl-accent-primary',
+            },
+            {
+              title: 'Students Helped',
+              value: tutorStats.completedSessions,
+              icon: <Users className="w-6 h-6" />,
+              color: 'bg-sl-success/20 text-sl-success',
+            },
+            {
+              title: 'Average Rating',
+              value: tutorStats.avgRating.toFixed(1),
+              icon: <Star className="w-6 h-6" />,
+              color: 'bg-sl-accent-secondary/20 text-sl-accent-secondary',
+            },
+          ])
+        } else {
+          // Both role - combined stats
+          const studentStats = profileStats.student || {
+            totalSessions: 0,
+            upcomingSessions: 0,
+            completedSessions: 0,
+            pendingRequests: 0,
+          }
+          const tutorStats = profileStats.tutor || {
+            totalSessions: 0,
+            pendingRequests: 0,
+            acceptedSessions: 0,
+            completedSessions: 0,
+            avgRating: 0,
+            totalReviews: 0,
+          }
+
+          const requestStats = await getRequestStats()
+
+          setStats([
+            {
+              title: 'Upcoming Sessions',
+              value: studentStats.upcomingSessions + tutorStats.acceptedSessions,
+              icon: <Calendar className="w-6 h-6" />,
+              color: 'bg-sl-accent-primary/20 text-sl-accent-primary',
+            },
+            {
+              title: 'Pending Requests',
+              value: requestStats.pendingRequests,
+              icon: <BookOpen className="w-6 h-6" />,
+              color: 'bg-sl-warning/20 text-sl-warning',
+            },
+            {
+              title: 'Sessions Completed',
+              value: studentStats.completedSessions + tutorStats.completedSessions,
+              icon: <CheckCircle className="w-6 h-6" />,
+              color: 'bg-sl-success/20 text-sl-success',
+            },
+            {
+              title: 'Average Rating',
+              value: tutorStats.avgRating.toFixed(1),
+              icon: <Star className="w-6 h-6" />,
+              color: 'bg-sl-accent-secondary/20 text-sl-accent-secondary',
+            },
+          ])
+        }
+      } catch (err) {
+        setError('Failed to load dashboard data')
+        console.error('Dashboard error:', err)
+      } finally {
+        setLoading(false)
       }
-
-      setLoading(false)
     }
 
     loadDashboardData()
@@ -294,7 +231,7 @@ export function Dashboard() {
   }
 
   const getRoleBasedQuickActions = () => {
-    if (userRole === 'tutee') {
+    if (userRole === 'seeker') {
       return [
         { label: 'Find a Tutor', href: '/find-tutor', icon: <Users className="w-5 h-5" />, primary: true },
         { label: 'Book a Session', href: '/book-session', icon: <Plus className="w-5 h-5" />, primary: false },
@@ -327,6 +264,17 @@ export function Dashboard() {
     )
   }
 
+  if (error) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="text-center">
+          <p className="text-sl-error mb-4">{error}</p>
+          <Button onClick={() => window.location.reload()}>Retry</Button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6 animate-in slide-up">
       {/* Welcome Header */}
@@ -342,7 +290,7 @@ export function Dashboard() {
         <div className="flex items-center gap-2">
           <span className={cn(
             'px-3 py-1 rounded-full text-sm font-medium capitalize',
-            userRole === 'tutee' && 'bg-sl-accent-primary/20 text-sl-accent-primary',
+            userRole === 'seeker' && 'bg-sl-accent-primary/20 text-sl-accent-primary',
             userRole === 'tutor' && 'bg-sl-success/20 text-sl-success',
             userRole === 'both' && 'bg-sl-warning/20 text-sl-warning'
           )}>
@@ -405,8 +353,8 @@ export function Dashboard() {
                     <div key={session.id} className="p-4 hover:bg-sl-bg-secondary/50 transition-colors">
                       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                         <div className="flex items-center gap-4">
-                          <div className={cn('w-12 h-12 rounded-xl flex items-center justify-center', session.role === 'tutor' ? 'bg-sl-success/20 text-sl-success' : 'bg-sl-accent-primary/20 text-sl-accent-primary')}>
-                            {session.role === 'tutor' ? <Users className="w-6 h-6" /> : <BookOpen className="w-6 h-6" />}
+                          <div className={cn('w-12 h-12 rounded-xl flex items-center justify-center', session.isTutor ? 'bg-sl-success/20 text-sl-success' : 'bg-sl-accent-primary/20 text-sl-accent-primary')}>
+                            {session.isTutor ? <Users className="w-6 h-6" /> : <BookOpen className="w-6 h-6" />}
                           </div>
                           <div>
                             <p className="font-medium text-sl-text-primary">{session.subject}</p>
@@ -425,16 +373,16 @@ export function Dashboard() {
                             <Clock className="w-4 h-4" />
                             <span>{formatTime(session.scheduledAt)} • {session.duration}min</span>
                           </div>
-                          {session.role === 'student' && session.tutorName && (
+                          {session.isStudent && session.tutor && (
                             <div className="flex items-center gap-1">
                               <User className="w-4 h-4" />
-                              <span>with {session.tutorName}</span>
+                              <span>with {session.tutor.fullName}</span>
                             </div>
                           )}
-                          {session.role === 'tutor' && session.studentName && (
+                          {session.isTutor && session.student && (
                             <div className="flex items-center gap-1">
                               <User className="w-4 h-4" />
-                              <span>with {session.studentName}</span>
+                              <span>with {session.student.fullName}</span>
                             </div>
                           )}
                         </div>
@@ -476,7 +424,7 @@ export function Dashboard() {
                               <BookOpen className="w-5 h-5" />
                             </div>
                             <div className="flex-1 min-w-0">
-                              <p className="font-medium text-sl-text-primary">{request.studentName}</p>
+                              <p className="font-medium text-sl-text-primary">{request.student.fullName}</p>
                               <p className="text-sm text-sl-text-secondary">{request.subject}</p>
                               {request.topic && <p className="text-xs text-sl-text-muted mt-1">{request.topic}</p>}
                               <div className="flex items-center gap-3 mt-2 text-xs text-sl-text-muted">
@@ -489,8 +437,8 @@ export function Dashboard() {
                                   {request.duration}min
                                 </span>
                               </div>
-                              {request.message && (
-                                <p className="text-xs text-sl-text-muted mt-2 line-clamp-1">{request.message}</p>
+                              {request.notes && (
+                                <p className="text-xs text-sl-text-muted mt-2 line-clamp-1">{request.notes}</p>
                               )}
                             </div>
                           </div>
@@ -511,7 +459,7 @@ export function Dashboard() {
             </>
           ) : (
             <>
-              {/* Quick Actions for Tutee */}
+              {/* Quick Actions for Seeker */}
               <Card>
                 <CardHeader>
                   <CardTitle className="text-lg">Quick Actions</CardTitle>
@@ -541,6 +489,3 @@ export function Dashboard() {
     </div>
   )
 }
-
-// Need to import User icon for the session cards
-import { User } from 'lucide-react'

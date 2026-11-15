@@ -4,7 +4,7 @@
  * Keyboard accessible with proper ARIA attributes
  */
 
-import React from 'react'
+import React, { useRef, useEffect } from 'react'
 import { GraduationCap, UserCheck, Users, CheckCircle } from 'lucide-react'
 import { cn } from '@/utils'
 import { ROLE_OPTIONS, UserRole } from '@/types/auth'
@@ -30,22 +30,44 @@ const roleColors = {
 }
 
 export function RoleSelector({ value, onChange, error, disabled }: RoleSelectorProps) {
+  const buttonRefs = useRef<(HTMLButtonElement | null)[]>([])
+  const valueRef = useRef(value)
+  valueRef.current = value
+
+  // Focus the selected button when value changes
+  useEffect(() => {
+    if (value) {
+      const currentIndex = ROLE_OPTIONS.findIndex(opt => opt.value === value)
+      if (currentIndex >= 0) {
+        buttonRefs.current[currentIndex]?.focus()
+      }
+    }
+  }, [value])
+
   const handleKeyDown = (e: React.KeyboardEvent, role: UserRole) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       if (!disabled) onChange(role)
+      return
     }
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
       e.preventDefault()
-      const currentIndex = ROLE_OPTIONS.findIndex(opt => opt.value === value)
+      const currentValue = valueRef.current
+      let currentIndex = ROLE_OPTIONS.findIndex(opt => opt.value === currentValue)
+      // If no value selected yet, start from -1 so nextIndex becomes 0 (first option)
+      if (currentIndex === -1) currentIndex = -1
       const nextIndex = (currentIndex + 1) % ROLE_OPTIONS.length
       if (!disabled) onChange(ROLE_OPTIONS[nextIndex].value)
+      return
     }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
       e.preventDefault()
-      const currentIndex = ROLE_OPTIONS.findIndex(opt => opt.value === value)
+      const currentValue = valueRef.current
+      let currentIndex = ROLE_OPTIONS.findIndex(opt => opt.value === currentValue)
+      if (currentIndex === -1) currentIndex = ROLE_OPTIONS.length
       const prevIndex = (currentIndex - 1 + ROLE_OPTIONS.length) % ROLE_OPTIONS.length
       if (!disabled) onChange(ROLE_OPTIONS[prevIndex].value)
+      return
     }
   }
 
@@ -60,16 +82,20 @@ export function RoleSelector({ value, onChange, error, disabled }: RoleSelectorP
         {ROLE_OPTIONS.map((option, index) => {
           const Icon = roleIcons[option.value]
           const isSelected = value === option.value
+          // When no role is selected, make the first card focusable
+          const isFirstOption = index === 0
+          const tabIndex = isSelected ? 0 : (isFirstOption && value === '' ? 0 : -1)
           const colorGradient = roleColors[option.value as keyof typeof roleColors]
 
           return (
             <button
+              ref={(el) => { buttonRefs.current[index] = el }}
               key={option.value}
               type="button"
               role="radio"
               aria-checked={isSelected}
               aria-label={option.label}
-              tabIndex={isSelected ? 0 : -1}
+              tabIndex={tabIndex}
               onClick={() => !disabled && onChange(option.value)}
               onKeyDown={(e) => handleKeyDown(e, option.value)}
               disabled={disabled}

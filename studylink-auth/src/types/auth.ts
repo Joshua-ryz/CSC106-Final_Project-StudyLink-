@@ -3,7 +3,7 @@
  * Centralized type definitions for the authentication system
  */
 
-export type UserRole = 'tutee' | 'tutor' | 'both';
+export type UserRole = 'seeker' | 'tutor' | 'both';
 
 export interface User {
   id: string;
@@ -50,7 +50,7 @@ export interface ResetPasswordData {
 export interface AuthResponse {
   user: User;
   accessToken: string;
-  refreshToken?: string;
+  // refreshToken is NOT returned in body - only set as HTTP-only cookie
 }
 
 export interface ApiError {
@@ -64,9 +64,9 @@ export interface ValidationError {
   message: string;
 }
 
-// Role display information
+// Role display information - Updated for seeker/tutor/both
 export const ROLE_INFO: Record<UserRole, { title: string; description: string; icon: string }> = {
-  tutee: {
+  seeker: {
     title: 'I need tutoring',
     description: 'Find fellow CSU students who can help me understand academic subjects.',
     icon: 'graduation-cap',
@@ -84,7 +84,7 @@ export const ROLE_INFO: Record<UserRole, { title: string; description: string; i
 };
 
 export const ROLE_OPTIONS = [
-  { value: 'tutee' as UserRole, label: 'I need tutoring', description: 'Find fellow CSU students who can help me understand academic subjects.' },
+  { value: 'seeker' as UserRole, label: 'I need tutoring', description: 'Find fellow CSU students who can help me understand academic subjects.' },
   { value: 'tutor' as UserRole, label: 'I want to be a tutor', description: 'Share my knowledge and help fellow CSU students with their studies.' },
   { value: 'both' as UserRole, label: 'Both', description: 'I want to find tutors and also provide tutoring services.' },
 ];

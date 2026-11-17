@@ -27,6 +27,8 @@ export function FindTutor() {
   const [tutors, setTutors] = useState<Tutor[]>([])
   const [subjects, setSubjects] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadingSubjects, setLoadingSubjects] = useState(true)
+  const [subjectsError, setSubjectsError] = useState<string | null>(null)
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 12,
@@ -82,11 +84,16 @@ export function FindTutor() {
   // Load subjects on mount
   useEffect(() => {
     const loadSubjects = async () => {
+      setLoadingSubjects(true)
+      setSubjectsError(null)
       try {
         const subjectList = await getSubjects()
         setSubjects(subjectList)
       } catch (err) {
         console.error('Failed to load subjects:', err)
+        setSubjectsError('Failed to load subjects. Please try again.')
+      } finally {
+        setLoadingSubjects(false)
       }
     }
     loadSubjects()
@@ -144,12 +151,16 @@ export function FindTutor() {
                   }}
                   className="input-field pr-10 appearance-none cursor-pointer"
                   style={{ minWidth: '180px' }}
+                  disabled={loadingSubjects}
                 >
                   <option value="All Subjects">All Subjects</option>
-                  {subjects.map((s) => (
+                  {subjects?.map((s) => (
                     <option key={s} value={s}>{s}</option>
                   ))}
                 </select>
+                {loadingSubjects && (
+                  <span className="absolute right-8 top-1/2 -translate-y-1/2 text-sl-text-muted text-xs">Loading...</span>
+                )}
                 <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted pointer-events-none" />
               </div>
 
@@ -193,10 +204,46 @@ export function FindTutor() {
         </CardContent>
       </Card>
 
+      {/* Subjects Error Display */}
+      {subjectsError && (
+        <Card className="border-sl-error/50 bg-sl-error/5">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 text-sl-error">
+                <AlertCircle className="w-5 h-5 flex-shrink-0" />
+                <p>{subjectsError}</p>
+              </div>
+              <button
+                onClick={() => {
+                  setSubjectsError(null)
+                  // Trigger subjects reload
+                  const loadSubjects = async () => {
+                    setLoadingSubjects(true)
+                    try {
+                      const subjectList = await getSubjects()
+                      setSubjects(subjectList)
+                    } catch (err) {
+                      console.error('Failed to load subjects:', err)
+                      setSubjectsError('Failed to load subjects. Please try again.')
+                    } finally {
+                      setLoadingSubjects(false)
+                    }
+                  }
+                  loadSubjects()
+                }}
+                className="px-4 py-2 text-sm font-medium text-white bg-sl-error hover:bg-sl-error/90 rounded-lg transition-colors"
+              >
+                Retry
+              </button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Results Info */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <p className="text-sm text-sl-text-secondary">
-          Showing {tutors.length} of {pagination.total} tutor{pagination.total !== 1 ? 's' : ''}
+          Showing {tutors?.length ?? 0} of {pagination.total} tutor{pagination.total !== 1 ? 's' : ''}
         </p>
 
         {/* Additional Filters */}
@@ -271,7 +318,7 @@ export function FindTutor() {
             </Card>
           ))}
         </div>
-      ) : tutors.length === 0 ? (
+      ) : (tutors?.length ?? 0) === 0 ? (
         <Card className="text-center py-12">
           <CardContent>
             <Search className="w-12 h-12 text-sl-border mx-auto mb-4" />
@@ -282,7 +329,7 @@ export function FindTutor() {
       ) : (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {tutors.map((tutor) => (
+            {tutors?.map((tutor) => (
               <Card key={tutor.id} className="hover:shadow-card-hover transition-shadow duration-300 h-full flex flex-col">
                 <CardContent className="p-5 flex flex-col h-full">
                   {/* Tutor Header */}
@@ -300,14 +347,14 @@ export function FindTutor() {
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-1.5 mt-2">
-                        {tutor.subjects.slice(0, 3).map((subject) => (
+                        {tutor.subjects?.slice(0, 3).map((subject) => (
                           <span key={subject} className="px-2 py-0.5 text-xs bg-sl-bg-input border border-sl-border rounded-full text-sl-text-secondary">
                             {subject}
                           </span>
                         ))}
-                        {tutor.subjects.length > 3 && (
+                        {(tutor.subjects?.length ?? 0) > 3 && (
                           <span className="px-2 py-0.5 text-xs bg-sl-bg-input border border-sl-border rounded-full text-sl-text-muted">
-                            +{tutor.subjects.length - 3} more
+                            +{(tutor.subjects?.length ?? 0) - 3} more
                           </span>
                         )}
                       </div>

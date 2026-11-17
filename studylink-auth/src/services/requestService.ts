@@ -63,6 +63,7 @@ export interface RequestStats {
   pendingRequests: number
   acceptedSessions: number
   completedSessions: number
+  declinedRequests: number
 }
 
 /**

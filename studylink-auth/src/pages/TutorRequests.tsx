@@ -47,6 +47,7 @@ export function TutorRequests() {
     pendingRequests: 0,
     acceptedSessions: 0,
     completedSessions: 0,
+    declinedRequests: 0,
   })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -85,7 +86,7 @@ export function TutorRequests() {
         page: pagination.page,
         limit: pagination.limit,
       })
-      setRequests(response.data)
+      setRequests(response.data ?? [])
       setPagination(prev => ({
         ...prev,
         page: response.pagination.page,
@@ -250,10 +251,10 @@ export function TutorRequests() {
         <CardContent className="p-2">
           <div className="flex gap-1" role="tablist">
             {[
-              { id: 'all', label: 'All', count: stats.pendingRequests + stats.acceptedSessions + stats.completedSessions },
+              { id: 'all', label: 'All', count: stats.pendingRequests + stats.acceptedSessions + stats.completedSessions + stats.declinedRequests },
               { id: 'pending', label: 'Pending', count: stats.pendingRequests },
               { id: 'accepted', label: 'Accepted', count: stats.acceptedSessions },
-              { id: 'declined', label: 'Declined', count: stats.completedSessions }, // We don't have declined count from stats
+              { id: 'declined', label: 'Declined', count: stats.declinedRequests },
             ].map((tab) => (
               <button
                 key={tab.id}

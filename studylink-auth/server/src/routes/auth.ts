@@ -54,9 +54,9 @@ const registerSchema = z.object({
   subjectsCanTutor: z.string().optional().default(''),
   expertiseLevels: z.object({
     beginner: z.boolean().default(false),
-    intermediate: z.boolean().default(false),
+    intermediate: z.boolean().default(true),
     advanced: z.boolean().default(false),
-  }).optional().default({ beginner: false, intermediate: false, advanced: false }),
+  }).optional().default({ beginner: false, intermediate: true, advanced: false }),
   // Shared
   availability: z.object({
     morning: z.boolean().default(false),

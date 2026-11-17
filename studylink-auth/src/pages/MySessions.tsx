@@ -85,7 +85,7 @@ export function MySessions() {
         page: pagination.page,
         limit: pagination.limit,
       })
-      setSessions(response.data)
+      setSessions(response.data ?? [])
       setPagination(prev => ({
         ...prev,
         page: response.pagination.page,
@@ -123,7 +123,10 @@ export function MySessions() {
     },
   ]
 
-  const filteredSessions = sessions
+  // Safe sessions array for filtering
+  const safeSessions = sessions ?? []
+
+  const filteredSessions = safeSessions
     .filter((session) => {
       const matchesTab = activeTab === 'upcoming'
         ? session.status === 'PENDING' || session.status === 'ACCEPTED'

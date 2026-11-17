@@ -6,6 +6,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { ToastProvider } from '@/components/ui/toaster'
 import { ProtectedRoute, PublicRoute, RoleProtectedRoute } from '@/components'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { DashboardLayout } from '@/components/DashboardLayout'
 import { Login } from '@/pages/Login'
 import { SignUp } from '@/pages/SignUp'
@@ -22,7 +23,8 @@ import { Settings } from '@/pages/Settings'
 function App() {
   return (
     <ToastProvider>
-      <Routes>
+      <ErrorBoundary>
+        <Routes>
         {/* Public routes (require NO authentication) */}
         <Route element={<PublicRoute />}>
           <Route path="/login" element={<Login />} />
@@ -64,6 +66,7 @@ function App() {
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
+    </ErrorBoundary>
     </ToastProvider>
   )
 }

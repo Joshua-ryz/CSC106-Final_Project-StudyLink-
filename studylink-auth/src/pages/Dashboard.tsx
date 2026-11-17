@@ -64,7 +64,7 @@ export function Dashboard() {
         // Filter upcoming sessions (next 7 days, not completed/cancelled/declined)
         const now = new Date()
         const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
-        const filteredSessions = sessionsResponse.data
+        const filteredSessions = (sessionsResponse.data ?? [])
           .filter((s) => {
             const sessionDate = new Date(s.scheduledAt)
             return (
@@ -81,7 +81,7 @@ export function Dashboard() {
         // Fetch tutor requests if user is tutor or both
         if (userRole === 'tutor' || userRole === 'both') {
           const requestsResponse = await getRequests({ status: 'PENDING', limit: 5 })
-          setTutorRequests(requestsResponse.data)
+          setTutorRequests(requestsResponse.data ?? [])
         }
 
         // Build role-based stats from real data
@@ -179,7 +179,7 @@ export function Dashboard() {
           setStats([
             {
               title: 'Upcoming Sessions',
-              value: studentStats.upcomingSessions + tutorStats.acceptedSessions,
+              value: (studentStats.upcomingSessions ?? 0) + (tutorStats.acceptedSessions ?? 0),
               icon: <Calendar className="w-6 h-6" />,
               color: 'bg-sl-accent-primary/20 text-sl-accent-primary',
             },
@@ -191,7 +191,7 @@ export function Dashboard() {
             },
             {
               title: 'Sessions Completed',
-              value: studentStats.completedSessions + tutorStats.completedSessions,
+              value: (studentStats.completedSessions ?? 0) + (tutorStats.completedSessions ?? 0),
               icon: <CheckCircle className="w-6 h-6" />,
               color: 'bg-sl-success/20 text-sl-success',
             },

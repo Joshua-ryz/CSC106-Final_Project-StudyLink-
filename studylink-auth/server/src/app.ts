@@ -12,9 +12,9 @@ import { env, isProduction, isDevelopment } from './config/env'
 import { errorHandler } from './middleware/errorHandler'
 import { authRoutes } from './routes/auth'
 import { healthRoutes } from './routes/health'
-// import { tutorRoutes } from './routes/tutors' // Temporarily disabled - needs schema update
-// import { sessionRoutes } from './routes/sessions' // Temporarily disabled
-// import { requestRoutes } from './routes/requests' // Temporarily disabled
+import { tutorRoutes } from './routes/tutors'
+import { sessionRoutes } from './routes/sessions'
+import { requestRoutes } from './routes/requests'
 import { availabilityRoutes } from './routes/availability'
 import { profileRoutes } from './routes/profile'
 
@@ -71,14 +71,14 @@ app.use(limiter)
 // Auth routes with stricter rate limiting
 app.use('/api/auth', authLimiter, authRoutes)
 
-// Tutor discovery routes (public with optional auth) - temporarily disabled
-// app.use('/api/tutors', tutorRoutes)
+// Tutor discovery routes (public with optional auth)
+app.use('/api/tutors', tutorRoutes)
 
-// Session management routes (authenticated) - temporarily disabled
-// app.use('/api/sessions', sessionRoutes)
+// Session management routes (authenticated)
+app.use('/api/sessions', sessionRoutes)
 
-// Tutor request management routes (tutor only) - temporarily disabled
-// app.use('/api/tutor-requests', requestRoutes)
+// Tutor request management routes (tutor only)
+app.use('/api/tutor-requests', requestRoutes)
 
 // Availability routes (authenticated)
 app.use('/api/availability', availabilityRoutes)

@@ -1,0 +1,126 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                  String               @id @default(cuid())
+  email               String               @unique @db.VarChar(255)
+  passwordHash        String               @db.VarChar(255)
+  fullName            String               @db.VarChar(100)
+  course              String               @db.VarChar(100)
+  role                UserRole             @default(seeker)
+  isVerified          Boolean              @default(false)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  goal                String?
+  studentAvailability Json?
+  subjectsNeedHelp    String?
+  yearLevel           String?              @db.VarChar(50)
+  passwordResetTokens PasswordResetToken[]
+  ratings             Rating[]             @relation("StudentRatings")
+  tutorRatings        Rating[]             @relation("TutorRatings")
+  refreshTokens       RefreshToken[]
+  sessions            Session[]            @relation("StudentSessions")
+  tutorSessions       Session[]            @relation("TutorSessions")
+  tutorProfile        TutorProfile?
+
+  @@map("users")
+}
+
+model TutorProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  subjects        String[]
+  expertise       String   @db.VarChar(50)
+  availability    Json
+  bio             String?
+  hourlyRate      Decimal? @db.Decimal(10, 2)
+  rating          Float    @default(0)
+  totalReviews    Int      @default(0)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  about           String?
+  expertiseLevels Json
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("tutor_profiles")
+}
+
+model Session {
+  id          String        @id @default(cuid())
+  studentId   String
+  tutorId     String
+  subject     String        @db.VarChar(100)
+  topic       String?
+  scheduledAt DateTime
+  duration    Int
+  status      SessionStatus @default(PENDING)
+  notes       String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  rating      Rating?
+  student     User          @relation("StudentSessions", fields: [studentId], references: [id], onDelete: Cascade)
+  tutor       User          @relation("TutorSessions", fields: [tutorId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model Rating {
+  id        String   @id @default(cuid())
+  sessionId String   @unique
+  studentId String
+  tutorId   String
+  score     Int
+  comment   String?
+  createdAt DateTime @default(now())
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student   User     @relation("StudentRatings", fields: [studentId], references: [id], onDelete: Cascade)
+  tutor     User     @relation("TutorRatings", fields: [tutorId], references: [id], onDelete: Cascade)
+
+  @@map("ratings")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique @db.VarChar(255)
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_reset_tokens")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+enum UserRole {
+  seeker
+  tutor
+  both
+  ADMIN
+}
+
+enum SessionStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+  COMPLETED
+}

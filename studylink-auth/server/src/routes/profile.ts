@@ -18,18 +18,14 @@ const updateProfileSchema = z.object({
   fullName: z.string().min(2).max(100).optional(),
   course: z.string().max(100).optional(),
   yearLevel: z.string().max(20).optional(),
-  subjectsNeedHelp: z.string().optional(),
-  goal: z.string().max(500).optional(),
+  learningGoal: z.string().max(500).optional(),
+  bio: z.string().max(2000).optional(),
+  college: z.string().optional(),
 })
 
 const updateTutorProfileSchema = z.object({
-  subjects: z.array(z.string()).min(1, 'At least one subject is required').optional(),
-  expertise: z.enum(['beginner', 'intermediate', 'advanced']).optional(),
-  expertiseLevels: z.record(z.string(), z.enum(['beginner', 'intermediate', 'advanced'])).optional(),
-  about: z.string().max(2000).optional(),
-  bio: z.string().max(2000).optional(),
-  hourlyRate: z.number().min(0).max(500).optional(),
-  isActive: z.boolean().optional(),
+  description: z.string().max(2000).optional(),
+  isVisible: z.boolean().optional(),
 }).refine((data) => Object.keys(data).length > 0, {
   message: 'At least one field must be provided',
 })
@@ -51,33 +47,77 @@ const deleteAccountSchema = z.object({
 })
 
 const profileParamsSchema = z.object({
-  id: z.string().cuid(),
+  id: z.string().regex(/^\d+$/, 'Invalid user ID'),
 })
+
+/**
+ * Helper: Split full name into first and last name
+ */
+function splitFullName(fullName: string): { firstName: string; lastName: string } {
+  const trimmed = fullName.trim()
+  const parts = trimmed.split(/\s+/)
+  if (parts.length === 1) {
+    return { firstName: parts[0], lastName: '' }
+  }
+  return {
+    firstName: parts[0],
+    lastName: parts.slice(1).join(' '),
+  }
+}
+
+/**
+ * Helper: Extract college code from display string
+ * e.g., "CCIS - College of Computing and Information Sciences" -> "CCIS"
+ */
+function extractCollegeCode(collegeDisplay: string): string | null {
+  const match = collegeDisplay.match(/^([A-Z]+)\s*-\s*/)
+  return match ? match[1] : null
+}
 
 /**
  * GET /api/profile
  * Get current user's profile (with tutor profile if applicable)
  */
 router.get('/', authenticate, asyncHandler(async (req, res) => {
-  const userId = req.user!.id
+  const userId = parseInt(req.user!.id, 10)
 
   const user = await prisma.user.findUnique({
-    where: { id: userId },
+    where: { user_id: userId },
     include: {
-      tutorProfile: {
+      user_profiles: {
         select: {
-          id: true,
-          subjects: true,
-          expertise: true,
-          expertiseLevels: true,
-          about: true,
+          first_name: true,
+          last_name: true,
+          program: true,
+          year_level: true,
+          learning_goal: true,
           bio: true,
-          hourlyRate: true,
-          rating: true,
-          totalReviews: true,
-          isActive: true,
-          availability: true,
-          createdAt: true,
+          profile_picture: true,
+          college_id: true,
+          colleges: {
+            select: { college_code: true, college_name: true },
+          },
+        },
+      },
+      tutor_profiles: {
+        select: {
+          tutor_profile_id: true,
+          description: true,
+          is_visible: true,
+          created_at: true,
+          reviews: {
+            select: { rating: true },
+          },
+          tutor_subjects: {
+            include: {
+              subjects: { select: { subject_name: true } },
+            },
+          },
+        },
+      },
+      tutee_subjects: {
+        include: {
+          subjects: { select: { subject_name: true } },
         },
       },
     },
@@ -87,26 +127,56 @@ router.get('/', authenticate, asyncHandler(async (req, res) => {
     throw ApiError.notFound('User not found')
   }
 
-  // Format response - User model doesn't have bio, only TutorProfile does
-  const profile = {
-    id: user.id,
-    email: user.email,
-    fullName: user.fullName,
-    role: user.role,
-    course: user.course,
-    yearLevel: user.yearLevel,
-    bio: user.tutorProfile?.bio || null, // bio comes from tutor profile
-    subjectsNeedHelp: user.subjectsNeedHelp,
-    goal: user.goal,
-    isVerified: user.isVerified,
-    createdAt: user.createdAt,
-    tutorProfile: user.tutorProfile ? {
-      ...user.tutorProfile,
-      hourlyRate: user.tutorProfile.hourlyRate ? Number(user.tutorProfile.hourlyRate) : null,
-    } : null,
-  }
+  // Determine role
+  let role: string
+  if (user.is_tutor && user.is_tutee) role = 'both'
+  else if (user.is_tutor) role = 'tutor'
+  else role = 'seeker'
 
-  res.json({ profile })
+  const profile = user.user_profiles
+  const tutorProfile = user.tutor_profiles
+
+  // Get tutor subjects from included data
+  const tutorSubjects = tutorProfile?.tutor_subjects.map(ts => ts.subjects.subject_name) || []
+
+  // Get student subjects
+  const studentSubjects = user.tutee_subjects.map(ts => ts.subjects.subject_name)
+
+  // Format response
+  const collegeDisplay = profile?.colleges
+    ? `${profile.colleges.college_code} - ${profile.colleges.college_name}`
+    : ''
+
+  // Calculate rating from reviews
+  const reviews = tutorProfile?.reviews || []
+  const avgRating = reviews.length > 0
+    ? reviews.reduce((sum: number, r: { rating: number }) => sum + r.rating, 0) / reviews.length
+    : 0
+
+  res.json({
+    profile: {
+      id: String(user.user_id),
+      email: user.email,
+      fullName: profile ? `${profile.first_name} ${profile.last_name}`.trim() : '',
+      role,
+      course: profile?.program || '',
+      yearLevel: profile?.year_level?.toString() || '',
+      college: collegeDisplay,
+      learningGoal: profile?.learning_goal || '',
+      bio: profile?.bio || null,
+      subjectsNeedHelp: studentSubjects.join(', '),
+      subjectsCanTutor: tutorSubjects.join(', '),
+      isVerified: !!user.email_verified_at,
+      createdAt: user.created_at,
+      tutorProfile: tutorProfile ? {
+        id: String(tutorProfile.tutor_profile_id),
+        description: tutorProfile.description,
+        isVisible: tutorProfile.is_visible,
+        rating: avgRating,
+        totalReviews: reviews.length,
+      } : null,
+    },
+  })
 }))
 
 /**
@@ -115,20 +185,32 @@ router.get('/', authenticate, asyncHandler(async (req, res) => {
  */
 router.get('/:id', validateParams(profileParamsSchema), asyncHandler(async (req, res) => {
   const { id } = req.params
+  const userId = parseInt(id, 10)
 
   const user = await prisma.user.findUnique({
-    where: { id },
+    where: { user_id: userId },
     include: {
-      tutorProfile: {
+      user_profiles: {
         select: {
-          subjects: true,
-          expertise: true,
-          about: true,
+          first_name: true,
+          last_name: true,
+          program: true,
+          year_level: true,
           bio: true,
-          hourlyRate: true,
-          rating: true,
-          totalReviews: true,
-          isActive: true,
+          college_id: true,
+          colleges: {
+            select: { college_code: true, college_name: true },
+          },
+        },
+      },
+      tutor_profiles: {
+        select: {
+          tutor_profile_id: true,
+          description: true,
+          is_visible: true,
+          reviews: {
+            select: { rating: true },
+          },
         },
       },
     },
@@ -138,23 +220,40 @@ router.get('/:id', validateParams(profileParamsSchema), asyncHandler(async (req,
     throw ApiError.notFound('User not found')
   }
 
+  // Determine role
+  let role: string
+  if (user.is_tutor && user.is_tutee) role = 'both'
+  else if (user.is_tutor) role = 'tutor'
+  else role = 'seeker'
+
+  const profile = user.user_profiles
+  const tutorProfile = user.tutor_profiles
+
   // Only return tutor profile if user is tutor/both and profile is active
-  const isTutor = user.role === 'tutor' || user.role === 'both'
-  const tutorProfile = isTutor && user.tutorProfile?.isActive ? {
-    ...user.tutorProfile,
-    hourlyRate: user.tutorProfile.hourlyRate ? Number(user.tutorProfile.hourlyRate) : null,
+  const isTutor = user.is_tutor || (user.is_tutor && user.is_tutee)
+  const collegeDisplay = profile?.colleges
+    ? `${profile.colleges.college_code} - ${profile.colleges.college_name}`
+    : ''
+
+  const publicTutorProfile = isTutor && tutorProfile?.is_visible ? {
+    ...tutorProfile,
+    rating: tutorProfile.reviews.length > 0
+      ? tutorProfile.reviews.reduce((sum, r) => sum + r.rating, 0) / tutorProfile.reviews.length
+      : 0,
+    totalReviews: tutorProfile.reviews.length,
   } : null
 
   res.json({
     profile: {
-      id: user.id,
-      fullName: user.fullName,
-      role: user.role,
-      course: user.course,
-      yearLevel: user.yearLevel,
-      bio: user.tutorProfile?.bio || null, // bio comes from tutor profile
-      createdAt: user.createdAt,
-      tutorProfile,
+      id: String(user.user_id),
+      fullName: profile ? `${profile.first_name} ${profile.last_name}`.trim() : '',
+      role,
+      course: profile?.program || '',
+      yearLevel: profile?.year_level?.toString() || '',
+      college: collegeDisplay,
+      bio: profile?.bio || null,
+      createdAt: user.created_at,
+      tutorProfile: publicTutorProfile,
     },
   })
 }))
@@ -164,36 +263,77 @@ router.get('/:id', validateParams(profileParamsSchema), asyncHandler(async (req,
  * Update current user's profile
  */
 router.patch('/', authenticate, validateBody(updateProfileSchema), asyncHandler(async (req, res) => {
-  const userId = req.user!.id
+  const userId = parseInt(req.user!.id, 10)
   const data = req.body
 
-  const user = await prisma.user.update({
-    where: { id: userId },
-    data,
+  // Find college_id if college provided
+  let collegeId: number | null = null
+  if (data.college) {
+    const collegeCode = extractCollegeCode(data.college)
+    if (collegeCode) {
+      const collegeRecord = await prisma.colleges.findUnique({
+        where: { college_code: collegeCode },
+        select: { college_id: true },
+      })
+      if (collegeRecord) {
+        collegeId = collegeRecord.college_id
+      }
+    }
+  }
+
+  // Split fullName if provided
+  let firstName: string | undefined
+  let lastName: string | undefined
+  if (data.fullName) {
+    const split = splitFullName(data.fullName)
+    firstName = split.firstName
+    lastName = split.lastName
+  }
+
+  // Parse yearLevel to number
+  const yearLevel = data.yearLevel ? parseInt(data.yearLevel, 10) : undefined
+
+  // Update user profile
+  const updatedProfile = await prisma.user_profiles.update({
+    where: { user_id: userId },
+    data: {
+      ...(firstName !== undefined && { first_name: firstName }),
+      ...(lastName !== undefined && { last_name: lastName }),
+      ...(data.course && { program: data.course }),
+      ...(yearLevel !== undefined && { year_level: yearLevel }),
+      ...(data.learningGoal !== undefined && { learning_goal: data.learningGoal }),
+      ...(data.bio !== undefined && { bio: data.bio }),
+      ...(collegeId !== null && { college_id: collegeId }),
+    },
     select: {
-      id: true,
-      email: true,
-      fullName: true,
-      role: true,
-      course: true,
-      yearLevel: true,
-      subjectsNeedHelp: true,
-      goal: true,
-      isVerified: true,
-      createdAt: true,
+      first_name: true,
+      last_name: true,
+      program: true,
+      year_level: true,
+      learning_goal: true,
+      bio: true,
+      college_id: true,
+      colleges: {
+        select: { college_code: true, college_name: true },
+      },
     },
   })
 
-  // Also get tutor profile for bio
-  const tutorProfile = await prisma.tutorProfile.findUnique({
-    where: { userId },
-    select: { bio: true },
-  })
+  const collegeDisplay = updatedProfile.colleges
+    ? `${updatedProfile.colleges.college_code} - ${updatedProfile.colleges.college_name}`
+    : ''
 
   res.json({
     profile: {
-      ...user,
-      bio: tutorProfile?.bio || null,
+      firstName: updatedProfile.first_name,
+      lastName: updatedProfile.last_name,
+      fullName: `${updatedProfile.first_name} ${updatedProfile.last_name}`.trim(),
+      course: updatedProfile.program,
+      yearLevel: updatedProfile.year_level?.toString() || '',
+      college: collegeDisplay,
+      learningGoal: updatedProfile.learning_goal,
+      bio: updatedProfile.bio,
+      tutorBio: updatedProfile.bio, // bio is in user_profiles, not tutor_profiles
     },
     message: 'Profile updated successfully',
   })
@@ -204,13 +344,13 @@ router.patch('/', authenticate, validateBody(updateProfileSchema), asyncHandler(
  * Update tutor profile (tutor/both only)
  */
 router.patch('/tutor', authenticate, authorize('tutor', 'both'), validateBody(updateTutorProfileSchema), asyncHandler(async (req, res) => {
-  const userId = req.user!.id
+  const userId = parseInt(req.user!.id, 10)
   const data = req.body
 
   // Check if tutor profile exists
   const existingProfile = await prisma.tutorProfile.findUnique({
-    where: { userId },
-    select: { id: true },
+    where: { user_id: userId },
+    select: { tutor_profile_id: true },
   })
 
   if (!existingProfile) {
@@ -219,31 +359,24 @@ router.patch('/tutor', authenticate, authorize('tutor', 'both'), validateBody(up
 
   // Update tutor profile
   const updatedProfile = await prisma.tutorProfile.update({
-    where: { userId },
+    where: { user_id: userId },
     data: {
-      ...data,
-      hourlyRate: data.hourlyRate !== undefined ? data.hourlyRate : undefined,
+      ...(data.description !== undefined && { description: data.description }),
+      ...(data.isVisible !== undefined && { is_visible: data.isVisible }),
     },
     select: {
-      id: true,
-      subjects: true,
-      expertise: true,
-      expertiseLevels: true,
-      about: true,
-      bio: true,
-      hourlyRate: true,
-      rating: true,
-      totalReviews: true,
-      isActive: true,
-      availability: true,
-      createdAt: true,
+      tutor_profile_id: true,
+      description: true,
+      is_visible: true,
+      created_at: true,
     },
   })
 
   res.json({
     tutorProfile: {
-      ...updatedProfile,
-      hourlyRate: updatedProfile.hourlyRate ? Number(updatedProfile.hourlyRate) : null,
+      id: String(updatedProfile.tutor_profile_id),
+      description: updatedProfile.description,
+      isVisible: updatedProfile.is_visible,
     },
     message: 'Tutor profile updated successfully',
   })
@@ -254,21 +387,16 @@ router.patch('/tutor', authenticate, authorize('tutor', 'both'), validateBody(up
  * Create tutor profile (for users upgrading to tutor/both)
  */
 router.post('/tutor', authenticate, authorize('seeker', 'both'), validateBody(z.object({
-  subjects: z.array(z.string()).min(1, 'At least one subject is required'),
-  expertise: z.enum(['beginner', 'intermediate', 'advanced']),
-  expertiseLevels: z.record(z.string(), z.enum(['beginner', 'intermediate', 'advanced'])).optional(),
-  about: z.string().max(2000).optional(),
-  bio: z.string().max(2000).optional(),
-  hourlyRate: z.number().min(0).max(500),
-  isActive: z.boolean().optional(),
+  description: z.string().max(2000).optional(),
+  isVisible: z.boolean().optional(),
 })), asyncHandler(async (req, res) => {
-  const userId = req.user!.id
+  const userId = parseInt(req.user!.id, 10)
   const data = req.body
 
   // Check if tutor profile already exists
   const existingProfile = await prisma.tutorProfile.findUnique({
-    where: { userId },
-    select: { id: true },
+    where: { user_id: userId },
+    select: { tutor_profile_id: true },
   })
 
   if (existingProfile) {
@@ -278,57 +406,29 @@ router.post('/tutor', authenticate, authorize('seeker', 'both'), validateBody(z.
   // Create tutor profile
   const tutorProfile = await prisma.tutorProfile.create({
     data: {
-      userId,
-      subjects: data.subjects,
-      expertise: data.expertise,
-      expertiseLevels: data.expertiseLevels || {},
-      about: data.about,
-      bio: data.bio,
-      hourlyRate: data.hourlyRate,
-      isActive: data.isActive ?? true,
-      availability: {
-        monday: { morning: false, afternoon: false, evening: false },
-        tuesday: { morning: false, afternoon: false, evening: false },
-        wednesday: { morning: false, afternoon: false, evening: false },
-        thursday: { morning: false, afternoon: false, evening: false },
-        friday: { morning: false, afternoon: false, evening: false },
-        saturday: { morning: false, afternoon: false, evening: false },
-        sunday: { morning: false, afternoon: false, evening: false },
-      },
+      user_id: userId,
+      description: data.description,
+      is_visible: data.isVisible ?? true,
     },
     select: {
-      id: true,
-      subjects: true,
-      expertise: true,
-      expertiseLevels: true,
-      about: true,
-      bio: true,
-      hourlyRate: true,
-      rating: true,
-      totalReviews: true,
-      isActive: true,
-      availability: true,
-      createdAt: true,
+      tutor_profile_id: true,
+      description: true,
+      is_visible: true,
+      created_at: true,
     },
   })
 
-  // Update user role to 'both' if they were 'seeker'
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { role: true },
+  // Update user to have is_tutor = true
+  await prisma.user.update({
+    where: { user_id: userId },
+    data: { is_tutor: true },
   })
-
-  if (user?.role === 'seeker') {
-    await prisma.user.update({
-      where: { id: userId },
-      data: { role: 'both' },
-    })
-  }
 
   res.status(201).json({
     tutorProfile: {
-      ...tutorProfile,
-      hourlyRate: tutorProfile.hourlyRate ? Number(tutorProfile.hourlyRate) : null,
+      id: String(tutorProfile.tutor_profile_id),
+      description: tutorProfile.description,
+      isVisible: tutorProfile.is_visible,
     },
     message: 'Tutor profile created successfully',
   })
@@ -339,13 +439,13 @@ router.post('/tutor', authenticate, authorize('seeker', 'both'), validateBody(z.
  * Change user password
  */
 router.post('/change-password', authenticate, validateBody(changePasswordSchema), asyncHandler(async (req, res) => {
-  const userId = req.user!.id
+  const userId = parseInt(req.user!.id, 10)
   const { currentPassword, newPassword } = req.body
 
   // Get user with password hash
   const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { id: true, passwordHash: true },
+    where: { user_id: userId },
+    select: { user_id: true, password_hash: true },
   })
 
   if (!user) {
@@ -354,7 +454,7 @@ router.post('/change-password', authenticate, validateBody(changePasswordSchema)
 
   // Verify current password
   const bcrypt = await import('bcryptjs')
-  const isValid = await bcrypt.compare(currentPassword, user.passwordHash)
+  const isValid = await bcrypt.compare(currentPassword, user.password_hash)
 
   if (!isValid) {
     throw ApiError.badRequest('Current password is incorrect')
@@ -365,11 +465,15 @@ router.post('/change-password', authenticate, validateBody(changePasswordSchema)
 
   // Update password
   await prisma.user.update({
-    where: { id: userId },
-    data: { passwordHash },
+    where: { user_id: userId },
+    data: { password_hash: passwordHash },
   })
 
-  // TODO: Invalidate all refresh tokens for security
+  // Revoke all refresh tokens for security
+  await prisma.refreshToken.updateMany({
+    where: { user_id: userId },
+    data: { revoked_at: new Date() },
+  })
 
   res.json({ message: 'Password changed successfully. Please log in again.' })
 }))
@@ -379,13 +483,13 @@ router.post('/change-password', authenticate, validateBody(changePasswordSchema)
  * Delete user account (with password confirmation)
  */
 router.delete('/', authenticate, validateBody(deleteAccountSchema), asyncHandler(async (req, res) => {
-  const userId = req.user!.id
+  const userId = parseInt(req.user!.id, 10)
   const { password } = req.body
 
   // Get user with password hash
   const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { id: true, passwordHash: true, email: true },
+    where: { user_id: userId },
+    select: { user_id: true, password_hash: true, email: true },
   })
 
   if (!user) {
@@ -394,16 +498,14 @@ router.delete('/', authenticate, validateBody(deleteAccountSchema), asyncHandler
 
   // Verify password
   const bcrypt = await import('bcryptjs')
-  const isValid = await bcrypt.compare(password, user.passwordHash)
+  const isValid = await bcrypt.compare(password, user.password_hash)
 
   if (!isValid) {
     throw ApiError.badRequest('Password is incorrect')
   }
 
   // Delete user (cascade will handle related records)
-  await prisma.user.delete({ where: { id: userId } })
-
-  // TODO: Invalidate refresh tokens
+  await prisma.user.delete({ where: { user_id: userId } })
 
   res.json({ message: 'Account deleted successfully' })
 }))
@@ -413,22 +515,35 @@ router.delete('/', authenticate, validateBody(deleteAccountSchema), asyncHandler
  * Get user dashboard statistics
  */
 router.get('/stats/summary', authenticate, asyncHandler(async (req, res) => {
-  const userId = req.user!.id
-  const userRole = req.user!.role
+  const userId = parseInt(req.user!.id, 10)
+  const user = await prisma.user.findUnique({
+    where: { user_id: userId },
+    select: { is_tutee: true, is_tutor: true },
+  })
+
+  if (!user) {
+    throw ApiError.notFound('User not found')
+  }
 
   const stats: any = {}
 
-  if (userRole === 'seeker' || userRole === 'both') {
+  if (user.is_tutee) {
     const [
       totalSessions,
       upcomingSessions,
       completedSessions,
       pendingRequests,
     ] = await Promise.all([
-      prisma.session.count({ where: { studentId: userId } }),
-      prisma.session.count({ where: { studentId: userId, status: { in: ['PENDING', 'ACCEPTED'] }, scheduledAt: { gte: new Date() } } }),
-      prisma.session.count({ where: { studentId: userId, status: 'COMPLETED' } }),
-      prisma.session.count({ where: { studentId: userId, status: 'PENDING' } }),
+      prisma.tutoring_requests.count({ where: { student_id: userId } }),
+      prisma.tutoring_requests.count({
+        where: {
+          student_id: userId,
+          status: { in: ['Pending', 'Accepted'] },
+          preferred_date: { gte: new Date() },
+        },
+      }),
+      prisma.tutoring_requests.count({ where: { student_id: userId, status: 'Completed' } }),
+      prisma.tutoring_requests.count({ where: { student_id: userId, status: 'Pending' } }),
     ])
 
     stats.student = {
@@ -439,32 +554,41 @@ router.get('/stats/summary', authenticate, asyncHandler(async (req, res) => {
     }
   }
 
-  if (userRole === 'tutor' || userRole === 'both') {
-    const [
-      totalSessions,
-      pendingRequests,
-      acceptedSessions,
-      completedSessions,
-      avgRating,
-    ] = await Promise.all([
-      prisma.session.count({ where: { tutorId: userId } }),
-      prisma.session.count({ where: { tutorId: userId, status: 'PENDING' } }),
-      prisma.session.count({ where: { tutorId: userId, status: 'ACCEPTED' } }),
-      prisma.session.count({ where: { tutorId: userId, status: 'COMPLETED' } }),
-      prisma.tutorProfile.findUnique({
-        where: { userId },
-        select: { rating: true, totalReviews: true },
-      }),
-    ])
+  if (user.is_tutor) {
+    // Get tutor profile ID
+    const tutorProfile = await prisma.tutorProfile.findUnique({
+      where: { user_id: userId },
+      select: { tutor_profile_id: true },
+    })
 
-    stats.tutor = {
-      totalSessions,
-      pendingRequests,
-      acceptedSessions,
-      completedSessions,
-      totalEarnings: 0,
-      avgRating: avgRating?.rating || 0,
-      totalReviews: avgRating?.totalReviews || 0,
+    if (tutorProfile) {
+      const [
+        totalSessions,
+        pendingRequests,
+        acceptedSessions,
+        completedSessions,
+        avgRating,
+      ] = await Promise.all([
+        prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id } }),
+        prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id, status: 'Pending' } }),
+        prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id, status: 'Accepted' } }),
+        prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id, status: 'Completed' } }),
+        prisma.reviews.aggregate({
+          where: { tutor_profile_id: tutorProfile.tutor_profile_id },
+          _avg: { rating: true },
+          _count: { rating: true },
+        }),
+      ])
+
+      stats.tutor = {
+        totalSessions,
+        pendingRequests,
+        acceptedSessions,
+        completedSessions,
+        totalEarnings: 0,
+        avgRating: avgRating._avg.rating || 0,
+        totalReviews: avgRating._count.rating || 0,
+      }
     }
   }
 

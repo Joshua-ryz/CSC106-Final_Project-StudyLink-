@@ -51,3 +51,12 @@ prisma/migrations/.migration_lock.toml
 # Misc
 *.pem
 .cache/
+
+# Authentication cookies
+**/cookies*.txt
+**/login_cookies*.txt
+**/test_cookies*.txt
+
+# Security: authentication cookies and tokens
+**/*cookies*.txt
+**/*cookie*.txt

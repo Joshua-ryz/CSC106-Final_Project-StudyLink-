@@ -54,7 +54,7 @@ export class ErrorBoundary extends Component<Props, State> {
           </div>
           <h2 className="text-xl font-semibold text-sl-text-primary mb-3">Something went wrong</h2>
           <p className="text-sl-text-secondary mb-6 max-w-md">
-            We encountered an unexpected error while loading the registration form.
+            Something went wrong while loading this page.
             Please try again or navigate back to the homepage.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 w-full max-w-xs">

@@ -66,6 +66,7 @@ interface RegisterRequest {
   fullName: string
   email: string
   password: string
+  confirmPassword: string
   course: string
   role: UserRole
   // Student details (for seeker/both)
@@ -86,9 +87,11 @@ export async function register(data: RegisterRequest): Promise<RegisterResponse>
       fullName: data.fullName,
       email: data.email,
       password: data.password,
+      confirmPassword: data.confirmPassword,
       course: data.course,
       role: data.role,
       yearLevel: data.yearLevel,
+      // Backend splits by comma only (no space), so use ',' not ', '
       subjectsNeedHelp: data.subjectsNeedHelp,
       subjectsCanTutor: data.subjectsCanTutor,
       expertiseLevels: data.expertiseLevels,
@@ -168,14 +171,15 @@ export async function resetPassword(data: ResetPasswordData): Promise<ResetPassw
 /**
  * Get current authenticated user
  * GET /api/auth/me
+ * Returns null if not authenticated (401) instead of throwing
  */
-export async function getCurrentUser(): Promise<User> {
+export async function getCurrentUser(): Promise<User | null> {
   try {
     const response = await api.get<MeResponse>('/auth/me')
     return response.user
   } catch (error) {
     if (error instanceof ApiError && error.statusCode === 401) {
-      throw new Error('UNAUTHENTICATED')
+      return null
     }
     throw error
   }

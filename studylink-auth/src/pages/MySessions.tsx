@@ -1,0 +1,407 @@
+/**
+ * My Sessions Page
+ * Tabbed view of upcoming, past, and cancelled sessions
+ */
+
+import { useState, useEffect, useCallback } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  Calendar,
+  Clock,
+  CheckCircle,
+  XCircle,
+  Star,
+  Filter,
+  BookOpen,
+  Users,
+  User,
+} from 'lucide-react'
+import { Card, CardContent } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { cn, formatDate, formatTime } from '@/utils'
+import { useAuth } from '@/hooks/useAuth'
+import { getSessions, type Session, type SessionStatus } from '@/services/sessionService'
+
+type Tab = 'upcoming' | 'past' | 'cancelled'
+
+const getStatusBadge = (status: SessionStatus) => {
+  const variants: Record<SessionStatus, { variant: 'default' | 'success' | 'warning' | 'error' | 'secondary'; label: string }> = {
+    PENDING: { variant: 'warning', label: 'Pending' },
+    ACCEPTED: { variant: 'success', label: 'Accepted' },
+    DECLINED: { variant: 'error', label: 'Declined' },
+    CANCELLED: { variant: 'error', label: 'Cancelled' },
+    COMPLETED: { variant: 'default', label: 'Completed' },
+  }
+  return variants[status]
+}
+
+const getStatusIcon = (status: SessionStatus) => {
+  switch (status) {
+    case 'PENDING':
+      return <Clock className="w-4 h-4 text-sl-warning" />
+    case 'ACCEPTED':
+      return <CheckCircle className="w-4 h-4 text-sl-success" />
+    case 'DECLINED':
+    case 'CANCELLED':
+      return <XCircle className="w-4 h-4 text-sl-error" />
+    case 'COMPLETED':
+      return <CheckCircle className="w-4 h-4 text-sl-accent-secondary" />
+    default:
+      return <Clock className="w-4 h-4 text-sl-text-muted" />
+  }
+}
+
+export function MySessions() {
+  const { user } = useAuth()
+  const [activeTab, setActiveTab] = useState<Tab>('upcoming')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [filterStatus, setFilterStatus] = useState<SessionStatus | 'all'>('all')
+  const [sessions, setSessions] = useState<Session[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 0,
+  })
+
+  // Determine role filter based on user role and active tab
+  const getRoleFilter = (): 'student' | 'tutor' | 'all' => {
+    if (user?.role === 'seeker') return 'student'
+    if (user?.role === 'tutor') return 'tutor'
+    return 'all'
+  }
+
+  // Load sessions
+  const loadSessions = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const response = await getSessions({
+        status: activeTab === 'upcoming' ? 'all' : activeTab === 'past' ? 'COMPLETED' : 'CANCELLED',
+        role: getRoleFilter(),
+        page: pagination.page,
+        limit: pagination.limit,
+      })
+      setSessions(response.data ?? [])
+      setPagination(prev => ({
+        ...prev,
+        page: response.pagination.page,
+        total: response.pagination.total,
+        totalPages: response.pagination.totalPages,
+      }))
+    } catch (err) {
+      setError('Failed to load sessions. Please try again.')
+      console.error('MySessions error:', err)
+    } finally {
+      setLoading(false)
+    }
+  }, [activeTab, pagination.page, pagination.limit, user?.role])
+
+  useEffect(() => {
+    loadSessions()
+  }, [loadSessions])
+
+  // Compute tab counts from loaded sessions (this is approximate - in reality you'd want a separate stats call)
+  const tabs: { id: Tab; label: string; count: number }[] = [
+    {
+      id: 'upcoming',
+      label: 'Upcoming',
+      count: sessions.filter(s => s.status === 'PENDING' || s.status === 'ACCEPTED').length,
+    },
+    {
+      id: 'past',
+      label: 'Past',
+      count: sessions.filter(s => s.status === 'COMPLETED').length,
+    },
+    {
+      id: 'cancelled',
+      label: 'Cancelled',
+      count: sessions.filter(s => s.status === 'CANCELLED' || s.status === 'DECLINED').length,
+    },
+  ]
+
+  // Safe sessions array for filtering
+  const safeSessions = sessions ?? []
+
+  const filteredSessions = safeSessions
+    .filter((session) => {
+      const matchesTab = activeTab === 'upcoming'
+        ? session.status === 'PENDING' || session.status === 'ACCEPTED'
+        : activeTab === 'past'
+        ? session.status === 'COMPLETED'
+        : session.status === 'CANCELLED' || session.status === 'DECLINED'
+
+      const matchesSearch = session.subject.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (session.topic?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false) ||
+        (session.tutor?.fullName?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false) ||
+        (session.student?.fullName?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false)
+
+      const matchesFilter = filterStatus === 'all' || session.status === filterStatus
+
+      return matchesTab && matchesSearch && matchesFilter
+    })
+    .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-8 h-8 border-4 border-sl-accent-primary border-t-transparent rounded-full animate-spin" />
+          <p className="text-sl-text-secondary">Loading sessions...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <Card className="text-center py-12">
+        <CardContent>
+          <Calendar className="w-12 h-12 text-sl-error mx-auto mb-4" />
+          <h3 className="text-lg font-medium text-sl-text-primary mb-2">Error</h3>
+          <p className="text-sl-text-secondary mb-4">{error}</p>
+          <Button onClick={loadSessions}>Retry</Button>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  return (
+    <div className="space-y-6 animate-in slide-up">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-sl-text-primary">My Sessions</h1>
+          <p className="text-sl-text-secondary mt-1">Manage and track all your tutoring sessions</p>
+        </div>
+        <Link
+          to="/book-session"
+          className="inline-flex items-center gap-2 px-6 py-3.5 text-base font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card"
+        >
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+          </svg>
+          Book New Session
+        </Link>
+      </div>
+
+      {/* Tabs */}
+      <Card>
+        <CardContent className="p-2">
+          <div className="flex gap-1" role="tablist">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                onClick={() => {
+                  setActiveTab(tab.id)
+                  setPagination(prev => ({ ...prev, page: 1 }))
+                }}
+                className={cn(
+                  'flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200',
+                  activeTab === tab.id
+                    ? 'bg-sl-accent-primary text-white shadow-glow-primary'
+                    : 'text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary'
+                )}
+              >
+                {tab.label}
+                <span className={cn(
+                  'px-2 py-0.5 text-xs rounded-full font-medium',
+                  activeTab === tab.id
+                    ? 'bg-white/20 text-white'
+                    : 'bg-sl-bg-input text-sl-text-muted'
+                )}>
+                  {tab.count}
+                </span>
+              </button>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Search & Filter */}
+      <Card>
+        <CardContent className="p-4">
+          <div className="flex flex-col sm:flex-row gap-4">
+            <div className="relative flex-1">
+              <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-sl-text-muted" />
+              <select
+                value={filterStatus}
+                onChange={(e) => {
+                  setFilterStatus(e.target.value as SessionStatus | 'all')
+                  setPagination(prev => ({ ...prev, page: 1 }))
+                }}
+                className="input-field pl-10 appearance-none cursor-pointer"
+              >
+                <option value="all">All Status</option>
+                <option value="PENDING">Pending</option>
+                <option value="ACCEPTED">Accepted</option>
+                <option value="COMPLETED">Completed</option>
+                <option value="CANCELLED">Cancelled</option>
+                <option value="DECLINED">Declined</option>
+              </select>
+            </div>
+            <div className="relative flex-1">
+              <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-sl-text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <input
+                type="text"
+                placeholder="Search sessions..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value)
+                  setPagination(prev => ({ ...prev, page: 1 }))
+                }}
+                className="input-field pl-10"
+              />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Sessions List */}
+      <Card>
+        <CardContent className="p-0">
+          {filteredSessions.length === 0 ? (
+            <div className="p-12 text-center">
+              <Calendar className="w-12 h-12 text-sl-border mx-auto mb-4" />
+              <h3 className="text-lg font-medium text-sl-text-primary mb-2">
+                {activeTab === 'upcoming' ? 'No upcoming sessions' : activeTab === 'past' ? 'No past sessions' : 'No cancelled sessions'}
+              </h3>
+              <p className="text-sl-text-secondary mb-6">
+                {activeTab === 'upcoming' ? 'Book a session to get started!' : 'Your completed sessions will appear here'}
+              </p>
+              {activeTab === 'upcoming' && (
+                <Link
+                  to="/book-session"
+                  className="inline-flex items-center justify-center px-6 py-3.5 text-base font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card"
+                >
+                  Book a Session
+                </Link>
+              )}
+            </div>
+          ) : (
+            <div className="divide-y divide-sl-border">
+              {filteredSessions.map((session) => (
+                <div key={session.id} className="p-4 hover:bg-sl-bg-secondary/50 transition-colors">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    {/* Session Info */}
+                    <div className="flex items-start gap-4 flex-1 min-w-0">
+                      <div className={cn(
+                        'w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0',
+                        session.isTutor ? 'bg-sl-success/20 text-sl-success' : 'bg-sl-accent-primary/20 text-sl-accent-primary'
+                      )}>
+                        {session.isTutor ? (
+                          <Users className="w-6 h-6" />
+                        ) : (
+                          <BookOpen className="w-6 h-6" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="font-semibold text-sl-text-primary truncate">{session.subject}</h3>
+                          <Badge variant={getStatusBadge(session.status).variant}>
+                            {getStatusIcon(session.status)}
+                            {getStatusBadge(session.status).label}
+                          </Badge>
+                        </div>
+                        {session.topic && (
+                          <p className="text-sm text-sl-text-secondary mt-1 truncate">{session.topic}</p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-4 mt-2 text-sm text-sl-text-muted">
+                          <span className="flex items-center gap-1">
+                            <Calendar className="w-4 h-4" />
+                            {formatDate(session.scheduledAt)}
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <Clock className="w-4 h-4" />
+                            {formatTime(session.scheduledAt)} • {session.duration}min
+                          </span>
+                          {session.isStudent && session.tutor && (
+                            <span className="flex items-center gap-1">
+                              <User className="w-4 h-4" />
+                              with {session.tutor.fullName}
+                            </span>
+                          )}
+                          {session.isTutor && session.student && (
+                            <span className="flex items-center gap-1">
+                              <User className="w-4 h-4" />
+                              with {session.student.fullName}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex items-center gap-3 sm:ml-4">
+                      {session.status === 'ACCEPTED' && (
+                        <Link
+                          to={`/session/${session.id}`}
+                          className="inline-flex items-center justify-center px-4 py-2.5 text-sm font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card"
+                        >
+                          Join Session
+                        </Link>
+                      )}
+
+                      {session.status === 'PENDING' && (
+                        <Button variant="secondary" size="sm">
+                          View Request
+                        </Button>
+                      )}
+
+                      {session.status === 'COMPLETED' && !session.rating && (
+                        <Link
+                          to={`/rate-session/${session.id}`}
+                          className="inline-flex items-center gap-1 px-4 py-2.5 text-sm font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card"
+                        >
+                          <Star className="w-4 h-4 fill-current" />
+                          Rate
+                        </Link>
+                      )}
+
+                      {session.status === 'COMPLETED' && session.rating && (
+                        <div className="flex items-center gap-1 text-yellow-500">
+                          <Star className="w-4 h-4 fill-current" />
+                          <span className="font-medium">{session.rating.score}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Pagination */}
+          {pagination.totalPages > 1 && (
+            <div className="flex items-center justify-center gap-2 p-4 border-t border-sl-border">
+              <button
+                onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
+                disabled={pagination.page === 1}
+                className="px-4 py-2 text-sm font-medium text-sl-text-primary bg-sl-bg-secondary border border-sl-border rounded-lg hover:bg-sl-bg-input disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Previous
+              </button>
+              <span className="px-4 py-2 text-sm text-sl-text-secondary">
+                Page {pagination.page} of {pagination.totalPages}
+              </span>
+              <button
+                onClick={() => setPagination(prev => ({ ...prev, page: prev.page + 1 }))}
+                disabled={pagination.page === pagination.totalPages}
+                className="px-4 py-2 text-sm font-medium text-sl-text-primary bg-sl-bg-secondary border border-sl-border rounded-lg hover:bg-sl-bg-input disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Next
+              </button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

@@ -95,6 +95,13 @@ class ApiClient {
   async delete<T>(endpoint: string): Promise<T> {
     return this.request<T>(endpoint, { method: 'DELETE' })
   }
+
+  async deleteWithBody<T>(endpoint: string, body: unknown): Promise<T> {
+    return this.request<T>(endpoint, {
+      method: 'DELETE',
+      body: JSON.stringify(body),
+    })
+  }
 }
 
 export class ApiError extends Error {

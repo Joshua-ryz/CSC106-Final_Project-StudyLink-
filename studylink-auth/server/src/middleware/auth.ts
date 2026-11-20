@@ -23,7 +23,7 @@ declare global {
 }
 
 interface JwtPayload {
-  userId: string
+  userId: string // Stored as string in JWT, but represents integer user_id
   email: string
   role: string
   type: 'access' | 'refresh'

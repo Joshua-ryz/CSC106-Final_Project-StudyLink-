@@ -4,28 +4,27 @@
  */
 
 import { Routes, Route, Navigate } from 'react-router-dom'
-import { ToastProvider } from './components/ui/toaster'
-import { ProtectedRoute, PublicRoute } from './components/ProtectedRoute'
-import { Login } from './pages/Login'
-import { SignUp } from './pages/SignUp'
-import { ForgotPassword } from './pages/ForgotPassword'
-
-// Placeholder for dashboard - will be implemented later
-function Dashboard() {
-  return (
-    <div className="min-h-screen bg-sl-bg-main flex items-center justify-center">
-      <div className="text-center p-8">
-        <h1 className="text-3xl font-bold text-sl-text-primary mb-4">Dashboard</h1>
-        <p className="text-sl-text-secondary">Welcome to StudyLink Dashboard</p>
-      </div>
-    </div>
-  )
-}
+import { ToastProvider } from '@/components/ui/toaster'
+import { ProtectedRoute, PublicRoute, RoleProtectedRoute } from '@/components'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { DashboardLayout } from '@/components/DashboardLayout'
+import { Login } from '@/pages/Login'
+import { SignUp } from '@/pages/SignUp'
+import { ForgotPassword } from '@/pages/ForgotPassword'
+import { Dashboard } from '@/pages/Dashboard'
+import { FindTutor } from '@/pages/FindTutor'
+import { BookSession } from '@/pages/BookSession'
+import { MySessions } from '@/pages/MySessions'
+import { TutorRequests } from '@/pages/TutorRequests'
+import { MyAvailability } from '@/pages/MyAvailability'
+import { Profile } from '@/pages/Profile'
+import { Settings } from '@/pages/Settings'
 
 function App() {
   return (
     <ToastProvider>
-      <Routes>
+      <ErrorBoundary>
+        <Routes>
         {/* Public routes (require NO authentication) */}
         <Route element={<PublicRoute />}>
           <Route path="/login" element={<Login />} />
@@ -33,16 +32,41 @@ function App() {
           <Route path="/forgot-password" element={<ForgotPassword />} />
         </Route>
 
-        {/* Protected routes (require authentication) */}
+        {/* Protected routes (require authentication) - all roles */}
         <Route element={<ProtectedRoute />}>
-          <Route path="/dashboard" element={<Dashboard />} />
-          {/* Future routes will go here */}
+          <Route element={<DashboardLayout />}>
+            <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/my-sessions" element={<MySessions />} />
+            <Route path="/profile" element={<Profile />} />
+            <Route path="/settings" element={<Settings />} />
+          </Route>
+        </Route>
+
+        {/* Protected routes - seeker and both roles */}
+        <Route element={<ProtectedRoute />}>
+          <Route element={<DashboardLayout />}>
+            <Route element={<RoleProtectedRoute allowedRoles={['seeker', 'both']} />}>
+              <Route path="/find-tutor" element={<FindTutor />} />
+              <Route path="/book-session" element={<BookSession />} />
+            </Route>
+          </Route>
+        </Route>
+
+        {/* Protected routes - tutor and both roles */}
+        <Route element={<ProtectedRoute />}>
+          <Route element={<DashboardLayout />}>
+            <Route element={<RoleProtectedRoute allowedRoles={['tutor', 'both']} />}>
+              <Route path="/tutor-requests" element={<TutorRequests />} />
+              <Route path="/my-availability" element={<MyAvailability />} />
+            </Route>
+          </Route>
         </Route>
 
         {/* Redirect root to login */}
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
+    </ErrorBoundary>
     </ToastProvider>
   )
 }

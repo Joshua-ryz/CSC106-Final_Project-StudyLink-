@@ -58,3 +58,9 @@ node_modules/
 
 # Build files
 dist/
+
+#cookies
+cookies.txt
+cookiest2.txt
+frontend_cookies.txt
+login_cookies.txt

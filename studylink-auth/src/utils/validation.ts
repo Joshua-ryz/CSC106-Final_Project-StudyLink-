@@ -135,16 +135,36 @@ export type RegisterStep4Data = z.infer<typeof registerStep4Schema>
 
 /**
  * Complete registration schema (all steps combined)
+ * Fields are optional in base schema; conditional refinements enforce role-specific requirements
  */
 export const registerSchema = registerStep1Schema
   .extend(roleSelectionSchema.shape)
-  .extend(studentDetailsSchema.shape)
-  .extend(tutorDetailsSchema.shape)
-  .extend(registerStep4Schema.shape)
-  // Add college field (shared between student and tutor)
+  // Student fields (optional in base, required for seeker/both via refinement)
   .extend({
+    yearLevel: z.string().optional().default(''),
     college: z.string().optional(),
+    subjectsNeedHelp: z.array(z.string()).default([]),
+    studentAvailability: z.object({
+      morning: z.boolean().default(false),
+      afternoon: z.boolean().default(false),
+      evening: z.boolean().default(false),
+    }).default({ morning: false, afternoon: false, evening: false }),
+    goal: z.string().optional(),
+    // Tutor fields (optional in base, required for tutor/both via refinement)
+    subjectsCanTutor: z.array(z.string()).default([]),
+    expertiseLevels: z.object({
+      beginner: z.boolean().default(false),
+      intermediate: z.boolean().default(false),
+      advanced: z.boolean().default(false),
+    }).default({ beginner: false, intermediate: false, advanced: false }),
+    tutorAvailability: z.object({
+      morning: z.boolean().default(false),
+      afternoon: z.boolean().default(false),
+      evening: z.boolean().default(false),
+    }).default({ morning: false, afternoon: false, evening: false }),
+    about: z.string().optional(),
   })
+  .extend(registerStep4Schema.shape)
   .refine(
     (data) => data.password === data.confirmPassword,
     { message: 'Passwords do not match', path: ['confirmPassword'] }

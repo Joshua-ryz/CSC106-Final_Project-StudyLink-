@@ -54,9 +54,9 @@ const registerSchema = z.object({
   subjectsCanTutor: z.string().optional().default(''),
   expertiseLevels: z.object({
     beginner: z.boolean().default(false),
-    intermediate: z.boolean().default(false),
+    intermediate: z.boolean().default(true),
     advanced: z.boolean().default(false),
-  }).optional().default({ beginner: false, intermediate: false, advanced: false }),
+  }).optional().default({ beginner: false, intermediate: true, advanced: false }),
   // Shared
   availability: z.object({
     morning: z.boolean().default(false),
@@ -65,6 +65,8 @@ const registerSchema = z.object({
   }).optional().default({ morning: false, afternoon: false, evening: false }),
   goal: z.string().optional().default(''),
   about: z.string().optional().default(''),
+  // College
+  college: z.string().optional().default(''),
 }).refine(data => data.password === data.confirmPassword, {
   message: 'Passwords do not match',
   path: ['confirmPassword'],
@@ -145,23 +147,61 @@ const refreshTokenSchema = z.object({
 })
 
 /**
+ * Helper: Hash a token for storage
+ */
+function hashToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex')
+}
+
+/**
+ * Helper: Split full name into first and last name
+ */
+function splitFullName(fullName: string): { firstName: string; lastName: string } {
+  const trimmed = fullName.trim()
+  const parts = trimmed.split(/\s+/)
+  if (parts.length === 1) {
+    return { firstName: parts[0], lastName: '' }
+  }
+  return {
+    firstName: parts[0],
+    lastName: parts.slice(1).join(' '),
+  }
+}
+
+/**
+ * Helper: Extract college code from display string
+ * e.g., "CCIS - College of Computing and Information Sciences" -> "CCIS"
+ */
+function extractCollegeCode(collegeDisplay: string): string | null {
+  const match = collegeDisplay.match(/^([A-Z]+)\s*-\s*/)
+  return match ? match[1] : null
+}
+
+/**
  * POST /api/auth/login
  * Authenticate user and return tokens
  */
 router.post('/login', validateBody(loginSchema), asyncHandler(async (req, res) => {
   const { email, password, rememberMe } = req.body
 
-  // Find user by email
-  const user = await prisma.user.findUnique({
-    where: { email },
+  // Find user by email (case-insensitive)
+  const user = await prisma.user.findFirst({
+    where: {
+      email: {
+        equals: email,
+        mode: 'insensitive',
+      },
+    },
     select: {
-      id: true,
+      user_id: true,
       email: true,
-      passwordHash: true,
-      fullName: true,
-      course: true,
-      role: true,
-      isVerified: true,
+      password_hash: true,
+      is_tutee: true,
+      is_tutor: true,
+      account_status: true,
+      email_verified_at: true,
+      failed_login_attempts: true,
+      locked_until: true,
     },
   })
 
@@ -169,28 +209,67 @@ router.post('/login', validateBody(loginSchema), asyncHandler(async (req, res) =
     throw ApiError.unauthorized('Invalid email or password')
   }
 
+  // Check account status
+  if (user.account_status !== 'Active') {
+    throw ApiError.forbidden('Account is not active. Please contact support.')
+  }
+
+  // Check if account is locked
+  if (user.locked_until && user.locked_until > new Date()) {
+    throw ApiError.forbidden('Account is temporarily locked. Please try again later.')
+  }
+
   // Verify password
-  const isValidPassword = await bcrypt.compare(password, user.passwordHash)
+  const isValidPassword = await bcrypt.compare(password, user.password_hash)
   if (!isValidPassword) {
+    // Increment failed login attempts
+    const attempts = user.failed_login_attempts + 1
+    const updateData: any = { failed_login_attempts: attempts }
+    if (attempts >= 5) {
+      const lockedUntil = new Date()
+      lockedUntil.setMinutes(lockedUntil.getMinutes() + 15) // Lock for 15 minutes
+      updateData.locked_until = lockedUntil
+    }
+    await prisma.user.update({
+      where: { user_id: user.user_id },
+      data: updateData,
+    })
     throw ApiError.unauthorized('Invalid email or password')
   }
 
-  // Generate tokens
-  const { accessToken, refreshToken } = generateTokens({
-    id: user.id,
-    email: user.email,
-    role: user.role,
+  // Reset failed login attempts on successful login
+  await prisma.user.update({
+    where: { user_id: user.user_id },
+    data: {
+      failed_login_attempts: 0,
+      locked_until: null,
+      last_login_at: new Date(),
+    },
   })
 
-  // Store refresh token in database
+  // Determine role for token
+  let role: string
+  if (user.is_tutor && user.is_tutee) role = 'both'
+  else if (user.is_tutor) role = 'tutor'
+  else role = 'seeker'
+
+  // Generate tokens
+  const { accessToken, refreshToken } = generateTokens({
+    id: String(user.user_id),
+    email: user.email,
+    role,
+  })
+
+  // Store refresh token hash in database
   const expiresAt = new Date()
   expiresAt.setDate(expiresAt.getDate() + (rememberMe ? 30 : 7))
 
   await prisma.refreshToken.create({
     data: {
-      userId: user.id,
-      token: refreshToken,
-      expiresAt,
+      user_id: user.user_id,
+      token_hash: hashToken(refreshToken),
+      remember_me: rememberMe ?? false,
+      expires_at: expiresAt,
     },
   })
 
@@ -211,12 +290,10 @@ router.post('/login', validateBody(loginSchema), asyncHandler(async (req, res) =
   // Return user data (without password)
   res.json({
     user: {
-      id: user.id,
+      id: String(user.user_id),
       email: user.email,
-      fullName: user.fullName,
-      course: user.course,
-      role: user.role,
-      isVerified: user.isVerified,
+      role,
+      isVerified: !!user.email_verified_at,
     },
     accessToken, // Also return in body for frontend storage if needed
   })
@@ -240,11 +317,17 @@ router.post('/register', validateBody(registerSchema), asyncHandler(async (req, 
     availability,
     goal,
     about,
+    college,
   } = req.body
 
   // Check if user already exists
-  const existingUser = await prisma.user.findUnique({
-    where: { email },
+  const existingUser = await prisma.user.findFirst({
+    where: {
+      email: {
+        equals: email,
+        mode: 'insensitive',
+      },
+    },
   })
 
   if (existingUser) {
@@ -254,68 +337,197 @@ router.post('/register', validateBody(registerSchema), asyncHandler(async (req, 
   // Hash password
   const passwordHash = await bcrypt.hash(password, 12)
 
-  // Prepare tutor profile data if role is tutor or both
-  const tutorProfileData = (role === 'tutor' || role === 'both') ? {
-    subjects: subjectsCanTutor ? subjectsCanTutor.split(',').map((s: string) => s.trim()).filter(Boolean) : [],
-    expertise: expertiseLevels ? Object.entries(expertiseLevels).find(([, v]) => v)?.[0] || 'intermediate' : 'intermediate',
-    expertiseLevels: expertiseLevels || { beginner: false, intermediate: false, advanced: false },
-    availability: availability || { morning: false, afternoon: false, evening: false },
-    about: about || '',
-    isActive: true,
-  } : null
+  // Determine is_tutee and is_tutor from role
+  const isTutee = role === 'seeker' || role === 'both'
+  const isTutor = role === 'tutor' || role === 'both'
 
-  // Prepare student profile data if role is seeker or both (stored in user metadata or separate table if needed)
-  // For now, we'll store student preferences in user metadata or can add a StudentProfile model later
+  // Split full name
+  const { firstName, lastName } = splitFullName(fullName)
 
-  // Create user with conditional tutor profile
-  const user = await prisma.user.create({
-    data: {
-      fullName,
-      email,
-      passwordHash,
-      course,
-      role,
-      // Store student preferences in user metadata
-      ...((role === 'seeker' || role === 'both') && {
-        yearLevel: yearLevel || '',
-        subjectsNeedHelp: subjectsNeedHelp || '',
-        goal: goal || '',
-        availability: availability || { morning: false, afternoon: false, evening: false },
-      }),
-      // Create tutor profile if role is tutor or both
-      ...(tutorProfileData && {
-        tutorProfile: {
-          create: tutorProfileData,
-        },
-      }),
+  // Parse year level to number
+  const yearLevelNum = yearLevel ? parseInt(yearLevel, 10) : null
+
+  // Find college_id if college provided
+  let collegeId: number | null = null
+  if (college) {
+    const collegeCode = extractCollegeCode(college)
+    if (collegeCode) {
+      const collegeRecord = await prisma.colleges.findUnique({
+        where: { college_code: collegeCode },
+        select: { college_id: true },
+      })
+      if (collegeRecord) {
+        collegeId = collegeRecord.college_id
+      }
+    }
+  }
+
+  // Get time_block_ids for morning, afternoon, evening
+  const timeBlocks = await prisma.time_blocks.findMany({
+    where: {
+      block_name: { in: ['morning', 'afternoon', 'evening'] },
     },
-    select: {
-      id: true,
-      email: true,
-      fullName: true,
-      course: true,
-      role: true,
-      isVerified: true,
-      createdAt: true,
-    },
+    select: { time_block_id: true, block_name: true },
   })
+  const timeBlockMap = Object.fromEntries(timeBlocks.map(tb => [tb.block_name, tb.time_block_id]))
+
+  // Parse subjects
+  const parseSubjects = (subjectStr: string) => subjectStr
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean)
+
+  const studentSubjects = isTutee ? parseSubjects(subjectsNeedHelp || '') : []
+  const tutorSubjects = isTutor ? parseSubjects(subjectsCanTutor || '') : []
+
+  // Create user and related records in a transaction
+  const user = await prisma.$transaction(async (tx) => {
+    // 1. Create user
+    const newUser = await tx.user.create({
+      data: {
+        email: email.toLowerCase(),
+        password_hash: passwordHash,
+        is_tutee: isTutee,
+        is_tutor: isTutor,
+        account_status: 'Active',
+        account_type: 'Student',
+      },
+      select: { user_id: true, email: true, is_tutee: true, is_tutor: true },
+    })
+
+    // 2. Create user profile
+    await tx.user_profiles.create({
+      data: {
+        user_id: newUser.user_id,
+        first_name: firstName,
+        last_name: lastName,
+        college_id: collegeId,
+        program: course,
+        year_level: yearLevelNum,
+        learning_goal: goal || null,
+        bio: about || null,
+      },
+    })
+
+    // 3. Create tutee_subjects if seeker or both
+    if (isTutee && studentSubjects.length > 0) {
+      for (const subjectName of studentSubjects) {
+        // Find or create subject
+        let subject = await tx.subjects.findFirst({
+          where: {
+            subject_name: {
+              equals: subjectName,
+              mode: 'insensitive',
+            },
+          },
+        })
+        if (!subject) {
+          subject = await tx.subjects.create({
+            data: {
+              subject_name: subjectName,
+              is_custom: true,
+              is_active: true,
+            },
+          })
+        }
+        // Create tutee_subjects entry
+        await tx.tutee_subjects.create({
+          data: {
+            user_id: newUser.user_id,
+            subject_id: subject.subject_id,
+          },
+        })
+      }
+    }
+
+    // 4. Create tutor_profile and tutor_subjects if tutor or both
+    if (isTutor) {
+      const tutorProfile = await tx.tutorProfile.create({
+        data: {
+          user_id: newUser.user_id,
+          description: about || null,
+          is_visible: true,
+        },
+      })
+
+      if (tutorSubjects.length > 0) {
+        for (const subjectName of tutorSubjects) {
+          // Find or create subject
+          let subject = await tx.subjects.findFirst({
+            where: {
+              subject_name: {
+                equals: subjectName,
+                mode: 'insensitive',
+              },
+            },
+          })
+          if (!subject) {
+            subject = await tx.subjects.create({
+              data: {
+                subject_name: subjectName,
+                is_custom: true,
+                is_active: true,
+              },
+            })
+          }
+          // Create tutor_subjects entry with expertise levels
+          await tx.tutor_subjects.create({
+            data: {
+              tutor_profile_id: tutorProfile.tutor_profile_id,
+              subject_id: subject.subject_id,
+              teaches_beginner: expertiseLevels?.beginner ?? false,
+              teaches_intermediate: expertiseLevels?.intermediate ?? true,
+              teaches_advanced: expertiseLevels?.advanced ?? false,
+            },
+          })
+        }
+      }
+    }
+
+    // 5. Create user_availability for all roles
+    const availabilityEntries = []
+    if (availability.morning && timeBlockMap.morning) {
+      availabilityEntries.push({ user_id: newUser.user_id, time_block_id: timeBlockMap.morning, is_active: true })
+    }
+    if (availability.afternoon && timeBlockMap.afternoon) {
+      availabilityEntries.push({ user_id: newUser.user_id, time_block_id: timeBlockMap.afternoon, is_active: true })
+    }
+    if (availability.evening && timeBlockMap.evening) {
+      availabilityEntries.push({ user_id: newUser.user_id, time_block_id: timeBlockMap.evening, is_active: true })
+    }
+    if (availabilityEntries.length > 0) {
+      await tx.user_availability.createMany({
+        data: availabilityEntries,
+        skipDuplicates: true,
+      })
+    }
+
+    return newUser
+  })
+
+  // Determine role for token
+  let tokenRole: string
+  if (user.is_tutor && user.is_tutee) tokenRole = 'both'
+  else if (user.is_tutor) tokenRole = 'tutor'
+  else tokenRole = 'seeker'
 
   // Generate tokens
   const { accessToken, refreshToken } = generateTokens({
-    id: user.id,
+    id: String(user.user_id),
     email: user.email,
-    role: user.role,
+    role: tokenRole,
   })
 
-  // Store refresh token
+  // Store refresh token hash
   const expiresAt = new Date()
   expiresAt.setDate(expiresAt.getDate() + 7)
 
   await prisma.refreshToken.create({
     data: {
-      userId: user.id,
-      token: refreshToken,
-      expiresAt,
+      user_id: user.user_id,
+      token_hash: hashToken(refreshToken),
+      remember_me: false,
+      expires_at: expiresAt,
     },
   })
 
@@ -335,12 +547,10 @@ router.post('/register', validateBody(registerSchema), asyncHandler(async (req, 
 
   res.status(201).json({
     user: {
-      id: user.id,
+      id: String(user.user_id),
       email: user.email,
-      fullName: user.fullName,
-      course: user.course,
-      role: user.role,
-      isVerified: user.isVerified,
+      role: tokenRole,
+      isVerified: false,
     },
     accessToken,
     message: 'Account created successfully',
@@ -355,10 +565,11 @@ router.post('/logout', asyncHandler(async (req, res) => {
   const refreshToken = req.cookies?.refreshToken
 
   if (refreshToken) {
-    // Revoke refresh token in database
+    // Revoke refresh token in database by hash
+    const tokenHash = hashToken(refreshToken)
     await prisma.refreshToken.updateMany({
-      where: { token: refreshToken },
-      data: { revoked: true },
+      where: { token_hash: tokenHash },
+      data: { revoked_at: new Date() },
     })
   }
 
@@ -389,42 +600,49 @@ router.post('/refresh', validateBody(refreshTokenSchema), asyncHandler(async (re
     throw ApiError.unauthorized('Refresh token not found')
   }
 
-  // Verify refresh token
+  // Verify refresh token JWT
   const decoded = verifyRefreshToken(refreshToken)
   if (!decoded) {
     throw ApiError.unauthorized('Invalid refresh token')
   }
 
   // Check if token exists in database and is not revoked
-  const storedToken = await prisma.refreshToken.findUnique({
-    where: { token: refreshToken },
+  const tokenHash = hashToken(refreshToken)
+  const storedToken = await prisma.refreshToken.findFirst({
+    where: { token_hash: tokenHash },
   })
 
-  if (!storedToken || storedToken.revoked || storedToken.expiresAt < new Date()) {
+  if (!storedToken || storedToken.revoked_at || storedToken.expires_at < new Date()) {
     throw ApiError.unauthorized('Refresh token expired or revoked')
   }
 
   // Get user
   const user = await prisma.user.findUnique({
-    where: { id: decoded.userId },
-    select: { id: true, email: true, role: true },
+    where: { user_id: parseInt(decoded.userId, 10) },
+    select: { user_id: true, email: true, is_tutee: true, is_tutor: true },
   })
 
   if (!user) {
     throw ApiError.unauthorized('User not found')
   }
 
+  // Determine role
+  let role: string
+  if (user.is_tutor && user.is_tutee) role = 'both'
+  else if (user.is_tutor) role = 'tutor'
+  else role = 'seeker'
+
   // Generate new tokens
   const { accessToken: newAccessToken, refreshToken: newRefreshToken } = generateTokens({
-    id: user.id,
+    id: String(user.user_id),
     email: user.email,
-    role: user.role,
+    role,
   })
 
   // Revoke old refresh token and create new one
   await prisma.refreshToken.update({
-    where: { id: storedToken.id },
-    data: { revoked: true },
+    where: { token_id: storedToken.token_id },
+    data: { revoked_at: new Date() },
   })
 
   const expiresAt = new Date()
@@ -432,9 +650,10 @@ router.post('/refresh', validateBody(refreshTokenSchema), asyncHandler(async (re
 
   await prisma.refreshToken.create({
     data: {
-      userId: user.id,
-      token: newRefreshToken,
-      expiresAt,
+      user_id: user.user_id,
+      token_hash: hashToken(newRefreshToken),
+      remember_me: false,
+      expires_at: expiresAt,
     },
   })
 
@@ -460,17 +679,29 @@ router.post('/refresh', validateBody(refreshTokenSchema), asyncHandler(async (re
  * Get current authenticated user
  */
 router.get('/me', authenticate, asyncHandler(async (req, res) => {
+  const userId = parseInt(req.user!.id, 10)
+
   const user = await prisma.user.findUnique({
-    where: { id: req.user!.id },
+    where: { user_id: userId },
     select: {
-      id: true,
+      user_id: true,
       email: true,
-      fullName: true,
-      course: true,
-      role: true,
-      isVerified: true,
-      createdAt: true,
-      updatedAt: true,
+      is_tutee: true,
+      is_tutor: true,
+      account_status: true,
+      email_verified_at: true,
+      created_at: true,
+      updated_at: true,
+      user_profiles: {
+        select: {
+          first_name: true,
+          last_name: true,
+          program: true,
+          year_level: true,
+          learning_goal: true,
+          bio: true,
+        },
+      },
     },
   })
 
@@ -478,7 +709,26 @@ router.get('/me', authenticate, asyncHandler(async (req, res) => {
     throw ApiError.notFound('User not found')
   }
 
-  res.json({ user })
+  // Determine role
+  let role: string
+  if (user.is_tutor && user.is_tutee) role = 'both'
+  else if (user.is_tutor) role = 'tutor'
+  else role = 'seeker'
+
+  const profile = user.user_profiles
+
+  res.json({
+    user: {
+      id: String(user.user_id),
+      email: user.email,
+      fullName: profile ? `${profile.first_name} ${profile.last_name}`.trim() : '',
+      course: profile?.program || '',
+      role,
+      isVerified: !!user.email_verified_at,
+      createdAt: user.created_at,
+      updatedAt: user.updated_at,
+    },
+  })
 }))
 
 /**
@@ -489,8 +739,13 @@ router.post('/forgot-password', validateBody(forgotPasswordSchema), asyncHandler
   const { email } = req.body
 
   // Find user (but don't reveal if exists)
-  const user = await prisma.user.findUnique({
-    where: { email },
+  const user = await prisma.user.findFirst({
+    where: {
+      email: {
+        equals: email,
+        mode: 'insensitive',
+      },
+    },
   })
 
   // Always return success to prevent email enumeration
@@ -502,17 +757,17 @@ router.post('/forgot-password', validateBody(forgotPasswordSchema), asyncHandler
 
   // Generate reset token
   const resetToken = crypto.randomBytes(32).toString('hex')
-  const hashedToken = await bcrypt.hash(resetToken, 12)
+  const tokenHash = hashToken(resetToken)
 
   const expiresAt = new Date()
   expiresAt.setHours(expiresAt.getHours() + 1) // 1 hour expiry
 
-  // Store reset token
+  // Store reset token hash
   await prisma.passwordResetToken.create({
     data: {
-      userId: user.id,
-      token: hashedToken,
-      expiresAt,
+      user_id: user.user_id,
+      token_hash: tokenHash,
+      expires_at: expiresAt,
     },
   })
 
@@ -537,25 +792,20 @@ router.post('/forgot-password', validateBody(forgotPasswordSchema), asyncHandler
 router.post('/reset-password', validateBody(resetPasswordSchema), asyncHandler(async (req, res) => {
   const { token, password } = req.body
 
+  // Hash the provided token to compare with stored hash
+  const tokenHash = hashToken(token)
+
   // Find valid reset token
-  const resetTokens = await prisma.passwordResetToken.findMany({
+  const resetToken = await prisma.passwordResetToken.findFirst({
     where: {
-      expiresAt: { gt: new Date() },
-      used: false,
+      token_hash: tokenHash,
+      expires_at: { gt: new Date() },
+      used_at: null,
     },
-    include: { user: true },
+    include: { users: true },
   })
 
-  let validToken = null
-  for (const rt of resetTokens) {
-    const isValid = await bcrypt.compare(token, rt.token)
-    if (isValid) {
-      validToken = rt
-      break
-    }
-  }
-
-  if (!validToken) {
+  if (!resetToken) {
     throw ApiError.badRequest('Invalid or expired reset token')
   }
 
@@ -564,20 +814,20 @@ router.post('/reset-password', validateBody(resetPasswordSchema), asyncHandler(a
 
   // Update user password
   await prisma.user.update({
-    where: { id: validToken.userId },
-    data: { passwordHash },
+    where: { user_id: resetToken.user_id },
+    data: { password_hash: passwordHash },
   })
 
   // Mark token as used
   await prisma.passwordResetToken.update({
-    where: { id: validToken.id },
-    data: { used: true },
+    where: { reset_id: resetToken.reset_id },
+    data: { used_at: new Date() },
   })
 
   // Revoke all refresh tokens for this user (force re-login)
   await prisma.refreshToken.updateMany({
-    where: { userId: validToken.userId },
-    data: { revoked: true },
+    where: { user_id: resetToken.user_id },
+    data: { revoked_at: new Date() },
   })
 
   res.json({ message: 'Password reset successfully. Please log in with your new password.' })
@@ -588,9 +838,11 @@ router.post('/reset-password', validateBody(resetPasswordSchema), asyncHandler(a
  * Revoke all user sessions (requires authentication)
  */
 router.post('/revoke-sessions', authenticate, asyncHandler(async (req, res) => {
+  const userId = parseInt(req.user!.id, 10)
+
   await prisma.refreshToken.updateMany({
-    where: { userId: req.user!.id },
-    data: { revoked: true },
+    where: { user_id: userId },
+    data: { revoked_at: new Date() },
   })
 
   res.clearCookie('accessToken', {

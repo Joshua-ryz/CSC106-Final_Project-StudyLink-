@@ -40,19 +40,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const initAuth = async () => {
     try {
       const user = await getCurrentUser()
-      setState({
-        user,
-        isAuthenticated: true,
-        isLoading: false,
-        error: null,
-      })
+      if (user) {
+        setState({
+          user,
+          isAuthenticated: true,
+          isLoading: false,
+          error: null,
+        })
+      } else {
+        // Not authenticated (401 returned null)
+        setState({
+          user: null,
+          isAuthenticated: false,
+          isLoading: false,
+          error: null,
+        })
+      }
     } catch (error) {
-      // Not authenticated or token expired
+      // Network error or other unexpected error
       setState({
         user: null,
         isAuthenticated: false,
         isLoading: false,
-        error: null,
+        error: null, // Don't show error for auth initialization failures
       })
     }
   }

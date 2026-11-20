@@ -23,7 +23,7 @@ import {
 
 export function Login() {
   const navigate = useNavigate()
-  const { login: setAuthUser, setLoading } = useAuth()
+  const { login: setAuthUser } = useAuth()
   const { toast } = useToast()
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -44,7 +44,6 @@ export function Login() {
 
   const onSubmit = async (data: LoginFormData) => {
     setIsSubmitting(true)
-    setLoading(true)
     clearErrors()
 
     try {
@@ -75,7 +74,6 @@ export function Login() {
       })
     } finally {
       setIsSubmitting(false)
-      setLoading(false)
     }
   }
 
@@ -124,6 +122,7 @@ export function Login() {
             <Link
               to="/forgot-password"
               className="link-text text-sm"
+              tabIndex={0}
             >
               Forgot password?
             </Link>

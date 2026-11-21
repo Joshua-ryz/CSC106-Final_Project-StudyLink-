@@ -137,14 +137,15 @@ export function BookSession() {
   // Load available slots when tutor and date change
   useEffect(() => {
     const loadSlots = async () => {
-      if (!watchedTutorId || !watchedDate) {
+      if (!watchedTutorId || !watchedDate || !selectedTutor) {
         setAvailableSlots([])
         return
       }
 
       setLoadingSlots(true)
       try {
-        const response = await getAvailabilitySlots(watchedTutorId, watchedDate)
+        // Use userId (user_id) for availability API, not tutor_profile_id
+        const response = await getAvailabilitySlots(selectedTutor.userId, watchedDate)
         setAvailableSlots(response.availableSlots)
       } catch (err) {
         console.error('Failed to load availability:', err)
@@ -154,7 +155,7 @@ export function BookSession() {
       }
     }
     loadSlots()
-  }, [watchedTutorId, watchedDate])
+  }, [watchedTutorId, watchedDate, selectedTutor])
 
   // Pre-select tutor from URL param
   useEffect(() => {

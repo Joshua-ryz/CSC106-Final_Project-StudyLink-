@@ -788,6 +788,7 @@ router.get('/me', authenticate, asyncHandler(async (req, res) => {
           year_level: true,
           learning_goal: true,
           bio: true,
+          profile_picture: true,
         },
       },
     },
@@ -815,6 +816,7 @@ router.get('/me', authenticate, asyncHandler(async (req, res) => {
       isVerified: !!user.email_verified_at,
       createdAt: user.created_at,
       updatedAt: user.updated_at,
+      avatar: profile?.profile_picture ?? null,
     },
   })
 }))

@@ -68,12 +68,24 @@ function convertDbToFrontend(dbAvailability: Array<{ time_block_id: number; day_
     monday: {}, tuesday: {}, wednesday: {}, thursday: {}, friday: {}, saturday: {}, sunday: {},
   }
 
+  // Map 3-letter day abbreviations to full day names
+  const dayMap: Record<string, keyof AvailabilityJson> = {
+    'mon': 'monday',
+    'tue': 'tuesday',
+    'wed': 'wednesday',
+    'thu': 'thursday',
+    'fri': 'friday',
+    'sat': 'saturday',
+    'sun': 'sunday',
+  }
+
   for (const avail of dbAvailability) {
-    const day = avail.day_of_week?.toLowerCase() || 'monday' // Default to monday if no day specified
+    const dayAbbr = avail.day_of_week?.toLowerCase() || 'mon'
+    const day = dayMap[dayAbbr] || 'monday'
     const blockName = avail.time_blocks.block_name.toLowerCase()
 
-    if (result[day as keyof AvailabilityJson] && (blockName === 'morning' || blockName === 'afternoon' || blockName === 'evening')) {
-      result[day as keyof AvailabilityJson]![blockName as keyof DayAvailability] = true
+    if (result[day] && (blockName === 'morning' || blockName === 'afternoon' || blockName === 'evening')) {
+      result[day]![blockName as keyof DayAvailability] = true
     }
   }
 
@@ -229,12 +241,12 @@ router.put('/', authenticate, authorize('tutor', 'both'), validateBody(updateAva
     throw ApiError.badRequest('At least one availability slot must be selected')
   }
 
-  // Get time block IDs
+  // Get time block IDs (case-insensitive match since DB stores "Morning", "Afternoon", "Evening")
   const timeBlocks = await prisma.time_blocks.findMany({
-    where: { block_name: { in: ['morning', 'afternoon', 'evening'] } },
+    where: { block_name: { in: ['Morning', 'Afternoon', 'Evening'] } },
     select: { time_block_id: true, block_name: true },
   })
-  const timeBlockMap = Object.fromEntries(timeBlocks.map(tb => [tb.block_name, tb.time_block_id]))
+  const timeBlockMap = Object.fromEntries(timeBlocks.map(tb => [tb.block_name.toLowerCase(), tb.time_block_id]))
 
   // Delete existing availability for this user
   await prisma.user_availability.deleteMany({
@@ -309,7 +321,8 @@ router.get('/slots/:tutorId', asyncHandler(async (req, res) => {
   }
 
   const requestedDate = new Date(date as string)
-  const dayOfWeek = requestedDate.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase() // e.g., "MON"
+  // Get day of week in enum format: "Mon", "Tue", etc.
+  const dayOfWeek = requestedDate.toLocaleDateString('en-US', { weekday: 'short' }) // e.g., "Mon"
 
   // Get tutor's availability for this day
   const dbAvailability = await prisma.user_availability.findMany({
@@ -455,13 +468,17 @@ router.get('/week/:tutorId', asyncHandler(async (req, res) => {
   // Build week schedule
   const weekSchedule = []
   const daysOfWeek = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+  const dayOfWeekShortMap: Record<string, string> = {
+    monday: 'Mon', tuesday: 'Tue', wednesday: 'Wed',
+    thursday: 'Thu', friday: 'Fri', saturday: 'Sat', sunday: 'Sun'
+  }
 
   for (let i = 0; i < 7; i++) {
     const date = new Date(weekStart)
     date.setDate(date.getDate() + i)
     const dateKey = date.toISOString().split('T')[0]
     const dayOfWeek = daysOfWeek[i]
-    const dayOfWeekShort = dayOfWeek.toUpperCase().slice(0, 3)
+    const dayOfWeekShort = dayOfWeekShortMap[dayOfWeek]
 
     // Get availability for this day
     const dayAvailability: DayAvailability = { morning: false, afternoon: false, evening: false }

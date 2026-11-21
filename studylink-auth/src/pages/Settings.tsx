@@ -16,12 +16,15 @@ import {
   Trash2,
   AlertTriangle,
   Shield,
+  Camera,
+  X,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Avatar } from '@/components/ui/avatar'
 import { cn } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { useTheme } from '@/hooks/useTheme'
@@ -30,7 +33,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useToast } from '@/components/ui/toaster'
 import { useNavigate } from 'react-router-dom'
-import { changePassword } from '@/services/profileService'
+import { changePassword, uploadProfilePhoto, removeProfilePhoto } from '@/services/profileService'
 
 const passwordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
@@ -60,6 +63,8 @@ export function Settings() {
   const [showRevokeConfirm, setShowRevokeConfirm] = useState(false)
   const [revoking, setRevoking] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [uploadingPhoto, setUploadingPhoto] = useState(false)
+  const [photoPreview, setPhotoPreview] = useState<string | null>(user?.avatar || null)
 
   const {
     register: registerPassword,
@@ -125,6 +130,91 @@ export function Settings() {
       })
     } finally {
       setRevoking(false)
+    }
+  }
+
+  const handlePhotoUpload = async (file: File) => {
+    // Validate file type
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+    if (!allowedTypes.includes(file.type)) {
+      toast({
+        title: 'Invalid file type',
+        description: 'Please upload a JPEG, PNG, WebP, or GIF image.',
+        variant: 'error',
+        onClose: () => {},
+      })
+      return
+    }
+
+    // Validate file size (5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      toast({
+        title: 'File too large',
+        description: 'Please upload an image smaller than 5MB.',
+        variant: 'error',
+        onClose: () => {},
+      })
+      return
+    }
+
+    setUploadingPhoto(true)
+    try {
+      // Create preview
+      const previewUrl = URL.createObjectURL(file)
+      setPhotoPreview(previewUrl)
+
+      const response = await uploadProfilePhoto(file)
+
+      // Update user avatar in auth context if needed
+      toast({
+        title: 'Photo Updated',
+        description: response.message,
+        variant: 'success',
+        onClose: () => {},
+      })
+    } catch (error) {
+      toast({
+        title: 'Upload Failed',
+        description: error instanceof Error ? error.message : 'Failed to upload photo. Please try again.',
+        variant: 'error',
+        onClose: () => {},
+      })
+      // Revert preview on error
+      setPhotoPreview(user?.avatar || null)
+    } finally {
+      setUploadingPhoto(false)
+    }
+  }
+
+  const handleRemovePhoto = async () => {
+    setUploadingPhoto(true)
+    try {
+      const response = await removeProfilePhoto()
+      setPhotoPreview(response.profilePicture || user?.avatar || null)
+      toast({
+        title: 'Photo Removed',
+        description: response.message,
+        variant: 'success',
+        onClose: () => {},
+      })
+    } catch (error) {
+      toast({
+        title: 'Failed',
+        description: error instanceof Error ? error.message : 'Something went wrong.',
+        variant: 'error',
+        onClose: () => {},
+      })
+      // Revert preview on error
+      setPhotoPreview(user?.avatar || null)
+    } finally {
+      setUploadingPhoto(false)
+    }
+  }
+
+  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) {
+      handlePhotoUpload(file)
     }
   }
 
@@ -206,6 +296,50 @@ export function Settings() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              {/* Profile Photo Upload */}
+              <div className="flex items-center gap-4">
+                <div className="relative flex-shrink-0">
+                  <Avatar
+                    src={photoPreview || user?.avatar || undefined}
+                    alt={user?.fullName}
+                    fallback={user?.fullName?.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) || '?'}
+                    size="xl"
+                  />
+                  {uploadingPhoto && (
+                    <div className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center">
+                      <div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    </div>
+                  )}
+                  <label
+                    htmlFor="profile-photo-upload"
+                    className="absolute bottom-0 right-0 w-8 h-8 bg-sl-accent-primary text-white rounded-full flex items-center justify-center cursor-pointer hover:bg-sl-accent-primary/90 transition-colors"
+                    aria-label="Change profile photo"
+                  >
+                    <Camera className="w-4 h-4" />
+                  </label>
+                  <input
+                    id="profile-photo-upload"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    onChange={handlePhotoChange}
+                    disabled={uploadingPhoto}
+                    className="hidden"
+                  />
+                </div>
+                <div className="flex-1">
+                  <p className="font-medium text-sl-text-primary">Profile Photo</p>
+                  <p className="text-sm text-sl-text-secondary">Upload a photo to personalize your profile. Max 5MB. JPEG, PNG, WebP, or GIF.</p>
+                  {photoPreview && (
+                    <div className="mt-2 flex items-center gap-2">
+                      <Button variant="secondary" size="sm" onClick={handleRemovePhoto} disabled={uploadingPhoto}>
+                        <X className="w-3 h-3 mr-1" />
+                        Remove Photo
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <Label>Full Name</Label>

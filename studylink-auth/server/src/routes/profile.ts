@@ -4,12 +4,15 @@
  */
 
 import { Router } from 'express'
+import multer from 'multer'
 import { z } from 'zod'
 import { asyncHandler } from '../middleware/errorHandler'
 import { validateBody, validateParams } from '../middleware/validation'
 import { authenticate, authorize } from '../middleware/auth'
 import { ApiError } from '../middleware/errorHandler'
 import prisma from '../config/database'
+import path from 'path'
+import fs from 'fs'
 
 const router = Router()
 
@@ -48,6 +51,40 @@ const deleteAccountSchema = z.object({
 
 const profileParamsSchema = z.object({
   id: z.string().regex(/^\d+$/, 'Invalid user ID'),
+})
+
+// Multer configuration for profile photo uploads
+const uploadDir = path.join(process.cwd(), 'uploads')
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true })
+}
+
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    cb(null, uploadDir)
+  },
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase()
+    const uniqueName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`
+    cb(null, uniqueName)
+  },
+})
+
+const fileFilter = (_req: Express.Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
+  const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+  if (allowedMimes.includes(file.mimetype)) {
+    cb(null, true)
+  } else {
+    cb(new Error('Invalid file type. Only JPEG, PNG, WebP, and GIF are allowed.'))
+  }
+}
+
+const upload = multer({
+  storage,
+  fileFilter,
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5MB max
+  },
 })
 
 /**
@@ -593,6 +630,53 @@ router.get('/stats/summary', authenticate, asyncHandler(async (req, res) => {
   }
 
   res.json({ stats })
+}))
+
+/**
+ * POST /api/profile/upload-photo
+ * Upload profile picture
+ */
+router.post('/upload-photo', authenticate, upload.single('photo'), asyncHandler(async (req, res) => {
+  if (!req.file) {
+    throw ApiError.badRequest('No file uploaded')
+  }
+
+  const userId = parseInt(req.user!.id, 10)
+
+  // Generate public URL for the uploaded file
+  const fileUrl = `/uploads/${req.file.filename}`
+
+  // Update user profile with photo URL
+  const updatedProfile = await prisma.user_profiles.update({
+    where: { user_id: userId },
+    data: { profile_picture: fileUrl },
+    select: { profile_picture: true },
+  })
+
+  res.json({
+    profilePicture: updatedProfile.profile_picture,
+    message: 'Profile picture updated successfully',
+  })
+}))
+
+/**
+ * DELETE /api/profile/photo
+ * Remove profile picture
+ */
+router.delete('/photo', authenticate, asyncHandler(async (req, res) => {
+  const userId = parseInt(req.user!.id, 10)
+
+  // Update user profile to remove photo URL
+  const updatedProfile = await prisma.user_profiles.update({
+    where: { user_id: userId },
+    data: { profile_picture: null },
+    select: { profile_picture: true },
+  })
+
+  res.json({
+    profilePicture: updatedProfile.profile_picture,
+    message: 'Profile picture removed successfully',
+  })
 }))
 
 export { router as profileRoutes }

@@ -20,6 +20,7 @@ import { MyAvailability } from '@/pages/MyAvailability'
 import { Profile } from '@/pages/Profile'
 import { Settings } from '@/pages/Settings'
 import { Messages } from '@/pages/Messages'
+import { TutorProfile } from '@/pages/TutorProfile'
 
 function App() {
   return (
@@ -51,6 +52,7 @@ function App() {
             <Route element={<RoleProtectedRoute allowedRoles={['seeker', 'both']} />}>
               <Route path="/find-tutor" element={<FindTutor />} />
               <Route path="/book-session" element={<BookSession />} />
+              <Route path="/tutor/:id" element={<TutorProfile />} />
             </Route>
           </Route>
         </Route>

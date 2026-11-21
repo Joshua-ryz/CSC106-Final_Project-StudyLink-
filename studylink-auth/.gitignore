@@ -61,4 +61,5 @@ prisma/migrations/.migration_lock.toml
 **/*cookies*.txt
 **/*cookie*.txt
 
+
 node_modules/

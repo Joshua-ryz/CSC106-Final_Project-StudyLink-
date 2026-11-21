@@ -37,7 +37,7 @@ const dayOfWeekOrder = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
 /**
  * Convert tutor data to frontend format
  */
-function convertTutorToFrontend(tutor: any, availability: any[], ratingSummary?: any) {
+function convertTutorToFrontend(tutor: any, availability: any[], ratingSummary?: any, sessionsCount?: number, profilePicture?: string | null) {
   // Parse subjects from tutor_subjects
   const subjects = tutor.tutor_subjects
     ? tutor.tutor_subjects.map((ts: any) => ts.subjects.subject_name).filter(Boolean)
@@ -91,6 +91,8 @@ function convertTutorToFrontend(tutor: any, availability: any[], ratingSummary?:
     reviewCount: ratingSummary ? parseInt(ratingSummary.total_reviews) : 0,
     isActive: tutor.is_visible,
     createdAt: tutor.created_at,
+    sessionsCount: sessionsCount ?? 0,
+    profilePicture: profilePicture ?? tutor.users.user_profiles?.profile_picture ?? null,
   }
 }
 
@@ -229,6 +231,7 @@ router.get('/', optionalAuth, validateQuery(tutorQuerySchema), asyncHandler(asyn
               program: true,
               year_level: true,
               college_id: true,
+              profile_picture: true,
               colleges: { select: { college_code: true, college_name: true } },
             },
           },
@@ -271,11 +274,28 @@ router.get('/', optionalAuth, validateQuery(tutorQuerySchema), asyncHandler(asyn
     ratingMap[Number(rs.tutor_profile_id)] = rs
   }
 
+  // Get completed session counts for these tutors
+  const sessionsCountResult = await prisma.tutoring_requests.groupBy({
+    by: ['tutor_profile_id'],
+    where: {
+      tutor_profile_id: { in: tutorProfileIds },
+      status: 'Completed',
+    },
+    _count: { tutor_profile_id: true },
+  })
+
+  const sessionsCountMap: Record<number, number> = {}
+  for (const sc of sessionsCountResult) {
+    sessionsCountMap[sc.tutor_profile_id] = sc._count.tutor_profile_id
+  }
+
   // Transform response
   let tutorList = tutors.map(tutor => convertTutorToFrontend(
     tutor,
     availabilityMap[tutor.users.user_id] || [],
-    ratingMap[tutor.tutor_profile_id]
+    ratingMap[tutor.tutor_profile_id],
+    sessionsCountMap[tutor.tutor_profile_id] || 0,
+    tutor.users.user_profiles?.profile_picture ?? null
   ))
 
   // Post-process sorting for fields that need rating data
@@ -324,6 +344,7 @@ router.get('/:id', validateParams(tutorParamsSchema), asyncHandler(async (req, r
               bio: true,
               learning_goal: true,
               college_id: true,
+              profile_picture: true,
               colleges: { select: { college_code: true, college_name: true } },
             },
           },
@@ -368,6 +389,11 @@ router.get('/:id', validateParams(tutorParamsSchema), asyncHandler(async (req, r
   ) as any[]
   const ratingSummary = ratingSummaryResult[0] || null
 
+  // Get completed sessions count
+  const sessionsCount = await prisma.tutoring_requests.count({
+    where: { tutor_profile_id: tutorProfileId, status: 'Completed' },
+  })
+
   // Format response
   const sessionModes = ['Online', 'In_person'] // Placeholder since not in schema
 
@@ -410,6 +436,8 @@ router.get('/:id', validateParams(tutorParamsSchema), asyncHandler(async (req, r
       reviewCount: ratingSummary ? parseInt(ratingSummary.total_reviews) : 0,
       isActive: tutor.is_visible,
       createdAt: tutor.created_at,
+      sessionsCount,
+      profilePicture: tutor.users.user_profiles?.profile_picture ?? null,
       // TutorDetail additional fields
       user: {
         id: String(tutor.user_id),

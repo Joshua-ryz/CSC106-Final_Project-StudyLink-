@@ -9,12 +9,13 @@ import {
   Search,
   Star,
   BookOpen,
-  UserCheck,
   ChevronDown,
   AlertCircle,
+  Award,
 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Avatar } from '@/components/ui/avatar'
 import { getTutors, getSubjects, type Tutor, type TutorFilters } from '@/services/tutorService'
 
 const expertiseLabels: Record<string, string> = {
@@ -334,8 +335,18 @@ export function FindTutor() {
                 <CardContent className="p-5 flex flex-col h-full">
                   {/* Tutor Header */}
                   <div className="flex items-start gap-4">
-                    <div className="w-14 h-14 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center flex-shrink-0">
-                      <UserCheck className="w-7 h-7 text-sl-accent-primary" />
+                    <div className="relative flex-shrink-0">
+                      <Avatar
+                        src={tutor.profilePicture || undefined}
+                        alt={tutor.name}
+                        fallback={tutor.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
+                        size="lg"
+                      />
+                      {tutor.sessionsCount > 0 && (
+                        <span className="absolute -bottom-1 -right-1 w-6 h-6 bg-sl-accent-primary text-white text-[10px] font-medium rounded-full flex items-center justify-center">
+                          <Award className="w-4 h-4" />
+                        </span>
+                      )}
                     </div>
                     <div className="flex-1 min-w-0">
                       <h3 className="font-semibold text-sl-text-primary truncate">{tutor.name}</h3>
@@ -345,6 +356,12 @@ export function FindTutor() {
                           <span className="font-medium">{tutor.rating}</span>
                           <span className="text-sl-text-muted text-sm">({tutor.reviewCount} reviews)</span>
                         </div>
+                        {tutor.sessionsCount > 0 && (
+                          <span className="flex items-center gap-1 text-xs text-sl-accent-primary">
+                            <Award className="w-3 h-3" />
+                            {tutor.sessionsCount} sessions
+                          </span>
+                        )}
                       </div>
                       <div className="flex flex-wrap gap-1.5 mt-2">
                         {tutor.subjects?.slice(0, 3).map((subject) => (
@@ -401,10 +418,10 @@ export function FindTutor() {
 
                   {/* Action Button */}
                   <Link
-                    to={`/book-session?tutor=${tutor.id}`}
+                    to={`/tutor/${tutor.id}`}
                     className="mt-4 w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 text-base font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card"
                   >
-                    Request Session
+                    View Profile
                     <ChevronDown className="w-4 h-4" />
                   </Link>
                 </CardContent>

@@ -9,13 +9,14 @@ import {
   useState,
   useEffect,
   useCallback,
+  useRef,
   type ReactNode,
 } from 'react'
 import type { User, AuthState } from '@/types/auth'
 import { getCurrentUser, logout as logoutApi } from '@/services/authService'
 
 interface AuthContextType extends AuthState {
-  login: (user: User) => void
+  login: (user: User) => Promise<void>
   logout: () => Promise<void>
   updateUser: (user: Partial<User>) => void
   clearError: () => void
@@ -31,6 +32,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isLoading: true,
     error: null,
   })
+
+  // Ref to store the login promise resolver
+  const loginResolverRef = useRef<(() => void) | null>(null)
+
+  // Resolve login promise when user state is updated
+  useEffect(() => {
+    if (loginResolverRef.current && state.user) {
+      loginResolverRef.current()
+      loginResolverRef.current = null
+    }
+  }, [state.user])
 
   // Initialize auth state on mount
   useEffect(() => {
@@ -67,12 +79,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  const login = useCallback((user: User) => {
-    setState({
-      user,
-      isAuthenticated: true,
-      isLoading: false,
-      error: null,
+  const login = useCallback((user: User): Promise<void> => {
+    return new Promise((resolve) => {
+      // Store resolver to be called after state updates
+      loginResolverRef.current = resolve
+      setState({
+        user,
+        isAuthenticated: true,
+        isLoading: false,
+        error: null,
+      })
     })
   }, [])
 

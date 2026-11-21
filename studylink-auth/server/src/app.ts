@@ -17,6 +17,7 @@ import { sessionRoutes } from './routes/sessions'
 import { requestRoutes } from './routes/requests'
 import { availabilityRoutes } from './routes/availability'
 import { profileRoutes } from './routes/profile'
+import { notificationRoutes } from './routes/notifications'
 
 const app = express()
 
@@ -85,6 +86,9 @@ app.use('/api/availability', availabilityRoutes)
 
 // Profile routes (authenticated)
 app.use('/api/profile', profileRoutes)
+
+// Notification routes (authenticated)
+app.use('/api/notifications', notificationRoutes)
 
 // 404 handler
 app.use((_req, res) => {

@@ -60,3 +60,5 @@ prisma/migrations/.migration_lock.toml
 # Security: authentication cookies and tokens
 **/*cookies*.txt
 **/*cookie*.txt
+
+node_modules/

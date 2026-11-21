@@ -3,7 +3,7 @@
  * Collapsible navigation sidebar with role-based menu items
  */
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useLocation, NavLink } from 'react-router-dom'
 import {
   LayoutDashboard,
@@ -17,9 +17,11 @@ import {
   ChevronRight,
   Menu,
   X,
+  MessageSquare,
 } from 'lucide-react'
 import { cn } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
+import { getConversationsUnreadCount } from '@/services/conversationService'
 
 import { UserRole } from '@/types/auth'
 
@@ -62,6 +64,12 @@ const navItems: NavItem[] = [
     roles: ['tutor', 'both'],
   },
   {
+    label: 'Messages',
+    href: '/messages',
+    icon: <MessageSquare className="w-5 h-5" />,
+    roles: ['seeker', 'tutor', 'both'],
+  },
+  {
     label: 'My Availability',
     href: '/my-availability',
     icon: <CalendarPlus className="w-5 h-5" />,
@@ -86,9 +94,19 @@ export function Sidebar() {
   const location = useLocation()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [unreadMessages, setUnreadMessages] = useState(0)
 
   const userRole: UserRole = user?.role || 'seeker'
   const filteredNavItems = navItems.filter((item) => item.roles.includes(userRole))
+
+  // Fetch unread message count
+  useEffect(() => {
+    if (user) {
+      getConversationsUnreadCount()
+        .then(res => setUnreadMessages(res.unreadCount))
+        .catch(() => setUnreadMessages(0))
+    }
+  }, [user])
 
   const toggleCollapse = () => {
     setCollapsed(!collapsed)
@@ -170,6 +188,7 @@ export function Sidebar() {
         <nav className="flex-1 overflow-y-auto p-3 space-y-1" role="navigation" aria-label="Main navigation">
           {filteredNavItems.map((item) => {
             const isActive = location.pathname === item.href
+            const showBadge = item.href === '/messages' && unreadMessages > 0 && !collapsed
             return (
               <NavLink
                 key={item.href}
@@ -186,7 +205,14 @@ export function Sidebar() {
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => setMobileOpen(false)}
               >
-                <span className={cn('flex-shrink-0', collapsed && 'w-5 h-5')}>{item.icon}</span>
+                <span className={cn('flex-shrink-0 relative', collapsed && 'w-5 h-5')}>
+                  {item.icon}
+                  {showBadge && (
+                    <span className="absolute -top-1 -right-1 w-5 h-5 bg-sl-error text-white text-[10px] font-medium rounded-full flex items-center justify-center">
+                      {unreadMessages > 9 ? '9+' : unreadMessages}
+                    </span>
+                  )}
+                </span>
                 {!collapsed && <span className="truncate">{item.label}</span>}
               </NavLink>
             )

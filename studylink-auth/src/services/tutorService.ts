@@ -6,7 +6,7 @@
  * - getTutors() → GET /api/tutors (with query params for filters)
  * - getTutorById() → GET /api/tutors/:id
  * - getSubjects() → GET /api/tutors/subjects/list
- * - getAvailabilitySlots() → GET /api/tutors/:id/availability/slots
+ * - getAvailabilitySlots() → GET /api/availability/slots/:tutorId
  */
 
 import { api, ApiError } from './api'
@@ -162,11 +162,11 @@ export async function getSubjects(): Promise<string[]> {
 
 /**
  * Get available time slots for a tutor on a specific date
- * GET /api/tutors/:id/availability/slots
+ * GET /api/availability/slots/:tutorId
  */
 export async function getAvailabilitySlots(tutorId: string, date: string): Promise<AvailabilitySlotsResponse> {
   try {
-    const response = await api.get<AvailabilitySlotsResponse>(`/tutors/${tutorId}/availability/slots`, { date })
+    const response = await api.get<AvailabilitySlotsResponse>(`/availability/slots/${tutorId}`, { date })
     return response
   } catch (error) {
     if (error instanceof ApiError) {

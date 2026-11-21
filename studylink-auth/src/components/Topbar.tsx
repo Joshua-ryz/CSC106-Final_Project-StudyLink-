@@ -150,7 +150,7 @@ export function Topbar() {
         <div className="hidden lg:flex lg:flex-1" />
 
         {/* Right side - Notifications, Theme toggle & User menu */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-shrink-0">
           {/* Notifications Bell */}
           <div className="relative" ref={notificationsRef}>
             <button

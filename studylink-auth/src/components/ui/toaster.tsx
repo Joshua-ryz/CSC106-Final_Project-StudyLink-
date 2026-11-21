@@ -12,6 +12,7 @@ interface ToastProps {
   description?: string
   variant?: 'default' | 'success' | 'error' | 'warning'
   onClose: () => void
+  duration?: number
 }
 
 function Toast({ title, description, variant = 'default', onClose }: ToastProps) {
@@ -86,7 +87,17 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const toast = React.useCallback((props: ToastProps) => {
     const id = Math.random().toString(36).substring(2, 9)
+    const duration = props.duration ?? 4000 // Default 4 seconds
+
     setToasts(prev => [...prev, { ...props, id }])
+
+    // Set up independent auto-dismiss timer for this toast
+    if (duration > 0) {
+      setTimeout(() => {
+        setToasts(prev => prev.filter(t => t.id !== id))
+      }, duration)
+    }
+
     return id
   }, [])
 

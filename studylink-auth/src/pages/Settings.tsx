@@ -24,6 +24,7 @@ import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
+import { useTheme } from '@/hooks/useTheme'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -50,6 +51,7 @@ type PasswordFormData = z.infer<typeof passwordSchema>
 
 export function Settings() {
   const { user, logout } = useAuth()
+  const { theme, resolvedTheme, setTheme } = useTheme()
   const { toast } = useToast()
   const navigate = useNavigate()
 
@@ -337,25 +339,44 @@ export function Settings() {
                   { id: 'dark', label: 'Dark', icon: <Moon className="w-6 h-6" />, desc: 'Always use dark mode' },
                   { id: 'light', label: 'Light', icon: <Sun className="w-6 h-6" />, desc: 'Always use light mode' },
                   { id: 'system', label: 'System', icon: <Monitor className="w-6 h-6" />, desc: 'Match system preference' },
-                ].map((theme) => (
+                ].map((themeOption) => (
                   <button
-                    key={theme.id}
+                    key={themeOption.id}
+                    onClick={() => setTheme(themeOption.id as 'light' | 'dark' | 'system')}
                     className={cn(
                       'p-4 rounded-xl border-2 transition-all duration-200 text-left',
                       'hover:border-sl-accent-primary/50 hover:bg-sl-bg-secondary',
-                      'border-sl-border'
+                      theme === themeOption.id
+                        ? 'border-sl-accent-primary bg-sl-accent-primary/10 shadow-glow-primary'
+                        : 'border-sl-border'
                     )}
                   >
                     <div className="flex items-center gap-3 mb-2">
-                      <div className="w-10 h-10 rounded-xl bg-sl-bg-input flex items-center justify-center text-sl-text-secondary">
-                        {theme.icon}
+                      <div className={cn(
+                        'w-10 h-10 rounded-xl flex items-center justify-center',
+                        theme === themeOption.id
+                          ? 'bg-sl-accent-primary text-white'
+                          : 'bg-sl-bg-input text-sl-text-secondary'
+                      )}>
+                        {themeOption.icon}
                       </div>
                     </div>
-                    <p className="font-medium text-sl-text-primary">{theme.label}</p>
-                    <p className="text-sm text-sl-text-secondary">{theme.desc}</p>
+                    <p className={cn(
+                      'font-medium',
+                      theme === themeOption.id ? 'text-sl-accent-primary' : 'text-sl-text-primary'
+                    )}>
+                      {themeOption.label}
+                    </p>
+                    <p className="text-sm text-sl-text-secondary">{themeOption.desc}</p>
+                    {theme === themeOption.id && (
+                      <p className="mt-2 text-xs text-sl-accent-primary font-medium">Active</p>
+                    )}
                   </button>
                 ))}
               </div>
+              <p className="mt-3 text-xs text-sl-text-muted">
+                Current: <span className="capitalize">{theme}</span> ({resolvedTheme} mode)
+              </p>
             </CardContent>
           </Card>
 

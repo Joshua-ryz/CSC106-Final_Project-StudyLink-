@@ -319,7 +319,8 @@ export function SignUp() {
       console.log('[SignUp] Sending to backend:', requestData)
       const response = await registerUser(requestData)
 
-      setAuthUser(response.user)
+      // Wait for auth context to fully update before showing toast/navigating
+      await setAuthUser(response.user)
 
       toast({
         title: 'Account Created!',

@@ -287,13 +287,48 @@ router.post('/login', validateBody(loginSchema), asyncHandler(async (req, res) =
   })
   res.cookie('refreshToken', refreshToken, cookieOptions)
 
-  // Return user data (without password)
+  // Fetch full user profile for response (matching /me structure)
+  const fullUser = await prisma.user.findUnique({
+    where: { user_id: user.user_id },
+    select: {
+      user_id: true,
+      email: true,
+      is_tutee: true,
+      is_tutor: true,
+      account_status: true,
+      email_verified_at: true,
+      created_at: true,
+      updated_at: true,
+      user_profiles: {
+        select: {
+          first_name: true,
+          last_name: true,
+          program: true,
+          year_level: true,
+          learning_goal: true,
+          bio: true,
+        },
+      },
+    },
+  })
+
+  const profile = fullUser?.user_profiles
+  let fullRole: string
+  if (fullUser?.is_tutor && fullUser?.is_tutee) fullRole = 'both'
+  else if (fullUser?.is_tutor) fullRole = 'tutor'
+  else fullRole = 'seeker'
+
+  // Return user data (without password) - full object matching /me
   res.json({
     user: {
-      id: String(user.user_id),
-      email: user.email,
-      role,
-      isVerified: !!user.email_verified_at,
+      id: String(fullUser?.user_id ?? user.user_id),
+      email: fullUser?.email ?? user.email,
+      fullName: profile ? `${profile.first_name} ${profile.last_name}`.trim() : '',
+      course: profile?.program || '',
+      role: fullRole,
+      isVerified: !!fullUser?.email_verified_at,
+      createdAt: fullUser?.created_at,
+      updatedAt: fullUser?.updated_at,
     },
     accessToken, // Also return in body for frontend storage if needed
   })
@@ -502,6 +537,24 @@ router.post('/register', validateBody(registerSchema), asyncHandler(async (req, 
       })
     }
 
+    // 6. Create welcome notification for new user
+    const roleLabel = role === 'both' ? 'both seeking tutoring and tutoring others' :
+                      role === 'tutor' ? 'tutoring others' : 'finding tutors'
+
+    const welcomeBody = role === 'both'
+      ? `Thanks for joining StudyLink, ${firstName}! We're excited to help you connect with peer tutors and grow together — whether you're looking for help in your courses or want to share your knowledge with others. Explore 'Find Tutor' to get started, or set up your tutor profile to begin tutoring!`
+      : `Thanks for joining StudyLink, ${firstName}! We're excited to help you connect with peer tutors and grow together. Explore 'Find Tutor' to get started, or set your availability if you'd like to tutor others too.`
+
+    await tx.notifications.create({
+      data: {
+        user_id: newUser.user_id,
+        notification_type: 'System',
+        title: 'Welcome to StudyLink! 🎉',
+        body: welcomeBody,
+        is_read: false,
+      },
+    })
+
     return newUser
   })
 
@@ -545,12 +598,47 @@ router.post('/register', validateBody(registerSchema), asyncHandler(async (req, 
   })
   res.cookie('refreshToken', refreshToken, cookieOptions)
 
+  // Fetch full user profile for response (matching /me structure)
+  const fullUser = await prisma.user.findUnique({
+    where: { user_id: user.user_id },
+    select: {
+      user_id: true,
+      email: true,
+      is_tutee: true,
+      is_tutor: true,
+      account_status: true,
+      email_verified_at: true,
+      created_at: true,
+      updated_at: true,
+      user_profiles: {
+        select: {
+          first_name: true,
+          last_name: true,
+          program: true,
+          year_level: true,
+          learning_goal: true,
+          bio: true,
+        },
+      },
+    },
+  })
+
+  const profile = fullUser?.user_profiles
+  let fullRole: string
+  if (fullUser?.is_tutor && fullUser?.is_tutee) fullRole = 'both'
+  else if (fullUser?.is_tutor) fullRole = 'tutor'
+  else fullRole = 'seeker'
+
   res.status(201).json({
     user: {
-      id: String(user.user_id),
-      email: user.email,
-      role: tokenRole,
-      isVerified: false,
+      id: String(fullUser?.user_id ?? user.user_id),
+      email: fullUser?.email ?? user.email,
+      fullName: profile ? `${profile.first_name} ${profile.last_name}`.trim() : '',
+      course: profile?.program || '',
+      role: fullRole,
+      isVerified: !!fullUser?.email_verified_at,
+      createdAt: fullUser?.created_at,
+      updatedAt: fullUser?.updated_at,
     },
     accessToken,
     message: 'Account created successfully',

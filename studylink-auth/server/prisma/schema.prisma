@@ -37,6 +37,7 @@ model User {
   tutoring_requests                       tutoring_requests[]
   user_availability                       user_availability[]
   user_profiles                           user_profiles?
+  conversations                           conversations[] @relation("ConversationParticipants")
 
   @@index([account_status], map: "idx_users_status")
   @@map("users")
@@ -98,17 +99,38 @@ model colleges {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model messages {
   message_id        Int               @id @default(autoincrement())
-  request_id        Int
+  request_id        Int?
+  conversation_id   Int?
   sender_id         Int
   message_text      String
   sent_at           DateTime          @default(now())
   is_read           Boolean           @default(false)
-  tutoring_requests tutoring_requests @relation(fields: [request_id], references: [request_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_msg_request")
+  tutoring_requests tutoring_requests? @relation(fields: [request_id], references: [request_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_msg_request")
+  conversations     conversations?    @relation(fields: [conversation_id], references: [conversation_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_msg_conversation")
   users             User              @relation(fields: [sender_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_msg_sender")
   reports           reports[]
 
   @@index([request_id, sent_at], map: "idx_msg_request_sent")
   @@index([sender_id], map: "idx_msg_sender")
+  @@index([conversation_id, sent_at], map: "idx_msg_conversation_sent")
+}
+
+model conversations {
+  conversation_id   Int           @id @default(autoincrement())
+  participant_one   Int
+  participant_two   Int
+  request_id        Int?          // Optional link to originating tutoring request
+  last_message_at   DateTime      @default(now())
+  created_at        DateTime      @default(now())
+  updated_at        DateTime      @updatedAt
+
+  participants      User[]        @relation("ConversationParticipants")
+  messages          messages[]
+  originatingRequest tutoring_requests? @relation(fields: [request_id], references: [request_id], onDelete: SetNull, onUpdate: NoAction, map: "fk_conv_request")
+
+  @@unique([participant_one, participant_two], map: "uq_conversation_participants")
+  @@index([participant_one, last_message_at(sort: Desc)], map: "idx_conv_participant_one")
+  @@index([participant_two, last_message_at(sort: Desc)], map: "idx_conv_participant_two")
 }
 
 model notifications {
@@ -260,6 +282,7 @@ model tutoring_requests {
   cancelled_at           DateTime?
   messages               messages[]
   notifications          notifications[]
+  conversations          conversations[]
   request_status_history request_status_history[]
   reviews                reviews?
   users                  User                     @relation(fields: [student_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_req_student")

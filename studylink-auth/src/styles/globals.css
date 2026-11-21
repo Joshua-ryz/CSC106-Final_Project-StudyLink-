@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 @theme {
+  /* Dark theme (default) */
   --color-sl-bg-main: #0B0D12;
   --color-sl-bg-secondary: #11141C;
   --color-sl-bg-card: #171B25;
@@ -24,6 +25,33 @@
   --color-sl-glow-success: 0 0 30px rgba(34, 197, 94, 0.3);
   --shadow-card: 0 10px 40px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.02);
   --shadow-card-hover: 0 20px 60px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(119, 117, 245, 0.1);
+}
+
+/* Light theme overrides */
+:root:not(.dark) {
+  --color-sl-bg-main: #F8F9FC;
+  --color-sl-bg-secondary: #FFFFFF;
+  --color-sl-bg-card: #FFFFFF;
+  --color-sl-bg-input: #F1F3F8;
+  --color-sl-text-primary: #1A1D24;
+  --color-sl-text-secondary: #5A6170;
+  --color-sl-text-muted: #8B92A0;
+  --color-sl-border: #E1E4EB;
+  --color-sl-border-light: #ECEFF4;
+  --color-sl-accent-primary: #6B69E8;
+  --color-sl-accent-secondary: #4A7BE8;
+  --color-sl-accent-tertiary: #E8E9F5;
+  --color-sl-success: #16A34A;
+  --color-sl-warning: #D97706;
+  --color-sl-error: #DC2626;
+  --color-sl-info: #2563EB;
+
+  --shadow-glow-primary: 0 0 30px rgba(107, 105, 232, 0.25);
+  --shadow-glow-secondary: 0 0 30px rgba(74, 123, 232, 0.25);
+  --shadow-glow-error: 0 0 30px rgba(220, 38, 38, 0.25);
+  --color-sl-glow-success: 0 0 30px rgba(22, 163, 74, 0.25);
+  --shadow-card: 0 10px 40px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  --shadow-card-hover: 0 20px 60px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(107, 105, 232, 0.1);
 }
 
 @layer base {

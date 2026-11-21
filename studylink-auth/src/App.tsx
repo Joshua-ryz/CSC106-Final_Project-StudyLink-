@@ -19,6 +19,7 @@ import { TutorRequests } from '@/pages/TutorRequests'
 import { MyAvailability } from '@/pages/MyAvailability'
 import { Profile } from '@/pages/Profile'
 import { Settings } from '@/pages/Settings'
+import { Messages } from '@/pages/Messages'
 
 function App() {
   return (
@@ -36,6 +37,8 @@ function App() {
         <Route element={<ProtectedRoute />}>
           <Route element={<DashboardLayout />}>
             <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/messages" element={<Messages />} />
+            <Route path="/messages/:conversationId" element={<Messages />} />
             <Route path="/my-sessions" element={<MySessions />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/settings" element={<Settings />} />

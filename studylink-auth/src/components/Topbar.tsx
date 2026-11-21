@@ -3,24 +3,44 @@
  * Top navigation bar with user menu, notifications, and logout
  */
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Bell,
   Sun,
+  Moon,
   LogOut,
   User,
   Settings,
   ChevronDown,
+  Check,
 } from 'lucide-react'
 import { cn } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
+import { useTheme } from '@/hooks/useTheme'
+import {
+  getNotifications,
+  getUnreadCount,
+  markAllRead,
+  markAsRead,
+  formatRelativeTime,
+  getNotificationIcon,
+  type Notification,
+} from '@/services/notificationService'
+import { useToast } from '@/components/ui/toaster'
 
 export function Topbar() {
   const { user, logout } = useAuth()
+  const { theme, resolvedTheme, toggleTheme } = useTheme()
   const navigate = useNavigate()
+  const { toast } = useToast()
+
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
+  const [notifications, setNotifications] = useState<Notification[]>([])
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [isLoadingNotifications, setIsLoadingNotifications] = useState(true)
+
   const userMenuRef = useRef<HTMLDivElement>(null)
   const notificationsRef = useRef<HTMLDivElement>(null)
 
@@ -39,10 +59,86 @@ export function Topbar() {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
+  // Fetch notifications and unread count
+  const fetchNotifications = useCallback(async () => {
+    if (!user) return
+    try {
+      setIsLoadingNotifications(true)
+      const [notifsRes, unreadRes] = await Promise.all([
+        getNotifications({ limit: 20 }),
+        getUnreadCount(),
+      ])
+      setNotifications(notifsRes.data)
+      setUnreadCount(unreadRes.unreadCount)
+    } catch (error) {
+      console.error('Failed to fetch notifications:', error)
+    } finally {
+      setIsLoadingNotifications(false)
+    }
+  }, [user])
+
+  // Fetch on mount and when user changes
+  useEffect(() => {
+    fetchNotifications()
+  }, [fetchNotifications])
+
+  // Handle marking all as read
+  const handleMarkAllRead = async () => {
+    try {
+      await markAllRead()
+      setNotifications(prev => prev.map(n => ({ ...n, isRead: true })))
+      setUnreadCount(0)
+      toast({
+        title: 'All notifications marked as read',
+        variant: 'success',
+        onClose: () => {},
+      })
+    } catch (error) {
+      toast({
+        title: 'Failed to mark all as read',
+        variant: 'error',
+        onClose: () => {},
+      })
+    }
+  }
+
+  // Handle marking single notification as read
+  const handleMarkAsRead = async (notificationId: string) => {
+    try {
+      await markAsRead(notificationId)
+      setNotifications(prev => prev.map(n =>
+        n.id === notificationId ? { ...n, isRead: true } : n
+      ))
+      setUnreadCount(prev => Math.max(0, prev - 1))
+    } catch (error) {
+      toast({
+        title: 'Failed to mark as read',
+        variant: 'error',
+        onClose: () => {},
+      })
+    }
+  }
+
+  // Handle notification click - mark as read if unread
+  const handleNotificationClick = (notification: Notification) => {
+    if (!notification.isRead) {
+      handleMarkAsRead(notification.id)
+    }
+    // Close dropdown
+    setShowNotifications(false)
+    // If there's a requestId, navigate to relevant page
+    if (notification.requestId) {
+      navigate(`/tutor-requests/${notification.requestId}`)
+    }
+  }
+
   const handleLogout = async () => {
     await logout()
     navigate('/login')
   }
+
+  // Theme icon based on resolved theme
+  const themeIcon = resolvedTheme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />
 
   return (
     <header className="sticky top-0 z-30 bg-sl-bg-card/80 backdrop-blur-lg border-b border-sl-border">
@@ -50,8 +146,12 @@ export function Topbar() {
         {/* Left side - page title placeholder */}
         <div className="flex-1 lg:hidden" />
 
-        {/* Center - Notifications (desktop) */}
-        <div className="hidden lg:flex lg:flex-1 lg:justify-center">
+        {/* Center - empty on desktop (notifications moved to right) */}
+        <div className="hidden lg:flex lg:flex-1" />
+
+        {/* Right side - Notifications, Theme toggle & User menu */}
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {/* Notifications Bell */}
           <div className="relative" ref={notificationsRef}>
             <button
               className={cn(
@@ -67,36 +167,78 @@ export function Topbar() {
               aria-expanded={showNotifications}
             >
               <Bell className="w-5 h-5" />
-              <span className="absolute -top-1 -right-1 w-4 h-4 bg-sl-error text-white text-[10px] font-medium rounded-full flex items-center justify-center">
-                3
-              </span>
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 w-5 h-5 bg-sl-error text-white text-[10px] font-medium rounded-full flex items-center justify-center">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
             </button>
 
             {showNotifications && (
               <div className="absolute right-0 mt-2 w-80 bg-sl-bg-card border border-sl-border rounded-xl shadow-card overflow-hidden animate-in slide-down">
                 <div className="p-4 border-b border-sl-border flex items-center justify-between">
                   <h3 className="font-semibold text-sl-text-primary">Notifications</h3>
-                  <button className="text-sm text-sl-accent-primary hover:underline">Mark all read</button>
-                </div>
-                <div className="max-h-96 overflow-y-auto">
-                  {[
-                    { title: 'New session request', desc: 'John Doe requested a session for Calculus', time: '5 min ago', unread: true },
-                    { title: 'Session confirmed', desc: 'Your session with Jane Smith is confirmed for tomorrow 2PM', time: '1 hour ago', unread: true },
-                    { title: 'New tutor available', desc: 'Dr. Martinez is now available for Physics tutoring', time: '3 hours ago', unread: false },
-                  ].map((notif, i) => (
+                  {unreadCount > 0 && (
                     <button
-                      key={i}
-                      className={cn(
-                        'w-full p-4 text-left hover:bg-sl-bg-secondary transition-colors border-b border-sl-border/50 last:border-0',
-                        notif.unread && 'bg-sl-accent-primary/5'
-                      )}
+                      onClick={handleMarkAllRead}
+                      className="text-sm text-sl-accent-primary hover:underline disabled:opacity-50"
+                      disabled={isLoadingNotifications}
                     >
-                      <p className="font-medium text-sl-text-primary">{notif.title}</p>
-                      <p className="text-sm text-sl-text-secondary mt-1">{notif.desc}</p>
-                      <p className="text-xs text-sl-text-muted mt-2">{notif.time}</p>
+                      Mark all read
                     </button>
-                  ))}
+                  )}
                 </div>
+
+                {isLoadingNotifications ? (
+                  <div className="p-8 text-center text-sl-text-secondary">
+                    <div className="animate-spin rounded-full h-6 w-6 border-2 border-sl-accent-primary border-t-transparent mx-auto" />
+                    <p className="mt-2 text-sm">Loading notifications...</p>
+                  </div>
+                ) : notifications.length === 0 ? (
+                  <div className="p-8 text-center text-sl-text-secondary">
+                    <Bell className="w-10 h-10 mx-auto opacity-50" />
+                    <p className="mt-2 text-sm">No notifications yet</p>
+                  </div>
+                ) : (
+                  <div className="max-h-96 overflow-y-auto">
+                    {notifications.map((notification) => (
+                      <button
+                        key={notification.id}
+                        onClick={() => handleNotificationClick(notification)}
+                        className={cn(
+                          'w-full p-4 text-left hover:bg-sl-bg-secondary transition-colors border-b border-sl-border/50 last:border-0',
+                          !notification.isRead && 'bg-sl-accent-primary/5'
+                        )}
+                      >
+                        <div className="flex items-start gap-3">
+                          <span className="text-lg flex-shrink-0 mt-0.5" role="img" aria-label={getNotificationIcon(notification.type)}>
+                            {getNotificationIcon(notification.type)}
+                          </span>
+                          <div className="flex-1 min-w-0">
+                            <p className={cn(
+                              'font-medium text-sl-text-primary truncate',
+                              !notification.isRead && 'font-semibold'
+                            )}>
+                              {notification.title}
+                            </p>
+                            <p className="text-sm text-sl-text-secondary mt-1 truncate">
+                              {notification.body}
+                            </p>
+                            <p className="text-xs text-sl-text-muted mt-2">
+                              {formatRelativeTime(notification.createdAt)}
+                            </p>
+                          </div>
+                          {!notification.isRead && (
+                            <div className="flex-shrink-0 ml-2">
+                              <Check className="w-4 h-4 text-sl-accent-primary" aria-label="Unread" />
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 <div className="p-3 border-t border-sl-border">
                   <Link
                     to="/notifications"
@@ -109,19 +251,18 @@ export function Topbar() {
               </div>
             )}
           </div>
-        </div>
 
-        {/* Right side - Theme toggle & User menu */}
-        <div className="flex items-center gap-2">
           {/* Theme Toggle */}
           <button
+            onClick={toggleTheme}
             className={cn(
               'p-2 rounded-xl text-sl-text-secondary',
               'hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors'
             )}
-            aria-label="Toggle theme"
+            aria-label={`Switch theme (current: ${theme})`}
+            title={`Theme: ${theme.charAt(0).toUpperCase() + theme.slice(1)} — click to cycle`}
           >
-            <Sun className="w-5 h-5" />
+            {themeIcon}
           </button>
 
           {/* User Menu */}

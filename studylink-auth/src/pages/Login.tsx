@@ -53,7 +53,8 @@ export function Login() {
         rememberMe: data.rememberMe,
       })
 
-      setAuthUser(response.user)
+      // Wait for auth context to fully update before showing toast/navigating
+      await setAuthUser(response.user)
 
       toast({
         title: 'Welcome back!',

@@ -33,7 +33,13 @@ const tutorParamsSchema = z.object({
   id: z.string().regex(/^\d+$/, 'Invalid tutor ID'),
 })
 
-const dayOfWeekOrder = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
+const dayOfWeekOrder = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+const dayOfWeekMap: Record<string, string> = {
+  mon: 'monday', tue: 'tuesday', wed: 'wednesday', thu: 'thursday',
+  fri: 'friday', sat: 'saturday', sun: 'sunday',
+  MON: 'monday', TUE: 'tuesday', WED: 'wednesday', THU: 'thursday',
+  FRI: 'friday', SAT: 'saturday', SUN: 'sunday',
+}
 
 /**
  * Convert tutor data to frontend format
@@ -47,22 +53,23 @@ function convertTutorToFrontend(tutor: any, availability: any[], ratingSummary?:
   // Session modes - placeholder since not in schema
   const sessionModes = ['Online', 'In_person']
 
-  // Format availability
+  // Format availability - frontend expects lowercase full day names (monday, tuesday, etc.)
   const formattedAvailability: Record<string, { morning: boolean; afternoon: boolean; evening: boolean }> = {
-    MON: { morning: false, afternoon: false, evening: false },
-    TUE: { morning: false, afternoon: false, evening: false },
-    WED: { morning: false, afternoon: false, evening: false },
-    THU: { morning: false, afternoon: false, evening: false },
-    FRI: { morning: false, afternoon: false, evening: false },
-    SAT: { morning: false, afternoon: false, evening: false },
-    SUN: { morning: false, afternoon: false, evening: false },
+    monday: { morning: false, afternoon: false, evening: false },
+    tuesday: { morning: false, afternoon: false, evening: false },
+    wednesday: { morning: false, afternoon: false, evening: false },
+    thursday: { morning: false, afternoon: false, evening: false },
+    friday: { morning: false, afternoon: false, evening: false },
+    saturday: { morning: false, afternoon: false, evening: false },
+    sunday: { morning: false, afternoon: false, evening: false },
   }
 
   for (const avail of availability) {
-    const day = avail.day_of_week?.toUpperCase()
+    const dayAbbr = avail.day_of_week?.toLowerCase()
+    const day = dayOfWeekMap[dayAbbr || '']
     const block = avail.time_blocks?.block_name?.toLowerCase()
     if (day && formattedAvailability[day] && (block === 'morning' || block === 'afternoon' || block === 'evening')) {
-      formattedAvailability[day][block as keyof typeof formattedAvailability.MON] = true
+      formattedAvailability[day][block as keyof typeof formattedAvailability.monday] = true
     }
   }
 
@@ -421,10 +428,11 @@ router.get('/:id', validateParams(tutorParamsSchema), asyncHandler(async (req, r
   })
 
   for (const avail of availability) {
-    const day = avail.day_of_week?.toUpperCase()
+    const dayAbbr = avail.day_of_week?.toLowerCase()
+    const day = dayOfWeekMap[dayAbbr || '']
     const block = avail.time_blocks?.block_name?.toLowerCase()
     if (day && formattedAvailability[day] && (block === 'morning' || block === 'afternoon' || block === 'evening')) {
-      formattedAvailability[day][block as keyof typeof formattedAvailability.MON] = true
+      formattedAvailability[day][block as keyof typeof formattedAvailability.monday] = true
     }
   }
 

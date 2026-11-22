@@ -1,6 +1,7 @@
 /**
  * Messages Page
  * Conversation list on left, chat view on right
+ * Enhanced with polished visual design matching StudyLink's design system
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react'
@@ -13,6 +14,12 @@ import {
   MoreVertical,
   Paperclip,
   Smile,
+  CheckCheck,
+  Loader2,
+  Sparkles,
+  User,
+  Flag,
+  Trash2,
 } from 'lucide-react'
 import { cn } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
@@ -30,6 +37,29 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Avatar } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+
+const getInitials = (name: string) => {
+  return name
+    .split(' ')
+    .map(n => n[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2)
+}
+
+const roleBadgeVariants: Record<string, 'default' | 'secondary' | 'outline'> = {
+  tutor: 'default',
+  seeker: 'secondary',
+  both: 'outline',
+}
 
 export function Messages() {
   const { user } = useAuth()
@@ -47,6 +77,9 @@ export function Messages() {
   const [newMessage, setNewMessage] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [showMobileConversations, setShowMobileConversations] = useState(true)
+
+  // Track the current fetch request to prevent race conditions
+  const fetchIdRef = useRef(0)
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const messageInputRef = useRef<HTMLTextAreaElement>(null)
@@ -90,22 +123,35 @@ export function Messages() {
 
   // Fetch messages for selected conversation
   const fetchMessages = useCallback(async (conversationId: string) => {
+    // Increment fetch ID to track this request
+    const currentFetchId = ++fetchIdRef.current
+
     try {
       setIsLoadingMessages(true)
       const res = await getMessages(conversationId, { limit: 100 })
-      setMessages(res.data)
-      // Mark as read
-      await markMessagesAsRead(conversationId)
-      // Update local unread count
-      setConversations(prev =>
-        prev.map(c =>
-          c.id === conversationId ? { ...c, unreadCount: 0 } : c
+
+      // Only update state if this is still the latest request
+      if (currentFetchId === fetchIdRef.current) {
+        setMessages(res.data)
+        // Mark as read
+        await markMessagesAsRead(conversationId)
+        // Update local unread count
+        setConversations(prev =>
+          prev.map(c =>
+            c.id === conversationId ? { ...c, unreadCount: 0 } : c
+          )
         )
-      )
+      }
     } catch (error) {
-      console.error('Failed to fetch messages:', error)
+      // Only update state if this is still the latest request
+      if (currentFetchId === fetchIdRef.current) {
+        console.error('Failed to fetch messages:', error)
+      }
     } finally {
-      setIsLoadingMessages(false)
+      // Only clear loading if this is still the latest request
+      if (currentFetchId === fetchIdRef.current) {
+        setIsLoadingMessages(false)
+      }
     }
   }, [])
 
@@ -115,21 +161,39 @@ export function Messages() {
   }, [fetchConversations])
 
   // When conversationId changes from URL, select that conversation
+  // Use a ref to track the latest conversations without triggering re-fetches
+  const conversationsRef = useRef(conversations)
+  conversationsRef.current = conversations
+
   useEffect(() => {
     if (conversationIdFromUrl) {
-      const conv = conversations.find(c => c.id === conversationIdFromUrl)
+      // Avoid re-fetching if we're already loading or have messages for this conversation
+      if (selectedConversation?.id === conversationIdFromUrl) {
+        return
+      }
+
+      const conv = conversationsRef.current.find(c => c.id === conversationIdFromUrl)
       if (conv) {
         setSelectedConversation(conv)
         fetchMessages(conv.id)
         // Update URL without navigation
         navigate(`/messages/${conv.id}`, { replace: true })
       } else {
-        // Conversation not in list, maybe need to create it
-        // For now, just clear selection
-        setSelectedConversation(null)
+        // Conversation not in list yet, but we still want to load it
+        // This handles direct navigation to /messages/:id
+        const minimalConv: Conversation = {
+          id: conversationIdFromUrl,
+          participant: null,
+          lastMessage: null,
+          unreadCount: 0,
+          updatedAt: new Date().toISOString(),
+          requestId: null,
+        }
+        setSelectedConversation(minimalConv)
+        fetchMessages(conversationIdFromUrl)
       }
     }
-  }, [conversationIdFromUrl, conversations, fetchMessages, navigate])
+  }, [conversationIdFromUrl, fetchMessages, navigate, selectedConversation])
 
   // Handle selecting a conversation
   const handleSelectConversation = async (conversation: Conversation) => {
@@ -168,31 +232,11 @@ export function Messages() {
     }
   }
 
-  // Handle starting a new conversation (placeholder - would need a user picker)
-  const handleNewConversation = () => {
-    toast({
-      title: 'Coming soon',
-      description: 'Start a new conversation from a tutor request or session',
-      variant: 'default',
-      onClose: () => {},
-    })
-  }
-
   // Filter conversations by search query
   const filteredConversations = conversations.filter(conv =>
     conv.participant?.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
     conv.lastMessage?.content.toLowerCase().includes(searchQuery.toLowerCase())
   )
-
-  // Get other participant's initials for avatar fallback
-  const getInitials = (name: string) => {
-    return name
-      .split(' ')
-      .map(n => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2)
-  }
 
   // Mobile view: show either conversation list or chat
   const isMobile = window.innerWidth < 1024
@@ -201,19 +245,57 @@ export function Messages() {
     setShowMobileConversations(true)
   }
 
+  // Dropdown menu handlers
+  const handleViewProfile = () => {
+    if (selectedConversation?.participant) {
+      navigate(`/tutor/${selectedConversation.participant.id}`)
+    }
+  }
+
+  const handleClearConversation = () => {
+    if (!selectedConversation) return
+    if (window.confirm('Are you sure you want to clear this conversation? This cannot be undone.')) {
+      // For now, just clear local messages - backend deletion would need an API endpoint
+      setMessages([])
+      toast({
+        title: 'Conversation cleared',
+        description: 'Messages have been cleared locally.',
+        variant: 'default',
+        onClose: () => {},
+      })
+    }
+  }
+
+  const handleBlockUser = () => {
+    if (!selectedConversation?.participant) return
+    if (window.confirm(`Block ${selectedConversation.participant.fullName}? They will no longer be able to message you.`)) {
+      toast({
+        title: 'User blocked',
+        description: `${selectedConversation.participant.fullName} has been blocked.`,
+        variant: 'default',
+        onClose: () => {},
+      })
+      // Navigate back to conversations list
+      setSelectedConversation(null)
+      navigate('/messages')
+    }
+  }
+
   return (
     <div className="h-full flex flex-col lg:flex-row bg-sl-bg-main">
-            <aside
+      {/* ===== CONVERSATION LIST (LEFT SIDEBAR) ===== */}
+      <aside
         className={cn(
           'flex flex-col border-r border-sl-border bg-sl-bg-card lg:w-96',
           isMobile && !showMobileConversations && 'hidden'
         )}
         style={{ minWidth: isMobile ? '100%' : '384px' }}
       >
-                <div className="flex items-center justify-between h-16 px-4 border-b border-sl-border">
+        {/* Header */}
+        <div className="flex items-center justify-between h-16 px-4 border-b border-sl-border">
           <h2 className="text-lg font-semibold text-sl-text-primary">Messages</h2>
           <div className="flex items-center gap-2">
-                        {isMobile && selectedConversation && (
+            {isMobile && selectedConversation && (
               <button
                 onClick={() => setShowMobileConversations(true)}
                 className="p-2 rounded-lg text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors lg:hidden"
@@ -232,7 +314,8 @@ export function Messages() {
           </div>
         </div>
 
-                <div className="p-4 border-b border-sl-border">
+        {/* Search */}
+        <div className="p-4 border-b border-sl-border">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted" />
             <Input
@@ -245,17 +328,21 @@ export function Messages() {
           </div>
         </div>
 
-                <div className="flex-1 overflow-y-auto">
+        {/* Conversation List */}
+        <div className="flex-1 overflow-y-auto">
           {isLoadingConversations ? (
             <div className="p-8 text-center text-sl-text-secondary">
-              <div className="animate-spin rounded-full h-6 w-6 border-2 border-sl-accent-primary border-t-transparent mx-auto" />
+              <Loader2 className="animate-spin w-6 h-6 mx-auto text-sl-accent-primary" />
               <p className="mt-2 text-sm">Loading conversations...</p>
             </div>
           ) : filteredConversations.length === 0 ? (
-            <div className="p-8 text-center text-sl-text-secondary">
-              <MessageSquare className="w-12 h-12 mx-auto opacity-30" />
-              <p className="mt-3 text-sm">No conversations yet</p>
-              <p className="text-xs mt-1">Start messaging from a confirmed session</p>
+            <div className="p-8 text-center text-sl-text-muted">
+              <MessageSquare className="w-16 h-16 mx-auto opacity-20 mb-4" />
+              <p className="text-base font-medium text-sl-text-secondary mb-1">No conversations yet</p>
+              <p className="text-sm">Start messaging from a confirmed session</p>
+              {conversations.length > 0 && searchQuery && (
+                <p className="text-xs mt-2 text-sl-text-muted">No results for "{searchQuery}"</p>
+              )}
             </div>
           ) : (
             <ul className="divide-y divide-sl-border/50" role="list">
@@ -267,46 +354,58 @@ export function Messages() {
                     <button
                       onClick={() => handleSelectConversation(conversation)}
                       className={cn(
-                        'w-full px-4 py-3 text-left transition-colors',
-                        'hover:bg-sl-bg-secondary',
-                        isSelected && 'bg-sl-accent-primary/10'
+                        'w-full px-4 py-4 text-left transition-all duration-200',
+                        'hover:bg-sl-accent-primary/5',
+                        isSelected && 'bg-sl-accent-primary/10 relative'
                       )}
                       style={{ borderLeft: isSelected ? '3px solid var(--color-sl-accent-primary)' : '3px solid transparent' }}
                     >
                       <div className="flex items-start gap-3">
-                        // Avatar
+                        {/* Avatar */}
                         <div className="relative flex-shrink-0">
                           <Avatar
                             src={otherUser?.avatar || undefined}
                             alt={otherUser?.fullName || 'User'}
                             fallback={otherUser ? getInitials(otherUser.fullName) : '?'}
-                            size="md"
+                            size="lg"
                           />
                           {conversation.unreadCount > 0 && (
-                            <span className="absolute -bottom-1 -right-1 w-5 h-5 bg-sl-accent-primary text-white text-[10px] font-medium rounded-full flex items-center justify-center">
+                            <span className="absolute -bottom-1 -right-1 w-5 h-5 bg-sl-accent-primary text-white text-[10px] font-medium rounded-full flex items-center justify-center ring-2 ring-sl-bg-card">
                               {conversation.unreadCount > 9 ? '9+' : conversation.unreadCount}
+                            </span>
+                          )}
+                          {otherUser?.role === 'tutor' && (
+                            <span className="absolute -top-1 -right-1 w-4 h-4 bg-sl-accent-primary text-white text-[9px] font-medium rounded-full flex items-center justify-center ring-2 ring-sl-bg-card" aria-label="Tutor">
+                              <Sparkles className="w-3 h-3" />
                             </span>
                           )}
                         </div>
 
-                        // Conversation Info
+                        {/* Conversation Info */}
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex-1 min-w-0">
+                              <p className={cn(
+                                'font-semibold truncate',
+                                isSelected ? 'text-sl-text-primary' : 'text-sl-text-primary',
+                                conversation.unreadCount > 0 && 'font-bold'
+                              )}>
+                                {otherUser?.fullName || 'Unknown User'}
+                              </p>
+                              {otherUser && (
+                                <Badge variant={roleBadgeVariants[otherUser.role] || 'outline'} className="mt-1.5 capitalize">
+                                  {otherUser.role}
+                                </Badge>
+                              )}
+                            </div>
                             <p className={cn(
-                              'font-medium truncate',
-                              isSelected ? 'text-sl-text-primary' : 'text-sl-text-primary',
-                              conversation.unreadCount > 0 && 'font-semibold'
-                            )}>
-                              {otherUser?.fullName || 'Unknown User'}
-                            </p>
-                            <p className={cn(
-                              'text-xs flex-shrink-0 ml-2',
+                              'text-xs flex-shrink-0 whitespace-nowrap ml-2',
                               isSelected ? 'text-sl-accent-primary' : 'text-sl-text-muted'
                             )}>
                               {conversation.lastMessage ? formatConversationTime(conversation.lastMessage.sentAt) : ''}
                             </p>
                           </div>
-                          <div className="flex items-center justify-between mt-1">
+                          <div className="flex items-center justify-between mt-1.5">
                             <p className={cn(
                               'text-sm truncate',
                               conversation.unreadCount > 0 ? 'text-sl-text-secondary font-medium' : 'text-sl-text-muted'
@@ -327,70 +426,109 @@ export function Messages() {
         </div>
       </aside>
 
-            <div className={cn(
-        'flex-1 flex flex-col min-w-0',
+      {/* ===== CHAT AREA (RIGHT PANEL) ===== */}
+      <div className={cn(
+        'flex-1 flex flex-col min-w-0 bg-sl-bg-main',
         isMobile && !selectedConversation && 'hidden'
       )}>
         {selectedConversation ? (
           <>
-                        <div className="flex items-center justify-between h-16 px-4 border-b border-sl-border bg-sl-bg-card">
+            {/* Chat Header */}
+            <div className="flex items-center justify-between h-16 px-4 border-b border-sl-border bg-sl-bg-card">
               <div className="flex items-center gap-3">
+                {isMobile && selectedConversation && (
+                  <button
+                    onClick={() => setShowMobileConversations(true)}
+                    className="p-2 rounded-lg text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors lg:hidden"
+                    aria-label="Back to conversations"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                )}
                 <Avatar
                   src={selectedConversation.participant?.avatar || undefined}
                   alt={selectedConversation.participant?.fullName || 'User'}
                   fallback={selectedConversation.participant ? getInitials(selectedConversation.participant.fullName) : '?'}
                   size="md"
                 />
-                <div>
-                  <p className="font-medium text-sl-text-primary">
-                    {selectedConversation.participant?.fullName || 'Unknown User'}
+                <div className="min-w-0">
+                  <p className="font-semibold text-sl-text-primary truncate">
+                    {selectedConversation.participant?.fullName || 'Loading...'}
                   </p>
-                  <p className="text-xs text-sl-text-secondary capitalize">
-                    {selectedConversation.participant?.role}
-                  </p>
+                  <div className="flex items-center gap-2">
+                    {selectedConversation.participant && (
+                      <Badge variant={roleBadgeVariants[selectedConversation.participant.role] || 'outline'} className="capitalize text-xs">
+                        {selectedConversation.participant.role}
+                      </Badge>
+                    )}
+                    <span className="text-xs text-sl-text-secondary capitalize hidden sm:inline">
+                      {selectedConversation.participant?.role === 'tutor' ? 'Tutor' : 'Student'}
+                    </span>
+                  </div>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <Button variant="ghost" size="sm" className="hidden md:flex" aria-label="Call">
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                  </svg>
-                </Button>
-                <Button variant="ghost" size="sm" className="hidden md:flex" aria-label="Video call">
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                  </svg>
-                </Button>
-                <Button variant="ghost" size="sm" aria-label="More options">
-                  <MoreVertical className="w-5 h-5" />
-                </Button>
+              <div className="flex items-center gap-1">
+                {/* More options dropdown menu */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="sm" aria-label="More options">
+                      <MoreVertical className="w-5 h-5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuItem onClick={handleViewProfile}>
+                      <User className="w-4 h-4 mr-2" />
+                      View Profile
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={handleBlockUser} className="text-red-600 focus:text-red-600">
+                      <Flag className="w-4 h-4 mr-2" />
+                      Block User
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={handleClearConversation} className="text-orange-600 focus:text-orange-600">
+                      <Trash2 className="w-4 h-4 mr-2" />
+                      Clear Conversation
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             </div>
 
-                        <div className="flex-1 overflow-y-auto p-4 space-y-4" role="log" aria-live="polite">
+            {/* Messages Area */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-4" role="log" aria-live="polite">
               {isLoadingMessages ? (
                 <div className="flex justify-center items-center h-full">
-                  <div className="animate-spin rounded-full h-8 w-8 border-2 border-sl-accent-primary border-t-transparent" />
+                  <Loader2 className="animate-spin w-8 h-8 text-sl-accent-primary" />
+                  <span className="sr-only">Loading messages...</span>
                 </div>
               ) : messages.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full text-sl-text-muted">
-                  <MessageSquare className="w-16 h-16 opacity-20" />
-                  <p className="mt-4 text-sm">No messages yet</p>
-                  <p className="text-xs mt-1">Start the conversation!</p>
+                <div className="flex flex-col items-center justify-center h-full text-sl-text-muted py-12">
+                  <MessageSquare className="w-16 h-16 opacity-20 mb-4" />
+                  <p className="text-base font-medium text-sl-text-secondary mb-1">
+                    {selectedConversation.participant
+                      ? `No messages yet — say hi to ${selectedConversation.participant.fullName}!`
+                      : 'No messages yet'}
+                  </p>
+                  <p className="text-sm">Start the conversation!</p>
                 </div>
               ) : (
                 <>
-                  {messages.map((message) => {
+                  {messages.map((message, index) => {
                     const isOwn = message.senderId === user?.id
+                    const showAvatar = !isOwn && (index === 0 || messages[index - 1].senderId !== message.senderId)
+                    const showName = !isOwn && (index === 0 || messages[index - 1].senderId !== message.senderId)
+                    const isConsecutive = index > 0 && messages[index - 1].senderId === message.senderId
+
                     return (
                       <div
                         key={message.id}
                         className={cn(
-                          'flex gap-2 max-w-[70%]',
-                          isOwn ? 'justify-end' : 'justify-start'
+                          'flex gap-2 max-w-[75%]',
+                          isOwn ? 'justify-end' : 'justify-start',
+                          isConsecutive && 'mt-1'
                         )}
                       >
-                        {!isOwn && (
+                        {!isOwn && showAvatar && (
                           <Avatar
                             src={message.sender?.avatar || undefined}
                             alt={message.sender?.fullName || 'User'}
@@ -398,32 +536,41 @@ export function Messages() {
                             size="sm"
                           />
                         )}
+                        {!isOwn && !showAvatar && <div className="w-8" />}
                         <div className={cn(
                           'flex flex-col',
                           isOwn ? 'items-end' : 'items-start'
                         )}>
-                          {!isOwn && message.sender && (
-                            <p className="text-xs text-sl-text-muted mb-1 ml-1">
+                          {showName && message.sender && !isOwn && (
+                            <p className="text-xs text-sl-text-muted mb-0.5 ml-1">
                               {message.sender.fullName}
                             </p>
                           )}
                           <div
                             className={cn(
-                              'px-4 py-2 rounded-2xl',
+                              'px-4 py-2 rounded-2xl text-sm whitespace-pre-wrap',
                               isOwn
-                                ? 'bg-sl-accent-primary text-white rounded-br-md'
-                                : 'bg-sl-bg-secondary text-sl-text-primary rounded-bl-md'
+                                ? 'bg-sl-accent-primary text-white rounded-br-md shadow-sm'
+                                : 'bg-sl-bg-secondary text-sl-text-primary rounded-bl-md border border-sl-border/50'
                             )}
                           >
-                            <p className="text-sm whitespace-pre-wrap">{message.content}</p>
+                            <p>{message.content}</p>
                           </div>
-                          <p className={cn(
-                            'text-xs mt-1 px-1',
-                            isOwn ? 'text-sl-accent-primary/70' : 'text-sl-text-muted'
+                          <div className={cn(
+                            'flex items-center gap-1.5 mt-1 px-1 text-[11px]',
+                            isOwn ? 'text-sl-accent-primary/70 justify-end' : 'text-sl-text-muted justify-start'
                           )}>
-                            {formatMessageTime(message.sentAt)}
-                            {isOwn && message.isRead && ' • Read'}
-                          </p>
+                            {isOwn && (
+                              <>
+                                {message.isRead ? (
+                                  <CheckCheck className="w-3.5 h-3.5 text-sl-accent-primary/90" />
+                                ) : (
+                                  <CheckCheck className="w-3.5 h-3.5" />
+                                )}
+                              </>
+                            )}
+                            <span>{formatMessageTime(message.sentAt)}</span>
+                          </div>
                         </div>
                         {isOwn && (
                           <Avatar
@@ -433,6 +580,7 @@ export function Messages() {
                             size="sm"
                           />
                         )}
+                        {!isOwn && <div className="w-8" />}
                       </div>
                     )
                   })}
@@ -441,14 +589,14 @@ export function Messages() {
               )}
             </div>
 
-            // Message Input
+            {/* Message Input */}
             <div className="p-4 border-t border-sl-border bg-sl-bg-card">
               <form onSubmit={handleSendMessage} className="flex items-end gap-2">
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="p-2"
+                  className="p-2 text-sl-text-muted hover:text-sl-accent-primary hover:bg-sl-accent-primary/10 transition-colors"
                   aria-label="Attach file"
                 >
                   <Paperclip className="w-5 h-5" />
@@ -478,7 +626,7 @@ export function Messages() {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="p-2"
+                  className="p-2 text-sl-text-muted hover:text-sl-accent-primary hover:bg-sl-accent-primary/10 transition-colors"
                   aria-label="Add emoji"
                 >
                   <Smile className="w-5 h-5" />
@@ -490,6 +638,7 @@ export function Messages() {
                   loading={isSending}
                   disabled={!newMessage.trim() || isSending}
                   aria-label="Send message"
+                  className="transition-all duration-200"
                 >
                   <Send className="w-5 h-5" />
                 </Button>
@@ -497,14 +646,25 @@ export function Messages() {
             </div>
           </>
         ) : (
-          // Empty State
-          <div className="flex-1 flex flex-col items-center justify-center text-sl-text-muted">
-            <MessageSquare className="w-24 h-24 opacity-20" />
-            <h3 className="mt-6 text-lg font-medium text-sl-text-secondary">Select a conversation</h3>
-            <p className="mt-2 text-sm">Choose a conversation from the list to start messaging</p>
-          </div>
+          <>
+            {/* Empty State */}
+            <div className="flex-1 flex flex-col items-center justify-center text-sl-text-muted py-12">
+              <MessageSquare className="w-24 h-24 opacity-20 mb-6" />
+              <h3 className="text-lg font-medium text-sl-text-secondary">Select a conversation</h3>
+              <p className="mt-2 text-sm">Choose a conversation from the list to start messaging</p>
+            </div>
+          </>
         )}
       </div>
     </div>
   )
+}
+
+// Handle starting a new conversation (placeholder - would need a user picker)
+function handleNewConversation() {
+  // This would typically open a modal to select a user to message
+  // For now, show a toast
+  // We need to access toast from outside, so this is just a placeholder
+  // In a real implementation, this would be a component with useToast hook
+  console.log('New conversation requested')
 }

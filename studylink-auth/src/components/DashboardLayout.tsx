@@ -20,7 +20,7 @@ export function DashboardLayout({ className }: DashboardLayoutProps) {
       <Sidebar />
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col lg:ml-0 transition-all duration-300">
+      <div className="flex-1 flex flex-col lg:ml-[var(--sidebar-width,16rem)] transition-all duration-300">
         {/* Topbar */}
         <Topbar />
 

@@ -5,7 +5,7 @@
  */
 
 import { useState, useEffect } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams, Link, useNavigate } from 'react-router-dom'
 import {
   Star,
   BookOpen,
@@ -16,12 +16,16 @@ import {
   Award,
   Check,
   Sparkles,
+  Loader2,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { getTutorById, type TutorDetail, type Availability } from '@/services/tutorService'
+import { createConversation } from '@/services/conversationService'
 import { useToast } from '@/components/ui/toaster'
+import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/utils'
 
 const expertiseLabels: Record<string, string> = {
@@ -88,10 +92,13 @@ const timeSlotColors: Record<string, { bg: string; text: string; border: string 
 
 export function TutorProfile() {
   const { id } = useParams()
+  const navigate = useNavigate()
+  const { user } = useAuth()
   const { toast } = useToast()
   const [tutor, setTutor] = useState<TutorDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [messaging, setMessaging] = useState(false)
 
   useEffect(() => {
     const loadTutor = async () => {
@@ -123,6 +130,44 @@ export function TutorProfile() {
       .join('')
       .toUpperCase()
       .slice(0, 2)
+  }
+
+  // Handle starting a conversation with the tutor
+  const handleMessage = async () => {
+    if (!tutor || !user) return
+
+    setMessaging(true)
+    try {
+      // Use tutor.userId (the user_id) not tutor.id (tutor_profile_id)
+      const response = await createConversation({ participantId: tutor.userId })
+      const conversation = response.data
+      toast({
+        title: 'Opening Chat',
+        description: `Starting conversation with ${tutor.name}`,
+        variant: 'default',
+        onClose: () => {},
+      })
+      navigate(`/messages/${conversation.id}`)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to start conversation'
+      if (message.includes('confirmed session') || message.includes('403') || message.includes('forbidden')) {
+        toast({
+          title: 'Messaging Not Available',
+          description: 'You can only message this tutor once you have a confirmed session together (accepted or completed request).',
+          variant: 'warning',
+          onClose: () => {},
+        })
+      } else {
+        toast({
+          title: 'Error',
+          description: message,
+          variant: 'error',
+          onClose: () => {},
+        })
+      }
+    } finally {
+      setMessaging(false)
+    }
   }
 
   // Determine expertise level for color coding (using tutor's overall expertise)
@@ -500,6 +545,30 @@ export function TutorProfile() {
                 <span>Request Session</span>
                 <MessageSquare className="w-4 h-4 group-hover:translate-x-1 transition-transform duration-200" />
               </Link>
+
+              {/* Message Button */}
+              <Button
+                onClick={handleMessage}
+                disabled={messaging || !user}
+                className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 text-base font-semibold rounded-xl bg-sl-bg-secondary text-sl-text-primary border border-sl-border hover:bg-sl-bg-input hover:border-sl-accent-primary/50 hover:text-sl-accent-primary active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card"
+              >
+                {messaging ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Starting chat...</span>
+                  </>
+                ) : (
+                  <>
+                    <MessageSquare className="w-4 h-4" />
+                    <span>Message</span>
+                  </>
+                )}
+              </Button>
+              {!user && (
+                <p className="text-xs text-center text-sl-text-muted">
+                  <a href="/login" className="text-sl-accent-primary hover:underline">Log in</a> to message this tutor
+                </p>
+              )}
             </CardContent>
           </Card>
         </div>

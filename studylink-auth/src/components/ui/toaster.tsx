@@ -33,7 +33,7 @@ function Toast({ title, description, variant = 'default', onClose }: ToastProps)
   return (
     <div
       className={cn(
-        'fixed top-28 right-4 z-50 flex items-start gap-3 w-full max-w-sm p-4 rounded-xl border shadow-lg animate-in slide-down',
+        'fixed top-4 right-4 z-50 flex items-start gap-3 w-full max-w-sm p-4 rounded-xl border shadow-lg animate-in slide-down',
         variants[variant]
       )}
       role="alert"
@@ -63,7 +63,7 @@ interface ToasterProps {
 
 export function Toaster({ toasts, onClose }: ToasterProps) {
   return (
-    <div className="fixed top-28 right-4 z-50 flex flex-col gap-2 pointer-events-none">
+    <div className="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none">
       {toasts.map((toast) => (
         <div key={toast.id} className="pointer-events-auto">
           <Toast {...toast} onClose={() => onClose(toast.id)} />

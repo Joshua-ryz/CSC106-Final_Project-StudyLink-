@@ -266,12 +266,15 @@ router.post('/', authenticate, validateBody(createConversationSchema), asyncHand
   })
 
   if (!conversation) {
-    // Create new conversation
+    // Create new conversation with participant connections
     conversation = await prisma.conversations.create({
       data: {
         participant_one: userId,
         participant_two: otherUserId,
         request_id: finalRequestId,
+        participants: {
+          connect: [{ user_id: userId }, { user_id: otherUserId }],
+        },
       },
       include: {
         participants: {
@@ -298,6 +301,28 @@ router.post('/', authenticate, validateBody(createConversationSchema), asyncHand
         },
       },
     })
+  } else {
+    // Ensure participants are connected (in case they were missing)
+    const existingParticipantIds = conversation.participants.map((p: any) => p.user_id)
+    const missingParticipants = [userId, otherUserId].filter(id => !existingParticipantIds.includes(id))
+    if (missingParticipants.length > 0) {
+      await prisma.conversations.update({
+        where: { conversation_id: conversation.conversation_id },
+        data: {
+          participants: {
+            connect: missingParticipants.map(id => ({ user_id: id })),
+          },
+        },
+      })
+      // Re-fetch with participants
+      conversation = await prisma.conversations.findUnique({
+        where: { conversation_id: conversation.conversation_id },
+        include: {
+          participants: { include: { user_profiles: true } },
+          messages: { take: 1, orderBy: { sent_at: 'desc' } },
+        },
+      })
+    }
   }
 
   const formatted = await formatConversation(conversation, userId)

@@ -14,7 +14,6 @@ import {
   ChevronLeft,
   UserCheck,
   Award,
-  DollarSign,
   Check,
   Sparkles,
 } from 'lucide-react'
@@ -455,19 +454,11 @@ export function TutorProfile() {
           <Card className="sticky top-24 bg-sl-bg-card border-sl-border/50 hover:border-sl-accent-primary/20 transition-all duration-300 animate-in slide-up" style={{ animationDelay: '250ms' }}>
             <CardHeader className="pb-4 border-b border-sl-border/50">
               <CardTitle className="flex items-center gap-2">
-                <DollarSign className="w-5 h-5 text-sl-accent-primary" />
-                Rate
+                <UserCheck className="w-5 h-5 text-sl-accent-primary" />
+                Tutor Info
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-5 pt-4">
-              {/* Price Display */}
-              <div className="text-center p-4 bg-gradient-to-br from-sl-accent-primary/10 to-sl-accent-secondary/10 rounded-2xl border border-sl-accent-primary/20">
-                <p className="text-4xl font-bold text-sl-text-primary bg-gradient-to-r from-sl-accent-primary to-sl-accent-secondary bg-clip-text text-transparent">
-                  ₱{tutor.hourlyRate || 'N/A'}
-                </p>
-                <p className="text-sl-text-secondary mt-1">per hour</p>
-              </div>
-
               {/* Trust Signals */}
               <div className="space-y-3">
                 <div className="flex items-center gap-3 p-3 bg-sl-bg-secondary/50 rounded-xl border border-sl-border/50 transition-colors hover:border-sl-accent-primary/30">

@@ -378,15 +378,11 @@ export function FindTutor() {
                     </div>
                   </div>
 
-                  {/* Expertise & Rate */}
+                  {/* Expertise */}
                   <div className="flex items-center justify-between mt-4 pt-4 border-t border-sl-border">
                     <div className="flex items-center gap-2 text-sm text-sl-text-secondary">
                       <BookOpen className="w-4 h-4" />
                       <span className="capitalize">{expertiseLabels[tutor.expertise] || tutor.expertise}</span>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-bold text-sl-text-primary">₱{tutor.hourlyRate}</p>
-                      <p className="text-xs text-sl-text-muted">/hour</p>
                     </div>
                   </div>
 

@@ -23,6 +23,7 @@ const tutorQuerySchema = z.object({
   maxRate: z.coerce.number().min(0).optional(),
   sessionMode: z.enum(['Online', 'In_person', 'Both']).optional(),
   search: z.string().max(100).optional(),
+  expertise: z.enum(['beginner', 'intermediate', 'advanced']).optional(),
   sortBy: z.enum(['rating', 'reviews', 'newest', 'price_low', 'price_high']).optional().default('rating'),
   page: z.coerce.number().min(1).optional().default(1),
   limit: z.coerce.number().min(1).max(50).optional().default(20),
@@ -111,6 +112,7 @@ router.get('/', optionalAuth, validateQuery(tutorQuerySchema), asyncHandler(asyn
     maxRate,
     sessionMode,
     search,
+    expertise,
     sortBy,
     page,
     limit,
@@ -145,6 +147,22 @@ router.get('/', optionalAuth, validateQuery(tutorQuerySchema), asyncHandler(asyn
           is_active: true,
         },
       },
+    }
+  }
+
+  // Add expertise filter (filter by per-subject expertise levels)
+  if (expertise) {
+    const expertiseField = `teaches_${expertise}` as 'teaches_beginner' | 'teaches_intermediate' | 'teaches_advanced'
+    if (where.tutor_subjects) {
+      // Combine with existing subject filter
+      where.tutor_subjects.some[expertiseField] = true
+    } else {
+      where.tutor_subjects = {
+        some: {
+          [expertiseField]: true,
+          subjects: { is_active: true },
+        },
+      }
     }
   }
 

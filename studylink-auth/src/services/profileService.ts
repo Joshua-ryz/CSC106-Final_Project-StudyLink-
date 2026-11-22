@@ -259,3 +259,42 @@ export async function getStats(): Promise<ProfileStats> {
     throw new Error('Failed to fetch stats. Please try again.')
   }
 }
+
+/**
+ * Upload profile picture
+ * POST /api/profile/upload-photo
+ */
+export async function uploadProfilePhoto(file: File): Promise<{ profilePicture: string; message: string }> {
+  try {
+    const formData = new FormData()
+    formData.append('photo', file)
+
+    const response = await api.post<{ profilePicture: string; message: string }>('/profile/upload-photo', formData)
+    return response
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.errors) {
+        const messages = Object.values(error.errors).flat()
+        throw new Error(messages.join(', '))
+      }
+      throw new Error(error.message)
+    }
+    throw new Error('Failed to upload profile picture. Please try again.')
+  }
+}
+
+/**
+ * Remove profile picture
+ * DELETE /api/profile/photo
+ */
+export async function removeProfilePhoto(): Promise<{ profilePicture: string | null; message: string }> {
+  try {
+    const response = await api.delete<{ profilePicture: string | null; message: string }>('/profile/photo')
+    return response
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw new Error(error.message)
+    }
+    throw new Error('Failed to remove profile picture. Please try again.')
+  }
+}

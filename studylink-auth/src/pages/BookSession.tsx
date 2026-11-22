@@ -57,6 +57,7 @@ export function BookSession() {
   const [selectedTutor, setSelectedTutor] = useState<Tutor | null>(null)
   const [availableDates, setAvailableDates] = useState<string[]>([])
   const [availableSlots, setAvailableSlots] = useState<string[]>([])
+  const [tutorAvailability, setTutorAvailability] = useState<{ morning?: boolean; afternoon?: boolean; evening?: boolean } | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [loadingTutors, setLoadingTutors] = useState(true)
   const [loadingSlots, setLoadingSlots] = useState(false)
@@ -137,24 +138,28 @@ export function BookSession() {
   // Load available slots when tutor and date change
   useEffect(() => {
     const loadSlots = async () => {
-      if (!watchedTutorId || !watchedDate) {
+      if (!watchedTutorId || !watchedDate || !selectedTutor) {
         setAvailableSlots([])
+        setTutorAvailability(null)
         return
       }
 
       setLoadingSlots(true)
       try {
-        const response = await getAvailabilitySlots(watchedTutorId, watchedDate)
+        // Use userId (user_id) for availability API, not tutor_profile_id
+        const response = await getAvailabilitySlots(selectedTutor.userId, watchedDate)
         setAvailableSlots(response.availableSlots)
+        setTutorAvailability(response.tutorAvailability)
       } catch (err) {
         console.error('Failed to load availability:', err)
         setAvailableSlots([])
+        setTutorAvailability(null)
       } finally {
         setLoadingSlots(false)
       }
     }
     loadSlots()
-  }, [watchedTutorId, watchedDate])
+  }, [watchedTutorId, watchedDate, selectedTutor])
 
   // Pre-select tutor from URL param
   useEffect(() => {
@@ -205,10 +210,7 @@ export function BookSession() {
     }
   }
 
-  const totalPrice = selectedTutor && watchedDuration
-    ? (selectedTutor.hourlyRate || 0) * parseInt(watchedDuration, 10) / 60
-    : 0
-
+  
   if (loadingTutors) {
     return (
       <div className="max-w-3xl mx-auto space-y-6 animate-in slide-up">
@@ -272,7 +274,7 @@ export function BookSession() {
                       </div>
                       <div>
                         <p className="font-medium text-sl-text-primary">{tutor.name}</p>
-                        <p className="text-sm text-sl-text-secondary">₱{tutor.hourlyRate || 0}/hr</p>
+                        <p className="text-sm text-sl-text-secondary">{tutor.subjects[0] || 'General Tutoring'}</p>
                       </div>
                     </div>
                     {watchedTutorId === tutor.id && (
@@ -422,7 +424,11 @@ export function BookSession() {
                   {loadingSlots ? (
                     <option value="" disabled>Loading...</option>
                   ) : availableSlots.length === 0 ? (
-                    <option value="" disabled>No available slots</option>
+                    <option value="" disabled>
+                      {tutorAvailability && Object.values(tutorAvailability).some(v => v)
+                        ? 'No available slots on this day'
+                        : 'This tutor hasn\'t set their availability yet'}
+                    </option>
                   ) : (
                     availableSlots.map((time) => (
                       <option key={time} value={time}>
@@ -432,6 +438,13 @@ export function BookSession() {
                   )}
                 </select>
                 {errors.startTime && <p className="mt-1 text-sm text-sl-error">{errors.startTime.message}</p>}
+                {!loadingSlots && availableSlots.length === 0 && watchedDate && (
+                  <p className="mt-1 text-sm text-sl-text-muted">
+                    {tutorAvailability && Object.values(tutorAvailability).some(v => v)
+                      ? 'All slots are booked for this day, or the tutor is not available on this day.'
+                      : 'Please ask the tutor to set their weekly availability in their profile settings.'}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -451,25 +464,19 @@ export function BookSession() {
           </CardContent>
         </Card>
 
-        {/* Price Summary */}
+        {/* Session Summary */}
         {selectedTutor && watchedDate && watchedStartTime && (
           <Card className="bg-sl-accent-primary/5 border-sl-accent-primary/20">
             <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center">
-                    <Clock className="w-5 h-5 text-sl-accent-primary" />
-                  </div>
-                  <div>
-                    <p className="font-medium text-sl-text-primary">Session Summary</p>
-                    <p className="text-sm text-sl-text-secondary">
-                      {formatDate(watchedDate)} at {formatTime(`2000-01-01T${watchedStartTime}:00`)} • {watchedDuration} min
-                    </p>
-                  </div>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center">
+                  <Clock className="w-5 h-5 text-sl-accent-primary" />
                 </div>
-                <div className="text-right">
-                  <p className="text-2xl font-bold text-sl-text-primary">₱{totalPrice.toFixed(0)}</p>
-                  <p className="text-xs text-sl-text-muted">Total</p>
+                <div>
+                  <p className="font-medium text-sl-text-primary">Session Summary</p>
+                  <p className="text-sm text-sl-text-secondary">
+                    {formatDate(watchedDate)} at {formatTime(`2000-01-01T${watchedStartTime}:00`)} • {watchedDuration} min
+                  </p>
                 </div>
               </div>
             </CardContent>

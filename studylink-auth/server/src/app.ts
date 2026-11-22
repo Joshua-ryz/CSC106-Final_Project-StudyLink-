@@ -8,6 +8,7 @@ import cors from 'cors'
 import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
 import rateLimit from 'express-rate-limit'
+import path from 'path'
 import { env, isProduction, isDevelopment } from './config/env'
 import { errorHandler } from './middleware/errorHandler'
 import { authRoutes } from './routes/auth'
@@ -54,6 +55,9 @@ const authLimiter = rateLimit({
 app.use(express.json({ limit: '10kb' }))
 app.use(express.urlencoded({ extended: true, limit: '10kb' }))
 app.use(cookieParser())
+
+// Static file serving for uploads
+app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')))
 
 // Health check routes (no rate limiting)
 app.use('/api/health', healthRoutes)

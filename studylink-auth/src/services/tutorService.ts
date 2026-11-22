@@ -29,6 +29,8 @@ export interface Tutor {
   reviewCount: number
   isActive: boolean
   createdAt: string
+  sessionsCount: number
+  profilePicture: string | null
 }
 
 export interface Availability {

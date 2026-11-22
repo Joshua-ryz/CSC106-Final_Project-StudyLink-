@@ -35,7 +35,6 @@ const profileSchema = z.object({
   course: z.string().min(2, 'Course must be at least 2 characters').max(100),
   bio: z.string().max(500, 'Bio must be less than 500 characters').optional(),
   subjects: z.string().optional(),
-  hourlyRate: z.string().optional(),
   expertise: z.enum(['beginner', 'intermediate', 'advanced']).optional(),
 })
 
@@ -68,7 +67,6 @@ export function Profile() {
       course: '',
       bio: '',
       subjects: '',
-      hourlyRate: '',
       expertise: 'intermediate',
     },
   })
@@ -88,7 +86,6 @@ export function Profile() {
           course: profile.course || '',
           bio: profile.tutorProfile?.bio || profile.bio || '',
           subjects: profile.tutorProfile?.subjects.join(', ') || '',
-          hourlyRate: profile.tutorProfile?.hourlyRate?.toString() || '',
           expertise: profile.tutorProfile?.expertise || 'intermediate',
         })
       } catch (err) {
@@ -128,7 +125,6 @@ export function Profile() {
           subjects: (data.subjects || '').split(',').map(s => s.trim()).filter(Boolean),
           expertise: data.expertise as 'beginner' | 'intermediate' | 'advanced',
           bio: data.bio,
-          hourlyRate: data.hourlyRate ? parseFloat(data.hourlyRate) : undefined,
         }
         await updateTutorProfile(tutorUpdate)
       }
@@ -159,7 +155,6 @@ export function Profile() {
         course: profileData.course || '',
         bio: profileData.tutorProfile?.bio || profileData.bio || '',
         subjects: profileData.tutorProfile?.subjects.join(', ') || '',
-        hourlyRate: profileData.tutorProfile?.hourlyRate?.toString() || '',
         expertise: profileData.tutorProfile?.expertise || 'intermediate',
       })
     }
@@ -389,32 +384,18 @@ export function Profile() {
                     <p className="mt-1 text-xs text-sl-text-muted">Separate subjects with commas</p>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <Label htmlFor="expertise">Expertise Level</Label>
-                      <select
-                        id="expertise"
-                        {...register('expertise')}
-                        disabled={!isEditing || saving}
-                        className={cn('input-field', !isEditing && 'bg-sl-bg-secondary')}
-                      >
-                        {expertiseOptions.map((opt) => (
-                          <option key={opt.value} value={opt.value}>{opt.label}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <Label htmlFor="hourlyRate">Hourly Rate (₱)</Label>
-                      <Input
-                        id="hourlyRate"
-                        type="number"
-                        placeholder="350"
-                        {...register('hourlyRate')}
-                        disabled={!isEditing || saving}
-                        className={!isEditing ? 'bg-sl-bg-secondary' : ''}
-                      />
-                    </div>
+                  <div>
+                    <Label htmlFor="expertise">Expertise Level</Label>
+                    <select
+                      id="expertise"
+                      {...register('expertise')}
+                      disabled={!isEditing || saving}
+                      className={cn('input-field', !isEditing && 'bg-sl-bg-secondary')}
+                    >
+                      {expertiseOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
                   </div>
                 </div>
               </div>
@@ -439,10 +420,6 @@ export function Profile() {
                   <div>
                     <p className="text-sl-text-muted">Expertise</p>
                     <p className="text-sl-text-primary capitalize">{profileData.tutorProfile.expertise || 'Not set'}</p>
-                  </div>
-                  <div>
-                    <p className="text-sl-text-muted">Hourly Rate</p>
-                    <p className="text-sl-text-primary">{profileData.tutorProfile.hourlyRate ? `₱${profileData.tutorProfile.hourlyRate}/hr` : 'Not set'}</p>
                   </div>
                 </div>
               </div>

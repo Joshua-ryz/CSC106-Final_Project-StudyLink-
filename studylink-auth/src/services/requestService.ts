@@ -10,6 +10,7 @@
  */
 
 import { api, ApiError } from './api'
+import { toBackendRequestStatus } from '@/constants/status'
 
 export type RequestStatus = 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED' | 'COMPLETED'
 
@@ -56,7 +57,9 @@ export interface PaginatedResponse<T> {
 }
 
 export interface UpdateRequestRequest {
-  status: 'ACCEPTED' | 'DECLINED'
+  // Backend expects capitalized: 'Accepted' | 'Rejected' | 'Cancelled' | 'Completed'
+  status: 'Accepted' | 'Rejected' | 'Cancelled' | 'Completed'
+  rejectionReason?: string
 }
 
 export interface RequestStats {
@@ -73,7 +76,10 @@ export interface RequestStats {
 export async function getRequests(filters: RequestFilters = {}): Promise<PaginatedResponse<TutorRequest>> {
   try {
     const params: Record<string, string> = {}
-    if (filters.status) params.status = filters.status
+    // Convert frontend status to backend status
+    if (filters.status && filters.status !== 'all') {
+      params.status = toBackendRequestStatus(filters.status)
+    }
     if (filters.page) params.page = String(filters.page)
     if (filters.limit) params.limit = String(filters.limit)
 

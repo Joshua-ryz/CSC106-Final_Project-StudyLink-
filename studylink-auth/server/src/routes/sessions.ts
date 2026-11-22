@@ -72,6 +72,15 @@ function convertRequestToSession(request: any, userId: number) {
   const isStudent = request.student_id === userId
   const isTutor = request.tutor_profiles?.user_id === userId
 
+  // Map backend status (capitalized) to frontend status (uppercase)
+  const statusMap: Record<string, string> = {
+    Pending: 'PENDING',
+    Accepted: 'ACCEPTED',
+    Rejected: 'DECLINED',
+    Cancelled: 'CANCELLED',
+    Completed: 'COMPLETED',
+  }
+
   // Combine date and time for frontend scheduledAt
   // preferred_date is Date, preferred_start_time is Date (stored as 2000-01-01T10:00:00.000Z format)
   let scheduledAt = null
@@ -108,7 +117,7 @@ function convertRequestToSession(request: any, userId: number) {
     topic: request.topic,
     scheduledAt,
     duration,
-    status: request.status,
+    status: statusMap[request.status] || request.status,
     notes: request.details,
     sessionMode: request.session_mode,
     locationOrLink: request.location_or_link,

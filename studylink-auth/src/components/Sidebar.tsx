@@ -108,6 +108,13 @@ export function Sidebar() {
     }
   }, [user])
 
+
+  // Set CSS custom property for sidebar width
+  useEffect(() => {
+    const width = collapsed ? "4rem" : "16rem"
+    document.documentElement.style.setProperty("--sidebar-width", width)
+  }, [collapsed])
+
   const toggleCollapse = () => {
     setCollapsed(!collapsed)
   }
@@ -135,8 +142,8 @@ export function Sidebar() {
       {/* Sidebar */}
       <aside
         className={cn(
-          'fixed lg:static inset-y-0 left-0 z-40 bg-sl-bg-card border-r border-sl-border transition-all duration-300 flex flex-col',
-          collapsed ? 'w-16' : 'w-64',
+          'fixed inset-y-0 left-0 z-40 bg-sl-bg-card border-r border-sl-border transition-all duration-300 flex flex-col',
+          collapsed ? 'w-16' : 'w-16 lg:w-64',
           mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         )}
         aria-label="Main navigation"

@@ -274,19 +274,21 @@ router.post('/login', validateBody(loginSchema), asyncHandler(async (req, res) =
   })
 
   // Set HTTP-only cookies
+
+
   const cookieOptions = {
     httpOnly: true,
-    secure: env.nodeEnv === 'production',
-    sameSite: 'lax' as const,
-    maxAge: rememberMe ? 30 * 24 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000, // 30 days or 7 days
+    secure: env.nodeEnv === "production",
+    sameSite: "lax" as const,
+    domain: "localhost",
+    maxAge: rememberMe ? 30 * 24 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000,
   }
 
-  res.cookie('accessToken', accessToken, {
+  res.cookie("accessToken", accessToken, {
     ...cookieOptions,
-    maxAge: 15 * 60 * 1000, // 15 minutes for access token
+    maxAge: 15 * 60 * 1000,
   })
-  res.cookie('refreshToken', refreshToken, cookieOptions)
-
+  res.cookie("refreshToken", refreshToken, cookieOptions)
   // Fetch full user profile for response (matching /me structure)
   const fullUser = await prisma.user.findUnique({
     where: { user_id: user.user_id },
@@ -585,19 +587,21 @@ router.post('/register', validateBody(registerSchema), asyncHandler(async (req, 
   })
 
   // Set cookies
+
+
   const cookieOptions = {
     httpOnly: true,
-    secure: env.nodeEnv === 'production',
-    sameSite: 'lax' as const,
-    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+    secure: env.nodeEnv === "production",
+    sameSite: "lax" as const,
+    domain: "localhost",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
   }
 
-  res.cookie('accessToken', accessToken, {
+  res.cookie("accessToken", accessToken, {
     ...cookieOptions,
-    maxAge: 15 * 60 * 1000, // 15 minutes
+    maxAge: 15 * 60 * 1000,
   })
-  res.cookie('refreshToken', refreshToken, cookieOptions)
-
+  res.cookie("refreshToken", refreshToken, cookieOptions)
   // Fetch full user profile for response (matching /me structure)
   const fullUser = await prisma.user.findUnique({
     where: { user_id: user.user_id },
@@ -662,17 +666,20 @@ router.post('/logout', asyncHandler(async (req, res) => {
   }
 
   // Clear cookies
-  res.clearCookie('accessToken', {
-    httpOnly: true,
-    secure: env.nodeEnv === 'production',
-    sameSite: 'lax',
-  })
-  res.clearCookie('refreshToken', {
-    httpOnly: true,
-    secure: env.nodeEnv === 'production',
-    sameSite: 'lax',
-  })
 
+
+  res.clearCookie("accessToken", {
+    httpOnly: true,
+    secure: env.nodeEnv === "production",
+    sameSite: "lax",
+    domain: "localhost",
+  })
+  res.clearCookie("refreshToken", {
+    httpOnly: true,
+    secure: env.nodeEnv === "production",
+    sameSite: "lax",
+    domain: "localhost",
+  })
   res.json({ message: 'Logged out successfully' })
 }))
 
@@ -746,19 +753,21 @@ router.post('/refresh', validateBody(refreshTokenSchema), asyncHandler(async (re
   })
 
   // Set new cookies
+
+
   const cookieOptions = {
     httpOnly: true,
-    secure: env.nodeEnv === 'production',
-    sameSite: 'lax' as const,
+    secure: env.nodeEnv === "production",
+    sameSite: "lax" as const,
+    domain: "localhost",
     maxAge: 7 * 24 * 60 * 60 * 1000,
   }
 
-  res.cookie('accessToken', newAccessToken, {
+  res.cookie("accessToken", newAccessToken, {
     ...cookieOptions,
     maxAge: 15 * 60 * 1000,
   })
-  res.cookie('refreshToken', newRefreshToken, cookieOptions)
-
+  res.cookie("refreshToken", newRefreshToken, cookieOptions)
   res.json({ accessToken: newAccessToken })
 }))
 
@@ -935,17 +944,20 @@ router.post('/revoke-sessions', authenticate, asyncHandler(async (req, res) => {
     data: { revoked_at: new Date() },
   })
 
-  res.clearCookie('accessToken', {
-    httpOnly: true,
-    secure: env.nodeEnv === 'production',
-    sameSite: 'lax',
-  })
-  res.clearCookie('refreshToken', {
-    httpOnly: true,
-    secure: env.nodeEnv === 'production',
-    sameSite: 'lax',
-  })
 
+
+  res.clearCookie("accessToken", {
+    httpOnly: true,
+    secure: env.nodeEnv === "production",
+    sameSite: "lax",
+    domain: "localhost",
+  })
+  res.clearCookie("refreshToken", {
+    httpOnly: true,
+    secure: env.nodeEnv === "production",
+    sameSite: "lax",
+    domain: "localhost",
+  })
   res.json({ message: 'All sessions revoked successfully' })
 }))
 

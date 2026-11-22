@@ -51,6 +51,15 @@ function parseQueryParam(value: string | string[] | undefined): string | undefin
  * Convert tutoring_request to frontend tutor request format
  */
 function convertRequestToTutorRequest(request: any) {
+  // Map backend status (capitalized) to frontend status (uppercase)
+  const statusMap: Record<string, string> = {
+    Pending: 'PENDING',
+    Accepted: 'ACCEPTED',
+    Rejected: 'DECLINED',
+    Cancelled: 'CANCELLED',
+    Completed: 'COMPLETED',
+  }
+
   // Calculate duration
   let duration = 60
   if (request.preferred_start_time && request.preferred_end_time) {
@@ -81,7 +90,7 @@ function convertRequestToTutorRequest(request: any) {
     duration,
     sessionMode: request.session_mode,
     locationOrLink: request.location_or_link,
-    status: request.status,
+    status: statusMap[request.status] || request.status,
     notes: request.details,
     rejectionReason: request.rejection_reason,
     createdAt: request.created_at,

@@ -79,12 +79,23 @@ export function MySessions() {
     setLoading(true)
     setError(null)
     try {
+      // Map tab to frontend SessionStatus (service converts to backend format)
+      // For 'cancelled' tab, we fetch 'all' and filter locally to include both 'Cancelled' and 'Rejected'
+      const statusMap: Record<Tab, SessionStatus | 'all'> = {
+        upcoming: 'all', // Show both PENDING and ACCEPTED
+        past: 'COMPLETED',
+        cancelled: 'all', // Fetch all, filter locally for CANCELLED + DECLINED
+      }
+      const roleFilter = getRoleFilter()
+      const statusFilter = statusMap[activeTab]
+      console.log('[MySessions] Loading sessions:', { activeTab, roleFilter, statusFilter, userRole: user?.role })
       const response = await getSessions({
-        status: activeTab === 'upcoming' ? 'all' : activeTab === 'past' ? 'COMPLETED' : 'CANCELLED',
-        role: getRoleFilter(),
+        status: statusFilter,
+        role: roleFilter,
         page: pagination.page,
         limit: pagination.limit,
       })
+      console.log('[MySessions] Received sessions:', response.data?.length, response.data)
       setSessions(response.data ?? [])
       setPagination(prev => ({
         ...prev,

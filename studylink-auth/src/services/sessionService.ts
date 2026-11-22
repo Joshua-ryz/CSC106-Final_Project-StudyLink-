@@ -12,6 +12,7 @@
  */
 
 import { api, ApiError } from './api'
+import { SessionStatusBackend } from '@/constants/status'
 
 export type SessionStatus = 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED' | 'COMPLETED'
 
@@ -73,9 +74,12 @@ export interface CreateSessionRequest {
   tutorId: string
   subject: string
   topic?: string
-  scheduledAt: string // ISO datetime string
-  duration: 60 | 90 | 120
-  notes?: string
+  preferredDate: string // YYYY-MM-DD
+  preferredStartTime: string // HH:MM
+  preferredEndTime: string // HH:MM
+  sessionMode?: 'Online' | 'In_person'
+  locationOrLink?: string
+  details?: string
 }
 
 export interface UpdateSessionRequest {
@@ -96,17 +100,29 @@ export interface RateSessionRequest {
  * Get sessions for current user (as student or tutor)
  * GET /api/sessions
  */
+// Map frontend SessionStatus to backend expected values
+const STATUS_TO_BACKEND: Record<SessionStatus | 'all', string> = {
+  all: 'all',
+  PENDING: SessionStatusBackend.PENDING,
+  ACCEPTED: SessionStatusBackend.ACCEPTED,
+  DECLINED: SessionStatusBackend.REJECTED,
+  CANCELLED: SessionStatusBackend.CANCELLED,
+  COMPLETED: SessionStatusBackend.COMPLETED,
+}
+
 export async function getSessions(filters: SessionFilters = {}): Promise<PaginatedResponse<Session>> {
   try {
     const params: Record<string, string> = {}
-    if (filters.status) params.status = filters.status
+    if (filters.status) params.status = STATUS_TO_BACKEND[filters.status]
     if (filters.role) params.role = filters.role
     if (filters.startDate) params.startDate = filters.startDate
     if (filters.endDate) params.endDate = filters.endDate
     if (filters.page) params.page = String(filters.page)
     if (filters.limit) params.limit = String(filters.limit)
 
+    console.log('[getSessions] Request params:', params)
     const response = await api.get<PaginatedResponse<Session>>('/sessions', params)
+    console.log('[getSessions] Response:', response)
     return response
   } catch (error) {
     if (error instanceof ApiError) {
@@ -138,15 +154,15 @@ export async function getSessionById(id: string): Promise<Session> {
  */
 export async function createSession(data: CreateSessionRequest): Promise<Session> {
   try {
+    console.log('[createSession] Sending data:', data)
     const response = await api.post<{ session: Session }>('/sessions', data)
+    console.log('[createSession] Response:', response)
     return response.session
   } catch (error) {
     if (error instanceof ApiError) {
-      if (error.errors) {
-        const messages = Object.values(error.errors).flat()
-        throw new Error(messages.join(', '))
-      }
-      throw new Error(error.message)
+      console.error('[createSession] API Error:', error.message, error.errors)
+      // Re-throw the ApiError to preserve structured validation errors
+      throw error
     }
     throw new Error('Failed to create session. Please try again.')
   }

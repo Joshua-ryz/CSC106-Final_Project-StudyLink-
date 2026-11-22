@@ -14,14 +14,18 @@ import {
   XCircle,
   ChevronDown,
   ChevronUp,
+  X,
 } from 'lucide-react'
-import { Card, CardContent } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { cn, formatDate, formatTime } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { useToast } from '@/components/ui/toaster'
-import { getRequests, getRequestStats, type TutorRequest, type RequestStatus } from '@/services/requestService'
+import { getRequests, getRequestStats, updateRequest, type TutorRequest, type RequestStatus, type UpdateRequestRequest } from '@/services/requestService'
+import { RequestStatusBackend } from '@/constants/status'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 
 const getStatusConfig = (status: RequestStatus) => {
   switch (status) {
@@ -59,6 +63,21 @@ export function TutorRequests() {
   })
   const [activeFilter, setActiveFilter] = useState<'all' | 'pending' | 'accepted' | 'declined'>('all')
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  // Decline modal state
+  const [declineModalOpen, setDeclineModalOpen] = useState(false)
+  const [declineRequestId, setDeclineRequestId] = useState<string | null>(null)
+  const [declineReason, setDeclineReason] = useState('')
+  const [declineCustomReason, setDeclineCustomReason] = useState('')
+  const [declineSubmitting, setDeclineSubmitting] = useState(false)
+
+  // Predefined decline reasons
+  const declineReasons = [
+    'Schedule conflict',
+    'Not my area of expertise',
+    'Already fully booked',
+    'Prefer a different meeting type',
+    'Other',
+  ]
 
   // Check if user has tutor role
   if (user?.role !== 'tutor' && user?.role !== 'both') {
@@ -80,6 +99,7 @@ export function TutorRequests() {
     setLoading(true)
     setError(null)
     try {
+      // Pass frontend filter value directly - getRequests handles backend conversion
       const statusFilter = activeFilter === 'all' ? undefined : activeFilter.toUpperCase() as RequestStatus
       const response = await getRequests({
         status: statusFilter,
@@ -119,7 +139,8 @@ export function TutorRequests() {
   const handleAccept = async (requestId: string) => {
     try {
       const { updateRequest } = await import('@/services/requestService')
-      const updated = await updateRequest(requestId, { status: 'ACCEPTED' })
+      // Use backend expected value: 'Accepted' (capitalized)
+      const updated = await updateRequest(requestId, { status: RequestStatusBackend.ACCEPTED })
       setRequests(prev => prev.map(r => r.id === requestId ? updated : r))
       toast({
         title: 'Request Accepted',
@@ -138,18 +159,48 @@ export function TutorRequests() {
     }
   }
 
-  const handleDecline = async (requestId: string) => {
+  const handleDecline = (requestId: string) => {
+    setDeclineRequestId(requestId)
+    setDeclineReason('')
+    setDeclineCustomReason('')
+    setDeclineModalOpen(true)
+  }
+
+  const handleConfirmDecline = async () => {
+    if (!declineRequestId) return
+
+    // Validate: if "Other" is selected, custom reason is required
+    if (declineReason === 'Other' && !declineCustomReason.trim()) {
+      toast({
+        title: 'Reason Required',
+        description: 'Please provide a reason when selecting "Other"',
+        variant: 'error',
+        onClose: () => {},
+      })
+      return
+    }
+
+    // Determine final reason to send
+    const finalReason = declineReason === 'Other' ? declineCustomReason.trim() : declineReason
+
+    setDeclineSubmitting(true)
     try {
-      const { updateRequest } = await import('@/services/requestService')
-      const updated = await updateRequest(requestId, { status: 'DECLINED' })
-      setRequests(prev => prev.map(r => r.id === requestId ? updated : r))
+      const updateData: UpdateRequestRequest = {
+        // Backend expects 'Rejected' (not 'DECLINED' or 'Declined')
+        status: RequestStatusBackend.REJECTED,
+        rejectionReason: finalReason,
+      }
+      const updated = await updateRequest(declineRequestId, updateData)
+      setRequests(prev => prev.map(r => r.id === declineRequestId ? updated : r))
       toast({
         title: 'Request Declined',
-        description: 'The student has been notified.',
+        description: 'The student has been notified with your reason.',
         variant: 'warning',
         onClose: () => {},
       })
       loadStats()
+      setDeclineModalOpen(false)
+      setDeclineRequestId(null)
     } catch (err) {
       toast({
         title: 'Error',
@@ -157,6 +208,8 @@ export function TutorRequests() {
         variant: 'error',
         onClose: () => {},
       })
+    } finally {
+      setDeclineSubmitting(false)
     }
   }
 
@@ -303,6 +356,7 @@ export function TutorRequests() {
             {requests.map((request) => {
               const statusConfig = getStatusConfig(request.status)
               const isExpanded = expandedId === request.id
+              const isPending = request.status === 'PENDING'
 
               return (
                 <Card key={request.id} className="overflow-hidden">
@@ -341,30 +395,53 @@ export function TutorRequests() {
                           </div>
                         </div>
 
-                        {/* Actions */}
-                        <div className="flex items-center gap-2 sm:ml-4">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleMessage(request.student.email)}
-                            className="hidden sm:flex"
-                          >
-                            <MessageSquare className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setExpandedId(isExpanded ? null : request.id)}
-                            className="flex items-center gap-1"
-                          >
-                            {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                          </Button>
+                        {/* Actions - Always visible for pending requests */}
+                        <div className="flex items-center gap-2 sm:ml-4 flex-wrap">
+                          {isPending ? (
+                            <>
+                              <Button
+                                variant="primary"
+                                onClick={() => handleAccept(request.id)}
+                                className="flex items-center gap-1.5"
+                              >
+                                <CheckCircle className="w-4 h-4" />
+                                <span className="hidden sm:inline">Accept</span>
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                className="flex items-center gap-1.5 bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30"
+                                onClick={() => handleDecline(request.id)}
+                              >
+                                <XCircle className="w-4 h-4" />
+                                <span className="hidden sm:inline">Decline</span>
+                              </Button>
+                            </>
+                          ) : (
+                            <>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleMessage(request.student.email)}
+                                className="hidden sm:flex"
+                              >
+                                <MessageSquare className="w-4 h-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setExpandedId(isExpanded ? null : request.id)}
+                                className="flex items-center gap-1"
+                              >
+                                {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                              </Button>
+                            </>
+                          )}
                         </div>
                       </div>
 
-                      {/* Expandable Details */}
-                      {isExpanded && (
-                        <div className="mt-4 pt-4 border-t border-sl-border animate-in slide-down">
+                      {/* Expandable Details - Only for non-pending or when expanded for details */}
+                      {(isExpanded || !isPending) && (
+                        <div className={`mt-4 pt-4 border-t border-sl-border animate-in slide-down ${isPending && !isExpanded ? 'hidden' : ''}`}>
                           {request.topic && (
                             <div className="mb-4">
                               <p className="text-sm font-medium text-sl-text-secondary mb-1">Topic</p>
@@ -378,28 +455,7 @@ export function TutorRequests() {
                             </div>
                           )}
 
-                          {/* Action Buttons for Pending */}
-                          {request.status === 'PENDING' && (
-                            <div className="flex gap-3">
-                              <Button
-                                variant="primary"
-                                onClick={() => handleAccept(request.id)}
-                                className="flex-1"
-                              >
-                                <CheckCircle className="w-4 h-4 mr-2" />
-                                Accept
-                              </Button>
-                              <Button
-                                variant="secondary"
-                                className="flex-1 bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30"
-                                onClick={() => handleDecline(request.id)}
-                              >
-                                <XCircle className="w-4 h-4 mr-2" />
-                                Decline
-                              </Button>
-                            </div>
-                          )}
-
+                          {/* Action Buttons for Accepted/Completed/Declined/Cancelled */}
                           {request.status === 'ACCEPTED' && (
                             <Button variant="primary" className="w-full">
                               <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -452,6 +508,89 @@ export function TutorRequests() {
             </div>
           )}
         </>
+      )}
+
+      {/* Decline Reason Modal */}
+      {declineModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 animate-in fade-in">
+          <Card className="w-full max-w-md animate-in slide-up">
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <CardTitle>Decline Request</CardTitle>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setDeclineModalOpen(false)
+                    setDeclineRequestId(null)
+                    setDeclineReason('')
+                    setDeclineCustomReason('')
+                  }}
+                >
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-sl-text-secondary">
+                Please select a reason for declining this request. The student will see this reason.
+              </p>
+              <div>
+                <Label htmlFor="decline-reason">Reason</Label>
+                <select
+                  id="decline-reason"
+                  value={declineReason}
+                  onChange={(e) => setDeclineReason(e.target.value)}
+                  className="input-field mt-1"
+                >
+                  <option value="">Select a reason</option>
+                  {declineReasons.map((reason) => (
+                    <option key={reason} value={reason}>
+                      {reason}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {declineReason === 'Other' && (
+                <div>
+                  <Label htmlFor="custom-reason">Please specify</Label>
+                  <Textarea
+                    id="custom-reason"
+                    placeholder="Enter your specific reason..."
+                    value={declineCustomReason}
+                    onChange={(e) => setDeclineCustomReason(e.target.value)}
+                    rows={3}
+                    className="mt-1"
+                  />
+                </div>
+              )}
+              <div className="flex gap-3 pt-2">
+                <Button
+                  variant="secondary"
+                  className="flex-1"
+                  onClick={() => {
+                    setDeclineModalOpen(false)
+                    setDeclineRequestId(null)
+                    setDeclineReason('')
+                    setDeclineCustomReason('')
+                  }}
+                  disabled={declineSubmitting}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="flex-1 bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30"
+                  onClick={handleConfirmDecline}
+                  loading={declineSubmitting}
+                  disabled={declineSubmitting}
+                >
+                  Decline Request
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       )}
     </div>
   )

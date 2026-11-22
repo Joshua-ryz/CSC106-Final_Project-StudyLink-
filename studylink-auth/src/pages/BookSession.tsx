@@ -27,7 +27,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useToast } from '@/components/ui/toaster'
 import { getTutors, getAvailabilitySlots, type Tutor } from '@/services/tutorService'
-import { createSession, type CreateSessionRequest } from '@/services/sessionService'
+import { createSession } from '@/services/sessionService'
+import { ApiError } from '@/services/api'
 
 const bookingSchema = z.object({
   tutorId: z.string().min(1, 'Please select a tutor'),
@@ -67,6 +68,7 @@ export function BookSession() {
     handleSubmit,
     watch,
     setValue,
+    setError,
     formState: { errors },
   } = useForm<BookingFormData>({
     resolver: zodResolver(bookingSchema),
@@ -177,17 +179,28 @@ export function BookSession() {
   const onSubmit = async (data: BookingFormData) => {
     setIsSubmitting(true)
     try {
-      const scheduledAt = `${data.date}T${data.startTime}:00`
+      // Calculate end time from start time + duration
+      const [hours, minutes] = data.startTime.split(':').map(Number)
+      const startMinutes = hours * 60 + minutes
+      const endMinutes = startMinutes + parseInt(data.duration, 10)
+      const endHours = Math.floor(endMinutes / 60)
+      const endMins = endMinutes % 60
+      const preferredEndTime = `${endHours.toString().padStart(2, '0')}:${endMins.toString().padStart(2, '0')}`
 
-      const sessionData: CreateSessionRequest = {
+      // Transform to backend expected format
+      const sessionData = {
         tutorId: data.tutorId,
         subject: data.subject,
         topic: data.topic,
-        scheduledAt,
-        duration: parseInt(data.duration, 10) as 60 | 90 | 120,
-        notes: data.notes,
+        preferredDate: data.date,
+        preferredStartTime: data.startTime,
+        preferredEndTime,
+        sessionMode: data.meetingType === 'online' ? 'Online' : 'In_person' as 'Online' | 'In_person',
+        locationOrLink: data.meetingType === 'online' ? 'Video call link will be provided' : '',
+        details: data.notes,
       }
 
+      console.log('[BookSession] Submitting session data:', sessionData)
       await createSession(sessionData)
 
       toast({
@@ -199,12 +212,59 @@ export function BookSession() {
 
       navigate('/my-sessions')
     } catch (error) {
-      toast({
-        title: 'Booking Failed',
-        description: error instanceof Error ? error.message : 'Something went wrong. Please try again.',
-        variant: 'error',
-        onClose: () => {},
-      })
+      // Handle structured validation errors from backend
+      if (error instanceof ApiError && error.errors) {
+        // Map backend field names to form field names
+        const fieldMap: Record<string, keyof BookingFormData | 'preferredEndTime' | 'sessionMode' | 'locationOrLink' | 'details'> = {
+          tutorId: 'tutorId',
+          subject: 'subject',
+          topic: 'topic',
+          preferredDate: 'date',
+          preferredStartTime: 'startTime',
+          preferredEndTime: 'preferredEndTime', // Not in form, but we can show general error
+          sessionMode: 'meetingType',
+          locationOrLink: 'locationOrLink',
+          details: 'notes',
+        }
+
+        Object.entries(error.errors).forEach(([backendField, messages]) => {
+          const formField = fieldMap[backendField]
+          if (formField && formField !== 'preferredEndTime' && formField !== 'locationOrLink') {
+            // Set field-specific error for form fields
+            setError(formField as keyof BookingFormData, { type: 'server', message: messages[0] })
+          }
+        })
+
+        // Show toast for non-form fields or general error
+        const nonFormErrors = Object.entries(error.errors)
+          .filter(([field]) => !fieldMap[field] || fieldMap[field] === 'preferredEndTime' || fieldMap[field] === 'locationOrLink')
+          .flatMap(([, messages]) => messages)
+
+        if (nonFormErrors.length > 0) {
+          toast({
+            title: 'Booking Failed',
+            description: nonFormErrors.join(', '),
+            variant: 'error',
+            onClose: () => {},
+          })
+        } else {
+          toast({
+            title: 'Booking Failed',
+            description: 'Please check the highlighted fields below.',
+            variant: 'error',
+            onClose: () => {},
+          })
+        }
+      } else {
+        // Generic error fallback
+        const errorMessage = error instanceof Error ? error.message : 'Something went wrong. Please try again.'
+        toast({
+          title: 'Booking Failed',
+          description: errorMessage,
+          variant: 'error',
+          onClose: () => {},
+        })
+      }
     } finally {
       setIsSubmitting(false)
     }

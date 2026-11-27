@@ -3,7 +3,7 @@
  * Search and filter tutors by subject, availability, rating
  */
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, type ErrorInfo } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Search,
@@ -40,6 +40,16 @@ const expertiseLabels: Record<string, string> = {
 }
 
 const MAX_RATE_ALL = 'all'
+
+// Global error handler to catch crashes
+if (typeof window !== 'undefined') {
+  window.addEventListener('error', (event) => {
+    console.error('WINDOW ERROR:', event.error || event.message, event.filename, event.lineno, event.colno)
+  })
+  window.addEventListener('unhandledrejection', (event) => {
+    console.error('UNHANDLED REJECTION:', event.reason)
+  })
+}
 
 // FilterBar component with its own error boundary
 function FilterBar({
@@ -87,26 +97,43 @@ function FilterBar({
 }) {
   return (
     <ErrorBoundary
-      fallback={
+      fallback={(error: Error, resetErrorBoundary: () => void, errorInfo: ErrorInfo) => (
         <Card className="border-sl-error/50 bg-sl-error/5">
           <CardContent className="p-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 text-sl-error">
                 <AlertCircle className="w-5 h-5 flex-shrink-0" />
-                <p>Filter bar failed to load. Please refresh the page.</p>
+                <div>
+                  <p>Filter bar failed to load. Please refresh the page.</p>
+                  {import.meta.env.DEV && error && (
+                    <details className="mt-2 text-xs text-sl-text-secondary">
+                      <summary className="cursor-pointer">Error Details</summary>
+                      <pre className="mt-2 p-2 bg-sl-bg-input border border-sl-border rounded overflow-auto max-h-40">
+                        {error.message}
+                        {error.stack}
+                      </pre>
+                      {errorInfo?.componentStack && (
+                        <pre className="mt-2 p-2 bg-sl-bg-input border border-sl-border rounded overflow-auto max-h-40">
+                          {errorInfo.componentStack}
+                        </pre>
+                      )}
+                    </details>
+                  )}
+                </div>
               </div>
               <button
-                onClick={() => window.location.reload()}
+                onClick={resetErrorBoundary}
                 className="px-4 py-2 text-sm font-medium text-white bg-sl-error hover:bg-sl-error/90 rounded-lg transition-colors"
               >
-                Refresh
+                Try Again
               </button>
             </div>
           </CardContent>
         </Card>
-      }
-      onError={(error) => {
+      )}
+      onError={(error, errorInfo) => {
         console.error('FilterBar error:', error)
+        console.error('FilterBar component stack:', errorInfo.componentStack)
       }}
     >
       <Card>
@@ -695,22 +722,40 @@ export function FindTutor() {
                     <div className="mt-4">
                       <p className="text-xs text-sl-text-muted mb-2">Available this week:</p>
                       <div className="flex flex-wrap gap-1.5">
-                        {Object.entries(tutor.availability || {})
-                          .filter(([, slots]) => slots && Object.values(slots).some(v => v))
-                          .slice(0, 2)
-                          .map(([day, slots]) => (
-                            <span key={day} className="px-2 py-1 text-xs bg-sl-bg-input border border-sl-border rounded-lg text-sl-text-secondary">
-                              {day.charAt(0).toUpperCase() + day.slice(1)}: {Object.entries(slots || {})
+                        {(() => {
+                          const daysWithSlots = Object.entries(tutor.availability || {})
+                            .filter(([, slots]) => slots && Object.values(slots).some(v => v))
+                            .map(([day, slots]) => ({
+                              day: day.charAt(0).toUpperCase() + day.slice(1),
+                              slots: Object.entries(slots || {})
                                 .filter(([, v]) => v)
                                 .map(([slot]) => slot.charAt(0).toUpperCase() + slot.slice(1))
-                                .join(', ')}
-                            </span>
-                          ))}
-                        {(Object.keys(tutor.availability || {}).length > 2 || Object.entries(tutor.availability || {}).filter(([, slots]) => slots && Object.values(slots).some(v => v)).length > 2) && (
-                          <span className="px-2 py-1 text-xs bg-sl-bg-input border border-sl-border rounded-lg text-sl-text-muted">
-                            + more
-                          </span>
-                        )}
+                                .join(', '),
+                            }));
+
+                          if (daysWithSlots.length === 0) {
+                            return (
+                              <span className="px-2 py-1 text-xs text-sl-text-muted">
+                                No availability set
+                              </span>
+                            );
+                          }
+
+                          return (
+                            <>
+                              {daysWithSlots.slice(0, 3).map((d) => (
+                                <span key={d.day} className="px-2 py-1 text-xs bg-sl-bg-input border border-sl-border rounded-lg text-sl-text-secondary">
+                                  {d.day}: {d.slots}
+                                </span>
+                              ))}
+                              {daysWithSlots.length > 3 && (
+                                <span className="px-2 py-1 text-xs bg-sl-bg-input border border-sl-border rounded-lg text-sl-text-muted">
+                                  +{daysWithSlots.length - 3} more
+                                </span>
+                              )}
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
 

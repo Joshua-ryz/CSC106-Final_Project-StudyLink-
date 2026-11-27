@@ -86,7 +86,7 @@ const SelectContent = React.forwardRef<
           maxHeight && `max-h-[${maxHeight}px]`
         )}
       >
-        {children}
+        <SelectGroup>{children}</SelectGroup>
       </SelectPrimitive.Viewport>
       <SelectScrollDownButton />
     </SelectPrimitive.Content>

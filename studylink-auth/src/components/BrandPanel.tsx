@@ -36,7 +36,7 @@ const features = [
 
 export function BrandPanel() {
   return (
-    <aside className="relative flex-shrink-0" aria-hidden="true">
+    <aside className="relative flex-shrink-0 lg:w-1/2 lg:min-h-screen lg:flex lg:flex-col lg:items-center lg:justify-center lg:p-12 lg:relative" aria-hidden="true">
       {/* Mobile: Compact branding at top of page */}
       <div className="lg:hidden w-full py-8 px-4">
         <div className="relative z-10 w-full max-w-xl mx-auto text-center px-4">
@@ -85,9 +85,9 @@ export function BrandPanel() {
       </div>
 
       {/* Desktop: Full-height left panel with floating shapes and features */}
-      <div className="hidden lg:flex lg:w-1/2 lg:min-h-screen lg:flex-col lg:items-center lg:justify-center lg:p-12 lg:relative lg:flex-shrink-0">
+      <div className="hidden lg:flex lg:flex-col lg:items-center lg:justify-center lg:flex-shrink-0 lg:w-full">
         {/* Floating shapes - desktop only */}
-        <div className="lg:absolute lg:inset-0 lg:overflow-hidden lg:pointer-events-none">
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
           {floating_shapes.map((shape, index) => (
             <div
               key={index}

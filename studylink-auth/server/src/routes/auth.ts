@@ -16,6 +16,36 @@ import { env } from '../config/env'
 
 const router = Router()
 
+/**
+ * Helper: Generate cookie options based on environment
+ * In production (cross-site): sameSite='none', secure=true
+ * In development: sameSite='lax', secure=false
+ */
+function getCookieOptions(rememberMe?: boolean, isAccessToken: boolean = false) {
+  const isProduction = env.nodeEnv === 'production'
+  const maxAge = isAccessToken
+    ? 15 * 60 * 1000 // 15 minutes for access token
+    : (rememberMe ? 30 * 24 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000) // 30 days or 7 days
+
+  // Log cookie settings in production for debugging
+  if (isProduction) {
+    console.log('[Auth] Cookie options:', {
+      isProduction,
+      secure: isProduction,
+      sameSite: isProduction ? 'none' : 'lax',
+      rememberMe: !!rememberMe,
+      isAccessToken,
+    })
+  }
+
+  return {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: isProduction ? ('none' as const) : ('lax' as const),
+    maxAge,
+  }
+}
+
 // Validation schemas
 const CSU_EMAIL_DOMAIN = '@carsu.edu.ph'
 const CSU_EMAIL_ERROR = `Please use your official Caraga State University email address (${CSU_EMAIL_DOMAIN}) to register.`
@@ -274,21 +304,11 @@ router.post('/login', validateBody(loginSchema), asyncHandler(async (req, res) =
   })
 
   // Set HTTP-only cookies
+  const accessCookieOptions = getCookieOptions(rememberMe, true)
+  const refreshCookieOptions = getCookieOptions(rememberMe, false)
 
-
-  const cookieOptions = {
-    httpOnly: true,
-    secure: env.nodeEnv === "production",
-    sameSite: "lax" as const,
-    domain: "localhost",
-    maxAge: rememberMe ? 30 * 24 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000,
-  }
-
-  res.cookie("accessToken", accessToken, {
-    ...cookieOptions,
-    maxAge: 15 * 60 * 1000,
-  })
-  res.cookie("refreshToken", refreshToken, cookieOptions)
+  res.cookie('accessToken', accessToken, accessCookieOptions)
+  res.cookie('refreshToken', refreshToken, refreshCookieOptions)
   // Fetch full user profile for response (matching /me structure)
   const fullUser = await prisma.user.findUnique({
     where: { user_id: user.user_id },
@@ -587,21 +607,11 @@ router.post('/register', validateBody(registerSchema), asyncHandler(async (req, 
   })
 
   // Set cookies
+  const accessCookieOptions = getCookieOptions(false, true)
+  const refreshCookieOptions = getCookieOptions(false, false)
 
-
-  const cookieOptions = {
-    httpOnly: true,
-    secure: env.nodeEnv === "production",
-    sameSite: "lax" as const,
-    domain: "localhost",
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-  }
-
-  res.cookie("accessToken", accessToken, {
-    ...cookieOptions,
-    maxAge: 15 * 60 * 1000,
-  })
-  res.cookie("refreshToken", refreshToken, cookieOptions)
+  res.cookie('accessToken', accessToken, accessCookieOptions)
+  res.cookie('refreshToken', refreshToken, refreshCookieOptions)
   // Fetch full user profile for response (matching /me structure)
   const fullUser = await prisma.user.findUnique({
     where: { user_id: user.user_id },
@@ -665,21 +675,11 @@ router.post('/logout', asyncHandler(async (req, res) => {
     })
   }
 
-  // Clear cookies
+  // Clear cookies (must match original cookie attributes)
+  const clearOptions = getCookieOptions()
+  res.clearCookie('accessToken', clearOptions)
+  res.clearCookie('refreshToken', clearOptions)
 
-
-  res.clearCookie("accessToken", {
-    httpOnly: true,
-    secure: env.nodeEnv === "production",
-    sameSite: "lax",
-    domain: "localhost",
-  })
-  res.clearCookie("refreshToken", {
-    httpOnly: true,
-    secure: env.nodeEnv === "production",
-    sameSite: "lax",
-    domain: "localhost",
-  })
   res.json({ message: 'Logged out successfully' })
 }))
 
@@ -753,21 +753,12 @@ router.post('/refresh', validateBody(refreshTokenSchema), asyncHandler(async (re
   })
 
   // Set new cookies
+  const accessCookieOptions = getCookieOptions(false, true)
+  const refreshCookieOptions = getCookieOptions(false, false)
 
+  res.cookie('accessToken', newAccessToken, accessCookieOptions)
+  res.cookie('refreshToken', newRefreshToken, refreshCookieOptions)
 
-  const cookieOptions = {
-    httpOnly: true,
-    secure: env.nodeEnv === "production",
-    sameSite: "lax" as const,
-    domain: "localhost",
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-  }
-
-  res.cookie("accessToken", newAccessToken, {
-    ...cookieOptions,
-    maxAge: 15 * 60 * 1000,
-  })
-  res.cookie("refreshToken", newRefreshToken, cookieOptions)
   res.json({ accessToken: newAccessToken })
 }))
 
@@ -944,20 +935,10 @@ router.post('/revoke-sessions', authenticate, asyncHandler(async (req, res) => {
     data: { revoked_at: new Date() },
   })
 
+  const clearOptions = getCookieOptions()
+  res.clearCookie('accessToken', clearOptions)
+  res.clearCookie('refreshToken', clearOptions)
 
-
-  res.clearCookie("accessToken", {
-    httpOnly: true,
-    secure: env.nodeEnv === "production",
-    sameSite: "lax",
-    domain: "localhost",
-  })
-  res.clearCookie("refreshToken", {
-    httpOnly: true,
-    secure: env.nodeEnv === "production",
-    sameSite: "lax",
-    domain: "localhost",
-  })
   res.json({ message: 'All sessions revoked successfully' })
 }))
 

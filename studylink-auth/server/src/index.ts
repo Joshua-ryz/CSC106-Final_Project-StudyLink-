@@ -14,8 +14,9 @@ async function startServer() {
     console.log('✅ Database connected successfully')
 
     // Start HTTP server
-    const server = app.listen(env.port, () => {
-      console.log(`🚀 Server running on http://localhost:${env.port}`)
+    // Bind to 0.0.0.0 for Render/container environments, not just localhost
+    const server = app.listen(env.port, '0.0.0.0', () => {
+      console.log(`🚀 Server running on port ${env.port}`)
       console.log(`📝 Environment: ${env.nodeEnv}`)
       console.log(`🌐 Frontend URL: ${env.frontendUrl}`)
     })
@@ -40,6 +41,7 @@ async function startServer() {
     process.on('SIGINT', () => shutdown('SIGINT'))
   } catch (error) {
     console.error('❌ Failed to start server:', error)
+    await prisma.$disconnect()
     process.exit(1)
   }
 }

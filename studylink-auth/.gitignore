@@ -62,4 +62,5 @@ prisma/migrations/.migration_lock.toml
 **/*cookie*.txt
 
 
-node_modules/
+# Database
+supabase_migration.sql

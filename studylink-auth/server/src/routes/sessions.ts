@@ -147,9 +147,12 @@ function convertRequestToSession(request: any, userId: number) {
  * Get tutoring requests for current user (as student or tutor)
  */
 router.get('/', authenticate, validateQuery(sessionQuerySchema), asyncHandler(async (req, res) => {
+  const startTime = Date.now()
   const userId = parseInt(req.user!.id, 10)
   const userRole = req.user!.role
   const { status, role, startDate, endDate, page, limit } = req.query
+
+  console.log(`[Sessions] User ${userId} (${userRole}) fetching sessions`, { status, role, startDate, endDate, page, limit })
 
   const skip = (Number(page) - 1) * Number(limit)
 
@@ -230,6 +233,9 @@ router.get('/', authenticate, validateQuery(sessionQuerySchema), asyncHandler(as
 
   // Transform response
   const sessionList = requests.map((request) => convertRequestToSession(request, userId))
+
+  const duration = Date.now() - startTime
+  console.log(`[Sessions] User ${userId} fetched ${sessionList.length} sessions (total: ${total}) in ${duration}ms`)
 
   res.json({
     data: sessionList,

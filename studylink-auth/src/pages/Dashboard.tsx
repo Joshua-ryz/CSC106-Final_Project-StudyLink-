@@ -1,9 +1,10 @@
 /**
  * Dashboard Page
  * Role-based dashboard home with summary cards, upcoming sessions, and quick actions
+ * Each section loads independently for resilience
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Calendar,
@@ -16,6 +17,10 @@ import {
   BookOpen,
   TrendingUp,
   User,
+  RefreshCw,
+  AlertTriangle,
+  WifiOff,
+  Loader2,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -24,6 +29,7 @@ import { cn, formatDate, formatTime } from '@/utils'
 import { getSessions, type Session } from '@/services/sessionService'
 import { getRequests, getRequestStats, type TutorRequest as TutorRequestType } from '@/services/requestService'
 import { getStats } from '@/services/profileService'
+import { ApiError } from '@/services/api'
 
 interface StatCard {
   title: string
@@ -34,34 +40,177 @@ interface StatCard {
   color: string
 }
 
+interface SectionState<T> {
+  data: T | null
+  loading: boolean
+  error: string | null
+  retryCount: number
+}
+
 export function Dashboard() {
   const { user } = useAuth()
-  const [stats, setStats] = useState<StatCard[]>([])
-  const [upcomingSessions, setUpcomingSessions] = useState<Session[]>([])
-  const [tutorRequests, setTutorRequests] = useState<TutorRequestType[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
   const userRole = user?.role || 'seeker'
+  const isProduction = import.meta.env.PROD
 
-  // Fetch real data from API
-  useEffect(() => {
-    const loadDashboardData = async () => {
-      setLoading(true)
-      setError(null)
+  // Section states - each loads independently
+  const [statsState, setStatsState] = useState<SectionState<StatCard[]>>({ data: null, loading: true, error: null, retryCount: 0 })
+  const [upcomingSessionsState, setUpcomingSessionsState] = useState<SectionState<Session[]>>({ data: null, loading: true, error: null, retryCount: 0 })
+  const [tutorRequestsState, setTutorRequestsState] = useState<SectionState<TutorRequestType[]>>({ data: null, loading: true, error: null, retryCount: 0 })
+
+  // Timeout refs for retries
+  const statsRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const sessionsRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const requestsRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // Error message helper
+  const getErrorMessage = useCallback((err: unknown): string => {
+    if (err instanceof ApiError) {
+      switch (err.statusCode) {
+        case 401:
+          return 'Session expired. Please log in again.'
+        case 403:
+          return 'You do not have permission to view this data.'
+        case 404:
+          return 'Data not found.'
+        case 500:
+          return 'Server error. Please try again later.'
+        case 503:
+          return 'Server is waking up, please wait...'
+        default:
+          return err.message || 'Failed to load data'
+      }
+    }
+    if (err instanceof TypeError && err.message.includes('fetch')) {
+      return 'Could not reach the server. It may be waking up...'
+    }
+    return 'Failed to load data'
+  }, [])
+
+  // Retryable check
+  const isRetryableError = useCallback((err: unknown): boolean => {
+    if (err instanceof ApiError) {
+      return [500, 502, 503, 504].includes(err.statusCode)
+    }
+    if (err instanceof TypeError && err.message.includes('fetch')) {
+      return true
+    }
+    return false
+  }, [])
+
+  // Generic retry handler
+  const handleRetry = useCallback((
+    err: unknown,
+    currentRetry: number,
+    maxRetries: number,
+    baseDelay: number,
+    setState: React.Dispatch<React.SetStateAction<SectionState<any>>>,
+    loadFn: () => Promise<void>,
+    retryRef: React.MutableRefObject<ReturnType<typeof setTimeout> | null>
+  ) => {
+    if (!isRetryableError(err) || currentRetry >= maxRetries) {
+      return false
+    }
+
+    const nextRetry = currentRetry + 1
+    const delay = baseDelay * Math.pow(2, currentRetry) // 2s, 4s, 8s
+
+    setState(prev => ({ ...prev, retryCount: nextRetry, loading: true, error: null }))
+
+    if (isProduction) {
+      console.log('[Dashboard] Retrying section...', { attempt: nextRetry, delay, maxRetries })
+    }
+
+    retryRef.current = setTimeout(() => {
+      loadFn()
+    }, delay)
+
+    return true
+  }, [isRetryableError, isProduction])
+
+  // ---- STATS SECTION ----
+  const loadStats = useCallback(async () => {
+    const maxRetries = 3
+    const baseDelay = 2000
+    let attempt = 0
+
+    const attemptLoad = async () => {
+      attempt++
+      if (isProduction) {
+        console.log('[Dashboard] Loading stats', { attempt, userRole })
+      }
 
       try {
-        // Fetch stats
         const profileStats = await getStats()
 
-        // Fetch upcoming sessions (next 7 days, pending/accepted)
+        let newStats: StatCard[]
+
+        if (userRole === 'seeker') {
+          const studentStats = profileStats.student || {
+            totalSessions: 0, upcomingSessions: 0, completedSessions: 0, pendingRequests: 0
+          }
+          newStats = [
+            { title: 'Upcoming Sessions', value: studentStats.upcomingSessions, icon: <Calendar className="w-6 h-6" />, color: 'bg-sl-accent-primary/20 text-sl-accent-primary' },
+            { title: 'Sessions Completed', value: studentStats.completedSessions, icon: <CheckCircle className="w-6 h-6" />, color: 'bg-sl-success/20 text-sl-success' },
+            { title: 'Pending Requests', value: studentStats.pendingRequests, icon: <Clock className="w-6 h-6" />, color: 'bg-sl-warning/20 text-sl-warning' },
+            { title: 'Total Sessions', value: studentStats.totalSessions, icon: <BookOpen className="w-6 h-6" />, color: 'bg-sl-accent-secondary/20 text-sl-accent-secondary' },
+          ]
+        } else if (userRole === 'tutor') {
+          const tutorStats = profileStats.tutor || {
+            totalSessions: 0, pendingRequests: 0, acceptedSessions: 0, completedSessions: 0, avgRating: 0, totalReviews: 0
+          }
+          const requestStats = await getRequestStats()
+          newStats = [
+            { title: 'Pending Requests', value: requestStats.pendingRequests, icon: <BookOpen className="w-6 h-6" />, color: 'bg-sl-warning/20 text-sl-warning' },
+            { title: 'Upcoming Sessions', value: tutorStats.acceptedSessions, icon: <Calendar className="w-6 h-6" />, color: 'bg-sl-accent-primary/20 text-sl-accent-primary' },
+            { title: 'Students Helped', value: tutorStats.completedSessions, icon: <Users className="w-6 h-6" />, color: 'bg-sl-success/20 text-sl-success' },
+            { title: 'Average Rating', value: tutorStats.avgRating.toFixed(1), icon: <Star className="w-6 h-6" />, color: 'bg-sl-accent-secondary/20 text-sl-accent-secondary' },
+          ]
+        } else {
+          // Both role
+          const studentStats = profileStats.student || { totalSessions: 0, upcomingSessions: 0, completedSessions: 0, pendingRequests: 0 }
+          const tutorStats = profileStats.tutor || { totalSessions: 0, pendingRequests: 0, acceptedSessions: 0, completedSessions: 0, avgRating: 0, totalReviews: 0 }
+          const requestStats = await getRequestStats()
+          newStats = [
+            { title: 'Upcoming Sessions', value: (studentStats.upcomingSessions ?? 0) + (tutorStats.acceptedSessions ?? 0), icon: <Calendar className="w-6 h-6" />, color: 'bg-sl-accent-primary/20 text-sl-accent-primary' },
+            { title: 'Pending Requests', value: requestStats.pendingRequests, icon: <BookOpen className="w-6 h-6" />, color: 'bg-sl-warning/20 text-sl-warning' },
+            { title: 'Sessions Completed', value: (studentStats.completedSessions ?? 0) + (tutorStats.completedSessions ?? 0), icon: <CheckCircle className="w-6 h-6" />, color: 'bg-sl-success/20 text-sl-success' },
+            { title: 'Average Rating', value: tutorStats.avgRating.toFixed(1), icon: <Star className="w-6 h-6" />, color: 'bg-sl-accent-secondary/20 text-sl-accent-secondary' },
+          ]
+        }
+
+        setStatsState({ data: newStats, loading: false, error: null, retryCount: 0 })
+        if (isProduction) console.log('[Dashboard] Stats loaded')
+      } catch (err) {
+        if (handleRetry(err, attempt, maxRetries, baseDelay, setStatsState, attemptLoad, statsRetryRef)) {
+          return
+        }
+        const errorMessage = getErrorMessage(err)
+        setStatsState(prev => ({ ...prev, loading: false, error: errorMessage, retryCount: attempt }))
+      }
+    }
+
+    attemptLoad()
+  }, [userRole, getErrorMessage, handleRetry, isProduction])
+
+  // ---- UPCOMING SESSIONS SECTION ----
+  const loadUpcomingSessions = useCallback(async () => {
+    const maxRetries = 3
+    const baseDelay = 2000
+    let attempt = 0
+
+    const attemptLoad = async () => {
+      attempt++
+      if (isProduction) {
+        console.log('[Dashboard] Loading upcoming sessions', { attempt, userRole })
+      }
+
+      try {
         const sessionsResponse = await getSessions({
           status: 'all',
           role: userRole === 'tutor' ? 'tutor' : userRole === 'seeker' ? 'student' : 'all',
           limit: 10,
         })
 
-        // Filter upcoming sessions (next 7 days, not completed/cancelled/declined)
         const now = new Date()
         const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
         const filteredSessions = (sessionsResponse.data ?? [])
@@ -76,157 +225,130 @@ export function Dashboard() {
           .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
           .slice(0, 5)
 
-        setUpcomingSessions(filteredSessions)
-
-        // Fetch tutor requests if user is tutor or both
-        if (userRole === 'tutor' || userRole === 'both') {
-          const requestsResponse = await getRequests({ status: 'PENDING', limit: 5 })
-          setTutorRequests(requestsResponse.data ?? [])
-        }
-
-        // Build role-based stats from real data
-        if (userRole === 'seeker') {
-          const studentStats = profileStats.student || {
-            totalSessions: 0,
-            upcomingSessions: 0,
-            completedSessions: 0,
-            pendingRequests: 0,
-          }
-
-          setStats([
-            {
-              title: 'Upcoming Sessions',
-              value: studentStats.upcomingSessions,
-              icon: <Calendar className="w-6 h-6" />,
-              color: 'bg-sl-accent-primary/20 text-sl-accent-primary',
-            },
-            {
-              title: 'Sessions Completed',
-              value: studentStats.completedSessions,
-              icon: <CheckCircle className="w-6 h-6" />,
-              color: 'bg-sl-success/20 text-sl-success',
-            },
-            {
-              title: 'Pending Requests',
-              value: studentStats.pendingRequests,
-              icon: <Clock className="w-6 h-6" />,
-              color: 'bg-sl-warning/20 text-sl-warning',
-            },
-            {
-              title: 'Total Sessions',
-              value: studentStats.totalSessions,
-              icon: <BookOpen className="w-6 h-6" />,
-              color: 'bg-sl-accent-secondary/20 text-sl-accent-secondary',
-            },
-          ])
-        } else if (userRole === 'tutor') {
-          const tutorStats = profileStats.tutor || {
-            totalSessions: 0,
-            pendingRequests: 0,
-            acceptedSessions: 0,
-            completedSessions: 0,
-            avgRating: 0,
-            totalReviews: 0,
-          }
-
-          const requestStats = await getRequestStats()
-
-          setStats([
-            {
-              title: 'Pending Requests',
-              value: requestStats.pendingRequests,
-              icon: <BookOpen className="w-6 h-6" />,
-              color: 'bg-sl-warning/20 text-sl-warning',
-            },
-            {
-              title: 'Upcoming Sessions',
-              value: tutorStats.acceptedSessions,
-              icon: <Calendar className="w-6 h-6" />,
-              color: 'bg-sl-accent-primary/20 text-sl-accent-primary',
-            },
-            {
-              title: 'Students Helped',
-              value: tutorStats.completedSessions,
-              icon: <Users className="w-6 h-6" />,
-              color: 'bg-sl-success/20 text-sl-success',
-            },
-            {
-              title: 'Average Rating',
-              value: tutorStats.avgRating.toFixed(1),
-              icon: <Star className="w-6 h-6" />,
-              color: 'bg-sl-accent-secondary/20 text-sl-accent-secondary',
-            },
-          ])
-        } else {
-          // Both role - combined stats
-          const studentStats = profileStats.student || {
-            totalSessions: 0,
-            upcomingSessions: 0,
-            completedSessions: 0,
-            pendingRequests: 0,
-          }
-          const tutorStats = profileStats.tutor || {
-            totalSessions: 0,
-            pendingRequests: 0,
-            acceptedSessions: 0,
-            completedSessions: 0,
-            avgRating: 0,
-            totalReviews: 0,
-          }
-
-          const requestStats = await getRequestStats()
-
-          setStats([
-            {
-              title: 'Upcoming Sessions',
-              value: (studentStats.upcomingSessions ?? 0) + (tutorStats.acceptedSessions ?? 0),
-              icon: <Calendar className="w-6 h-6" />,
-              color: 'bg-sl-accent-primary/20 text-sl-accent-primary',
-            },
-            {
-              title: 'Pending Requests',
-              value: requestStats.pendingRequests,
-              icon: <BookOpen className="w-6 h-6" />,
-              color: 'bg-sl-warning/20 text-sl-warning',
-            },
-            {
-              title: 'Sessions Completed',
-              value: (studentStats.completedSessions ?? 0) + (tutorStats.completedSessions ?? 0),
-              icon: <CheckCircle className="w-6 h-6" />,
-              color: 'bg-sl-success/20 text-sl-success',
-            },
-            {
-              title: 'Average Rating',
-              value: tutorStats.avgRating.toFixed(1),
-              icon: <Star className="w-6 h-6" />,
-              color: 'bg-sl-accent-secondary/20 text-sl-accent-secondary',
-            },
-          ])
-        }
+        setUpcomingSessionsState({ data: filteredSessions, loading: false, error: null, retryCount: 0 })
+        if (isProduction) console.log('[Dashboard] Upcoming sessions loaded', { count: filteredSessions.length })
       } catch (err) {
-        setError('Failed to load dashboard data')
-        console.error('Dashboard error:', err)
-      } finally {
-        setLoading(false)
+        if (handleRetry(err, attempt, maxRetries, baseDelay, setUpcomingSessionsState, attemptLoad, sessionsRetryRef)) {
+          return
+        }
+        const errorMessage = getErrorMessage(err)
+        setUpcomingSessionsState(prev => ({ ...prev, loading: false, error: errorMessage, retryCount: attempt }))
       }
     }
 
-    loadDashboardData()
-  }, [userRole])
+    attemptLoad()
+  }, [userRole, getErrorMessage, handleRetry, isProduction])
+
+  // ---- TUTOR REQUESTS SECTION ----
+  const loadTutorRequests = useCallback(async () => {
+    if (userRole !== 'tutor' && userRole !== 'both') {
+      setTutorRequestsState({ data: [], loading: false, error: null, retryCount: 0 })
+      return
+    }
+
+    const maxRetries = 3
+    const baseDelay = 2000
+    let attempt = 0
+
+    const attemptLoad = async () => {
+      attempt++
+      if (isProduction) {
+        console.log('[Dashboard] Loading tutor requests', { attempt, userRole })
+      }
+
+      try {
+        const requestsResponse = await getRequests({ status: 'PENDING', limit: 5 })
+        setTutorRequestsState({ data: requestsResponse.data ?? [], loading: false, error: null, retryCount: 0 })
+        if (isProduction) console.log('[Dashboard] Tutor requests loaded', { count: requestsResponse.data?.length })
+      } catch (err) {
+        if (handleRetry(err, attempt, maxRetries, baseDelay, setTutorRequestsState, attemptLoad, requestsRetryRef)) {
+          return
+        }
+        const errorMessage = getErrorMessage(err)
+        setTutorRequestsState(prev => ({ ...prev, loading: false, error: errorMessage, retryCount: attempt }))
+      }
+    }
+
+    attemptLoad()
+  }, [userRole, getErrorMessage, handleRetry, isProduction])
+
+  // Load all sections on mount
+  useEffect(() => {
+    loadStats()
+    loadUpcomingSessions()
+    loadTutorRequests()
+
+    return () => {
+      if (statsRetryRef.current) clearTimeout(statsRetryRef.current)
+      if (sessionsRetryRef.current) clearTimeout(sessionsRetryRef.current)
+      if (requestsRetryRef.current) clearTimeout(requestsRetryRef.current)
+    }
+  }, [loadStats, loadUpcomingSessions, loadTutorRequests])
+
+  // Helper: Section wrapper with independent loading/error/retry
+  const Section = ({ children, state, onRetry, title }: {
+    children: React.ReactNode
+    state: SectionState<any>
+    onRetry: () => void
+    title: string
+  }) => {
+    const { data, loading, error, retryCount } = state
+
+    if (loading) {
+      return (
+        <Card className="animate-pulse">
+          <CardHeader>
+            <CardTitle className="text-lg">{title}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="w-8 h-8 text-sl-accent-primary animate-spin" />
+              <span className="ml-3 text-sl-text-secondary">Loading {title.toLowerCase()}...</span>
+            </div>
+          </CardContent>
+        </Card>
+      )
+    }
+
+    if (error) {
+      return (
+        <Card className="border-sl-error/30">
+          <CardHeader>
+            <CardTitle className="text-lg flex items-center gap-2">
+              {title}
+              <AlertTriangle className="w-4 h-4 text-sl-warning" />
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="text-center py-6">
+            <div className="mx-auto mb-3 w-12 h-12 rounded-full bg-sl-error/10 flex items-center justify-center">
+              <AlertTriangle className="w-6 h-6 text-sl-error" />
+            </div>
+            <p className="text-sl-text-secondary mb-4">{error}</p>
+            {(retryCount > 0) && (
+              <p className="text-sm text-sl-text-muted mb-4">
+                Automatic retry attempted {retryCount} time{retryCount > 1 ? 's' : ''}.
+              </p>
+            )}
+            <Button onClick={onRetry} className="w-full sm:w-auto">
+              <RefreshCw className="w-4 h-4 mr-2" />
+              Retry {title}
+            </Button>
+          </CardContent>
+        </Card>
+      )
+    }
+
+    return <>{children}</>
+  }
 
   const getStatusColor = (status: Session['status']) => {
     switch (status) {
-      case 'ACCEPTED':
-        return 'bg-sl-success/20 text-sl-success'
-      case 'PENDING':
-        return 'bg-sl-warning/20 text-sl-warning'
+      case 'ACCEPTED': return 'bg-sl-success/20 text-sl-success'
+      case 'PENDING': return 'bg-sl-warning/20 text-sl-warning'
       case 'DECLINED':
-      case 'CANCELLED':
-        return 'bg-sl-error/20 text-sl-error'
-      case 'COMPLETED':
-        return 'bg-sl-accent-secondary/20 text-sl-accent-secondary'
-      default:
-        return 'bg-sl-border text-sl-text-secondary'
+      case 'CANCELLED': return 'bg-sl-error/20 text-sl-error'
+      case 'COMPLETED': return 'bg-sl-accent-secondary/20 text-sl-accent-secondary'
+      default: return 'bg-sl-border text-sl-text-secondary'
     }
   }
 
@@ -253,28 +375,6 @@ export function Dashboard() {
     }
   }
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-8 h-8 border-4 border-sl-accent-primary border-t-transparent rounded-full animate-spin" />
-          <p className="text-sl-text-secondary">Loading dashboard...</p>
-        </div>
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="text-center">
-          <p className="text-sl-error mb-4">{error}</p>
-          <Button onClick={() => window.location.reload()}>Retry</Button>
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-6 animate-in slide-up">
       {/* Welcome Header */}
@@ -299,30 +399,38 @@ export function Dashboard() {
         </div>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {stats.map((stat, index) => (
-          <Card key={index} className="hover:shadow-card-hover transition-shadow duration-300">
-            <CardContent className="p-6">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-sm font-medium text-sl-text-secondary">{stat.title}</p>
-                  <p className="mt-2 text-3xl font-bold text-sl-text-primary">{stat.value}</p>
-                  {stat.trend && (
-                    <p className={cn('mt-1 text-xs font-medium flex items-center gap-1', stat.trendUp ? 'text-sl-success' : 'text-sl-error')}>
-                      <TrendingUp className={cn('w-3 h-3', stat.trendUp ? '' : 'rotate-180')} />
-                      {stat.trend}
-                    </p>
-                  )}
-                </div>
-                <div className={cn('p-3 rounded-xl', stat.color)}>
-                  {stat.icon}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      {/* Summary Cards - Stats Section */}
+      <Section
+        state={statsState}
+        onRetry={loadStats}
+        title="Summary"
+      >
+        {statsState.data && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {statsState.data.map((stat, index) => (
+              <Card key={index} className="hover:shadow-card-hover transition-shadow duration-300">
+                <CardContent className="p-6">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-sl-text-secondary">{stat.title}</p>
+                      <p className="mt-2 text-3xl font-bold text-sl-text-primary">{stat.value}</p>
+                      {stat.trend && (
+                        <p className={cn('mt-1 text-xs font-medium flex items-center gap-1', stat.trendUp ? 'text-sl-success' : 'text-sl-error')}>
+                          <TrendingUp className={cn('w-3 h-3', stat.trendUp ? '' : 'rotate-180')} />
+                          {stat.trend}
+                        </p>
+                      )}
+                    </div>
+                    <div className={cn('p-3 rounded-xl', stat.color)}>
+                      {stat.icon}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+      </Section>
 
       {/* Main Content Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -336,63 +444,71 @@ export function Dashboard() {
             </Link>
           </div>
 
-          <Card>
-            <CardContent className="p-0">
-              {upcomingSessions.length === 0 ? (
-                <div className="p-8 text-center">
-                  <Calendar className="w-12 h-12 text-sl-border mx-auto mb-4" />
-                  <p className="text-sl-text-secondary">No upcoming sessions</p>
-                  <p className="text-sm text-sl-text-muted mt-1">Book your first session to get started!</p>
-                  <Link to="/book-session" className="mt-4 inline-flex items-center justify-center px-6 py-3.5 text-base font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card">
-                    Book a Session
-                  </Link>
-                </div>
-              ) : (
-                <div className="divide-y divide-sl-border">
-                  {upcomingSessions.map((session) => (
-                    <div key={session.id} className="p-4 hover:bg-sl-bg-secondary/50 transition-colors">
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                        <div className="flex items-center gap-4">
-                          <div className={cn('w-12 h-12 rounded-xl flex items-center justify-center', session.isTutor ? 'bg-sl-success/20 text-sl-success' : 'bg-sl-accent-primary/20 text-sl-accent-primary')}>
-                            {session.isTutor ? <Users className="w-6 h-6" /> : <BookOpen className="w-6 h-6" />}
-                          </div>
-                          <div>
-                            <p className="font-medium text-sl-text-primary">{session.subject}</p>
-                            {session.topic && <p className="text-sm text-sl-text-secondary">{session.topic}</p>}
-                            <p className={cn('text-xs font-medium mt-1 px-2 py-0.5 rounded-full', getStatusColor(session.status))}>
-                              {session.status}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-4 text-sm text-sl-text-secondary">
-                          <div className="flex items-center gap-1">
-                            <Calendar className="w-4 h-4" />
-                            <span>{formatDate(session.scheduledAt)}</span>
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <Clock className="w-4 h-4" />
-                            <span>{formatTime(session.scheduledAt)} • {session.duration}min</span>
-                          </div>
-                          {session.isStudent && session.tutor && (
-                            <div className="flex items-center gap-1">
-                              <User className="w-4 h-4" />
-                              <span>with {session.tutor.fullName}</span>
-                            </div>
-                          )}
-                          {session.isTutor && session.student && (
-                            <div className="flex items-center gap-1">
-                              <User className="w-4 h-4" />
-                              <span>with {session.student.fullName}</span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
+          <Section
+            state={upcomingSessionsState}
+            onRetry={loadUpcomingSessions}
+            title="Upcoming Sessions"
+          >
+            {upcomingSessionsState.data !== null && (
+              <Card>
+                <CardContent className="p-0">
+                  {upcomingSessionsState.data!.length === 0 ? (
+                    <div className="p-8 text-center">
+                      <Calendar className="w-12 h-12 text-sl-border mx-auto mb-4" />
+                      <p className="text-sl-text-secondary">No upcoming sessions</p>
+                      <p className="text-sm text-sl-text-muted mt-1">Book your first session to get started!</p>
+                      <Link to="/book-session" className="mt-4 inline-flex items-center justify-center px-6 py-3.5 text-base font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card">
+                        Book a Session
+                      </Link>
                     </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                  ) : (
+                    <div className="divide-y divide-sl-border">
+                      {upcomingSessionsState.data!.map((session) => (
+                        <div key={session.id} className="p-4 hover:bg-sl-bg-secondary/50 transition-colors">
+                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                            <div className="flex items-center gap-4">
+                              <div className={cn('w-12 h-12 rounded-xl flex items-center justify-center', session.isTutor ? 'bg-sl-success/20 text-sl-success' : 'bg-sl-accent-primary/20 text-sl-accent-primary')}>
+                                {session.isTutor ? <Users className="w-6 h-6" /> : <BookOpen className="w-6 h-6" />}
+                              </div>
+                              <div>
+                                <p className="font-medium text-sl-text-primary">{session.subject}</p>
+                                {session.topic && <p className="text-sm text-sl-text-secondary">{session.topic}</p>}
+                                <p className={cn('text-xs font-medium mt-1 px-2 py-0.5 rounded-full', getStatusColor(session.status))}>
+                                  {session.status}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-4 text-sm text-sl-text-secondary">
+                              <div className="flex items-center gap-1">
+                                <Calendar className="w-4 h-4" />
+                                <span>{formatDate(session.scheduledAt)}</span>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <Clock className="w-4 h-4" />
+                                <span>{formatTime(session.scheduledAt)} • {session.duration}min</span>
+                              </div>
+                              {session.isStudent && session.tutor && (
+                                <div className="flex items-center gap-1">
+                                  <User className="w-4 h-4" />
+                                  <span>with {session.tutor.fullName}</span>
+                                </div>
+                              )}
+                              {session.isTutor && session.student && (
+                                <div className="flex items-center gap-1">
+                                  <User className="w-4 h-4" />
+                                  <span>with {session.student.fullName}</span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+          </Section>
         </div>
 
         {/* Tutor Requests / Quick Actions Sidebar */}
@@ -407,81 +523,91 @@ export function Dashboard() {
                 </Link>
               </div>
 
-              <Card>
-                <CardContent className="p-0">
-                  {tutorRequests.length === 0 ? (
-                    <div className="p-8 text-center">
-                      <BookOpen className="w-12 h-12 text-sl-border mx-auto mb-4" />
-                      <p className="text-sl-text-secondary">No pending requests</p>
-                      <p className="text-sm text-sl-text-muted mt-1">New session requests will appear here</p>
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-sl-border">
-                      {tutorRequests.map((request) => (
-                        <div key={request.id} className="p-4 hover:bg-sl-bg-secondary/50 transition-colors">
-                          <div className="flex items-start gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-sl-warning/20 text-sl-warning flex items-center justify-center flex-shrink-0">
-                              <BookOpen className="w-5 h-5" />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="font-medium text-sl-text-primary">{request.student.fullName}</p>
-                              <p className="text-sm text-sl-text-secondary">{request.subject}</p>
-                              {request.topic && <p className="text-xs text-sl-text-muted mt-1">{request.topic}</p>}
-                              <div className="flex items-center gap-3 mt-2 text-xs text-sl-text-muted">
-                                <span className="flex items-center gap-1">
-                                  <Calendar className="w-3 h-3" />
-                                  {formatDate(request.scheduledAt)}
-                                </span>
-                                <span className="flex items-center gap-1">
-                                  <Clock className="w-3 h-3" />
-                                  {request.duration}min
-                                </span>
-                              </div>
-                              {request.notes && (
-                                <p className="text-xs text-sl-text-muted mt-2 line-clamp-1">{request.notes}</p>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex gap-2 mt-3">
-                            <Button size="sm" variant="primary" className="flex-1">
-                              Accept
-                            </Button>
-                            <Button size="sm" variant="secondary" className="flex-1">
-                              Decline
-                            </Button>
-                          </div>
+              <Section
+                state={tutorRequestsState}
+                onRetry={loadTutorRequests}
+                title="Tutor Requests"
+              >
+                {tutorRequestsState.data !== null && (
+                  <Card>
+                    <CardContent className="p-0">
+                      {tutorRequestsState.data!.length === 0 ? (
+                        <div className="p-8 text-center">
+                          <BookOpen className="w-12 h-12 text-sl-border mx-auto mb-4" />
+                          <p className="text-sl-text-secondary">No pending requests</p>
+                          <p className="text-sm text-sl-text-muted mt-1">New session requests will appear here</p>
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+                      ) : (
+                        <div className="divide-y divide-sl-border">
+                          {tutorRequestsState.data!.map((request) => (
+                            <div key={request.id} className="p-4 hover:bg-sl-bg-secondary/50 transition-colors">
+                              <div className="flex items-start gap-3">
+                                <div className="w-10 h-10 rounded-xl bg-sl-warning/20 text-sl-warning flex items-center justify-center flex-shrink-0">
+                                  <BookOpen className="w-5 h-5" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className="font-medium text-sl-text-primary">{request.student.fullName}</p>
+                                  <p className="text-sm text-sl-text-secondary">{request.subject}</p>
+                                  {request.topic && <p className="text-xs text-sl-text-muted mt-1">{request.topic}</p>}
+                                  <div className="flex items-center gap-3 mt-2 text-xs text-sl-text-muted">
+                                    <span className="flex items-center gap-1">
+                                      <Calendar className="w-3 h-3" />
+                                      {formatDate(request.scheduledAt)}
+                                    </span>
+                                    <span className="flex items-center gap-1">
+                                      <Clock className="w-3 h-3" />
+                                      {request.duration}min
+                                    </span>
+                                  </div>
+                                  {request.notes && (
+                                    <p className="text-xs text-sl-text-muted mt-2 line-clamp-1">{request.notes}</p>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="flex gap-2 mt-3">
+                                <Button size="sm" variant="primary" className="flex-1">Accept</Button>
+                                <Button size="sm" variant="secondary" className="flex-1">Decline</Button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
+              </Section>
             </>
           ) : (
             <>
               {/* Quick Actions for Seeker */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Quick Actions</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  {getRoleBasedQuickActions().map((action, index) => (
-                    <Link
-                      key={index}
-                      to={action.href}
-                      className={cn(
-                        'flex items-center gap-3 px-6 py-3.5 text-base font-semibold rounded-xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card w-full',
-                        action.primary
-                          ? 'bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98]'
-                          : 'bg-sl-bg-secondary text-sl-text-primary border border-sl-border hover:bg-sl-bg-input hover:border-sl-accent-primary/50 hover:text-sl-accent-primary active:scale-[0.98]'
-                      )}
-                    >
-                      <span className="flex-shrink-0 w-5 h-5">{action.icon}</span>
-                      {action.label}
-                    </Link>
-                  ))}
-                </CardContent>
-              </Card>
+              <Section
+                state={{ data: true, loading: false, error: null, retryCount: 0 }}
+                onRetry={() => {}}
+                title="Quick Actions"
+              >
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg">Quick Actions</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {getRoleBasedQuickActions().map((action, index) => (
+                      <Link
+                        key={index}
+                        to={action.href}
+                        className={cn(
+                          'flex items-center gap-3 px-6 py-3.5 text-base font-semibold rounded-xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card w-full',
+                          action.primary
+                            ? 'bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98]'
+                            : 'bg-sl-bg-secondary text-sl-text-primary border border-sl-border hover:bg-sl-bg-input hover:border-sl-accent-primary/50 hover:text-sl-accent-primary active:scale-[0.98]'
+                        )}
+                      >
+                        <span className="flex-shrink-0 w-5 h-5">{action.icon}</span>
+                        {action.label}
+                      </Link>
+                    ))}
+                  </CardContent>
+                </Card>
+              </Section>
             </>
           )}
         </div>

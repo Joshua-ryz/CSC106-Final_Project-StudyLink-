@@ -33,8 +33,38 @@ app.use(helmet({
 }))
 
 // CORS configuration
+// Support multiple origins: FRONTEND_URL (production) + localhost (development)
+// In production, FRONTEND_URL should be the Vercel deployment URL
+function getAllowedOrigins(): string[] {
+  const origins = [env.frontendUrl]
+  // Add localhost for development
+  if (env.nodeEnv === 'development') {
+    origins.push('http://localhost:5173', 'http://localhost:3000', 'http://127.0.0.1:5173', 'http://127.0.0.1:3000')
+  }
+  return origins
+}
+
 app.use(cors({
-  origin: env.frontendUrl,
+  origin: (origin, callback) => {
+    const allowedOrigins = getAllowedOrigins()
+    // Allow requests with no origin (mobile apps, curl, etc.)
+    if (!origin) {
+      if (env.nodeEnv === 'production') {
+        console.log('[CORS] Request with no origin allowed')
+      }
+      return callback(null, true)
+    }
+    if (allowedOrigins.includes(origin)) {
+      if (env.nodeEnv === 'production') {
+        console.log('[CORS] Origin allowed:', { origin, allowedOrigins })
+      }
+      return callback(null, true)
+    }
+    if (env.nodeEnv === 'production') {
+      console.warn('[CORS] Origin BLOCKED:', { origin, allowedOrigins })
+    }
+    return callback(new Error('Not allowed by CORS'))
+  },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],

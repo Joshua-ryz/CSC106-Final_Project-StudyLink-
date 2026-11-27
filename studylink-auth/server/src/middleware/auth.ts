@@ -47,7 +47,27 @@ export function authenticate(
     token = req.cookies.accessToken
   }
 
+  // Log authentication attempt in production (without token)
+  if (env.nodeEnv === 'production') {
+    console.log('[Auth Middleware] Auth attempt:', {
+      path: req.path,
+      method: req.method,
+      hasAuthHeader: !!authHeader?.startsWith('Bearer '),
+      hasCookie: !!req.cookies?.accessToken,
+      origin: req.headers.origin,
+      cookieDomain: req.headers.cookie ? 'present' : 'missing',
+    })
+  }
+
   if (!token) {
+    if (env.nodeEnv === 'production') {
+      console.warn('[Auth Middleware] No token found:', {
+        path: req.path,
+        hasAuthHeader: !!authHeader,
+        hasCookie: !!req.cookies?.accessToken,
+        cookies: Object.keys(req.cookies || {}),
+      })
+    }
     throw ApiError.unauthorized('Authentication required')
   }
 
@@ -64,8 +84,23 @@ export function authenticate(
       role: decoded.role,
     }
 
+    if (env.nodeEnv === 'production') {
+      console.log('[Auth Middleware] Auth success:', {
+        userId: req.user.id,
+        role: req.user.role,
+        path: req.path,
+      })
+    }
+
     next()
   } catch (error) {
+    if (env.nodeEnv === 'production') {
+      console.error('[Auth Middleware] Auth error:', {
+        error: error instanceof Error ? error.message : String(error),
+        path: req.path,
+        name: error instanceof Error ? error.name : 'Unknown',
+      })
+    }
     if (error instanceof jwt.TokenExpiredError) {
       throw ApiError.unauthorized('Token expired')
     }

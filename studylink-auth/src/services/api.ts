@@ -7,6 +7,11 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || '/api'
 
 interface RequestOptions extends RequestInit {
   params?: Record<string, string>
+  headers?: Record<string, string>
+  /** Number of retry attempts for failed requests (default: 3 for production) */
+  retries?: number
+  /** Timeout in milliseconds (default: 30000 for production to handle cold starts) */
+  timeout?: number
 }
 
 class ApiClient {
@@ -14,9 +19,40 @@ class ApiClient {
   private defaultHeaders: HeadersInit
 
   constructor(baseUrl: string = API_BASE_URL) {
-    this.baseUrl = baseUrl
+    // Normalize base URL: remove trailing slash, ensure no duplicate /api
+    this.baseUrl = this.normalizeBaseUrl(baseUrl)
     this.defaultHeaders = {
       'Content-Type': 'application/json',
+    }
+  }
+
+  /**
+   * Normalize base URL to avoid duplicate /api segments
+   * - If baseUrl already ends with /api, use as-is
+   * - If baseUrl is a full URL without /api, append /api
+   * - If baseUrl is /api (relative), use as-is for Vite proxy
+   */
+  private normalizeBaseUrl(url: string): string {
+    // Remove trailing slash
+    const normalized = url.replace(/\/+$/, '')
+
+    // If it's a relative path (starts with /), return as-is for Vite proxy
+    if (normalized.startsWith('/')) {
+      return normalized
+    }
+
+    // If it's an absolute URL, ensure it has /api path
+    try {
+      const parsed = new URL(normalized)
+      if (!parsed.pathname.endsWith('/api') && parsed.pathname !== '/') {
+        parsed.pathname = parsed.pathname.replace(/\/+$/, '') + '/api'
+      } else if (parsed.pathname === '/') {
+        parsed.pathname = '/api'
+      }
+      return parsed.toString().replace(/\/+$/, '')
+    } catch {
+      // If URL parsing fails, return as-is
+      return normalized
     }
   }
 
@@ -30,41 +66,165 @@ class ApiClient {
     return url.toString()
   }
 
+  /**
+   * Sleep utility for retry delays
+   */
+  private sleep(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms))
+  }
+
+  /**
+   * Check if an error is retryable (network error, timeout, 503, 504)
+   */
+  private isRetryableError(error: unknown, status?: number): boolean {
+    if (error instanceof TypeError && error.message.includes('fetch')) {
+      // Network error (likely cold start or connection issue)
+      return true
+    }
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      // Timeout
+      return true
+    }
+    if (status) {
+      // Server errors that might resolve on retry
+      return status === 503 || status === 504 || status === 502
+    }
+    return false
+  }
+
   private async request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-    const { params, headers, ...fetchOptions } = options
+    const { params, headers, retries = import.meta.env.PROD ? 3 : 0, timeout = import.meta.env.PROD ? 30000 : 0, ...fetchOptions } = options
 
-    const response = await fetch(this.buildUrl(endpoint, params), {
-      ...fetchOptions,
-      headers: {
-        ...this.defaultHeaders,
-        ...headers,
-      },
-      credentials: 'include', // Important for HTTP-only cookies
-    })
+    const url = this.buildUrl(endpoint, params)
+    const isProduction = import.meta.env.PROD
 
-    const contentType = response.headers.get('content-type')
-    const isJson = contentType?.includes('application/json')
-
-    let data: unknown
-    if (isJson) {
-      data = await response.json()
-    } else {
-      data = await response.text()
+    if (isProduction) {
+      console.log('[API Client] Request:', {
+        method: fetchOptions.method || 'GET',
+        url: url.replace(/^https:\/\/[^/]+\//, '/'),
+        hasAuthHeader: !!headers?.Authorization,
+        credentials: 'include',
+        retries,
+        timeout,
+      })
     }
 
-    if (!response.ok) {
-      const error = isJson
-        ? (data as { message?: string; errors?: Record<string, string[]> })
-        : { message: data as string }
+    let lastError: unknown
+    let attempt = 0
+    const maxAttempts = retries + 1
 
-      throw new ApiError(
-        error.message || `Request failed with status ${response.status}`,
-        response.status,
-        error.errors
-      )
+    while (attempt < maxAttempts) {
+      attempt++
+
+      // Create abort controller for timeout
+      const controller = new AbortController()
+      const timeoutId = timeout > 0 ? setTimeout(() => controller.abort(), timeout) : null
+
+      try {
+        const response = await fetch(url, {
+          ...fetchOptions,
+          headers: {
+            ...this.defaultHeaders,
+            ...headers,
+          },
+          credentials: 'include',
+          signal: controller.signal,
+        })
+
+        if (timeoutId) clearTimeout(timeoutId)
+
+        const contentType = response.headers.get('content-type')
+        const isJson = contentType?.includes('application/json')
+
+        let data: unknown
+        if (isJson) {
+          data = await response.json()
+        } else {
+          data = await response.text()
+        }
+
+        if (!response.ok) {
+          const error = isJson
+            ? (data as { message?: string; errors?: Record<string, string[]> })
+            : { message: data as string }
+
+          if (isProduction) {
+            console.error('[API Client] Request failed:', {
+              status: response.status,
+              statusText: response.statusText,
+              url: url.replace(/^https:\/\/[^/]+\//, '/'),
+              error,
+              attempt,
+              maxAttempts,
+            })
+          }
+
+          // Check if we should retry
+          if (attempt < maxAttempts && this.isRetryableError(null, response.status)) {
+            const delay = Math.min(1000 * Math.pow(2, attempt - 1), 10000) // Exponential backoff: 1s, 2s, 4s, max 10s
+            if (isProduction) {
+              console.log('[API Client] Retrying in', delay, 'ms...')
+            }
+            await this.sleep(delay)
+            continue
+          }
+
+          throw new ApiError(
+            error.message || `Request failed with status ${response.status}`,
+            response.status,
+            error.errors
+          )
+        }
+
+        if (isProduction) {
+          console.log('[API Client] Response:', {
+            status: response.status,
+            url: url.replace(/^https:\/\/[^/]+\//, '/'),
+            attempt,
+          })
+        }
+
+        return data as T
+
+      } catch (error) {
+        lastError = error
+
+        if (timeoutId) clearTimeout(timeoutId)
+
+        if (isProduction) {
+          console.error('[API Client] Request error:', {
+            error: error instanceof Error ? error.message : String(error),
+            name: error instanceof Error ? error.name : 'Unknown',
+            url: url.replace(/^https:\/\/[^/]+\//, '/'),
+            attempt,
+            maxAttempts,
+          })
+        }
+
+        // Check if we should retry
+        if (attempt < maxAttempts && this.isRetryableError(error)) {
+          const delay = Math.min(1000 * Math.pow(2, attempt - 1), 10000)
+          if (isProduction) {
+            console.log('[API Client] Retrying in', delay, 'ms...')
+          }
+          await this.sleep(delay)
+          continue
+        }
+
+        // If it's already an ApiError, re-throw
+        if (error instanceof ApiError) {
+          throw error
+        }
+
+        // Convert to ApiError
+        const message = error instanceof Error ? error.message : 'Network error'
+        const status = error instanceof DOMException && error.name === 'AbortError' ? 408 : 0
+        throw new ApiError(message, status)
+      }
     }
 
-    return data as T
+    // Should not reach here, but TypeScript needs it
+    throw lastError instanceof Error ? lastError : new Error('Request failed after retries')
   }
 
   async get<T>(endpoint: string, params?: Record<string, string>): Promise<T> {

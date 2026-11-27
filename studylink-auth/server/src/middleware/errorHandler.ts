@@ -53,13 +53,23 @@ export class ApiError extends Error {
 
 export function errorHandler(
   err: Error | AppError,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction
 ) {
-  // Log error in development
-  if (!isProduction) {
-    console.error('❌ Error:', err)
+  // Log error in development, and log 500+ errors in production for debugging
+  const statusCode = err instanceof ApiError || 'statusCode' in err ? (err as AppError).statusCode || 500 : 500
+  const shouldLog = !isProduction || statusCode >= 500
+
+  if (shouldLog) {
+    console.error('❌ Error:', {
+      message: err.message,
+      statusCode,
+      path: req.path,
+      method: req.method,
+      userId: req.user?.id,
+      stack: !isProduction ? err.stack : undefined,
+    })
   }
 
   // Zod validation errors

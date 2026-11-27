@@ -11,10 +11,30 @@ import { validateBody, validateParams } from '../middleware/validation'
 import { authenticate, authorize } from '../middleware/auth'
 import { ApiError } from '../middleware/errorHandler'
 import prisma from '../config/database'
+import { env } from '../config/env'
 import path from 'path'
 import fs from 'fs'
 
 const router = Router()
+
+/**
+ * Storage configuration
+ * - Local filesystem (default): works for development, but NOT persistent on Render
+ * - Supabase Storage: recommended for production (requires @supabase/supabase-js)
+ *
+ * Set UPLOAD_STORAGE=supabase and configure SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY
+ * to enable Supabase Storage. Otherwise, local filesystem is used (ephemeral on Render).
+ */
+const UPLOAD_STORAGE = process.env.UPLOAD_STORAGE || 'local' // 'local' | 'supabase'
+const SUPABASE_URL = process.env.SUPABASE_URL
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
+const SUPABASE_BUCKET = process.env.SUPABASE_BUCKET || 'profile-photos'
+
+// Local upload directory (ephemeral on Render)
+const uploadDir = path.join(process.cwd(), 'uploads')
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true })
+}
 
 // Validation schemas
 const updateProfileSchema = z.object({
@@ -52,12 +72,6 @@ const deleteAccountSchema = z.object({
 const profileParamsSchema = z.object({
   id: z.string().regex(/^\d+$/, 'Invalid user ID'),
 })
-
-// Multer configuration for profile photo uploads
-const uploadDir = path.join(process.cwd(), 'uploads')
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true })
-}
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
@@ -552,13 +566,19 @@ router.delete('/', authenticate, validateBody(deleteAccountSchema), asyncHandler
  * Get user dashboard statistics
  */
 router.get('/stats/summary', authenticate, asyncHandler(async (req, res) => {
+  const startTime = Date.now()
   const userId = parseInt(req.user!.id, 10)
+  const userRole = req.user!.role
+
+  console.log(`[DashboardStats] User ${userId} (${userRole}) requesting dashboard stats`)
+
   const user = await prisma.user.findUnique({
     where: { user_id: userId },
     select: { is_tutee: true, is_tutor: true },
   })
 
   if (!user) {
+    console.warn(`[DashboardStats] User ${userId} not found`)
     throw ApiError.notFound('User not found')
   }
 
@@ -626,8 +646,25 @@ router.get('/stats/summary', authenticate, asyncHandler(async (req, res) => {
         avgRating: avgRating._avg.rating || 0,
         totalReviews: avgRating._count.rating || 0,
       }
+    } else {
+      console.warn(`[DashboardStats] User ${userId} is tutor but has no tutor profile`)
+      stats.tutor = {
+        totalSessions: 0,
+        pendingRequests: 0,
+        acceptedSessions: 0,
+        completedSessions: 0,
+        totalEarnings: 0,
+        avgRating: 0,
+        totalReviews: 0,
+      }
     }
   }
+
+  const duration = Date.now() - startTime
+  console.log(`[DashboardStats] User ${userId} dashboard stats completed in ${duration}ms`, {
+    hasStudentStats: !!stats.student,
+    hasTutorStats: !!stats.tutor,
+  })
 
   res.json({ stats })
 }))
@@ -635,6 +672,7 @@ router.get('/stats/summary', authenticate, asyncHandler(async (req, res) => {
 /**
  * POST /api/profile/upload-photo
  * Upload profile picture
+ * Supports both local filesystem (dev) and Supabase Storage (production)
  */
 router.post('/upload-photo', authenticate, upload.single('photo'), asyncHandler(async (req, res) => {
   if (!req.file) {
@@ -643,8 +681,43 @@ router.post('/upload-photo', authenticate, upload.single('photo'), asyncHandler(
 
   const userId = parseInt(req.user!.id, 10)
 
-  // Generate public URL for the uploaded file
-  const fileUrl = `/uploads/${req.file.filename}`
+  let fileUrl: string
+
+  if (UPLOAD_STORAGE === 'supabase' && SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
+    // Upload to Supabase Storage
+    const { createClient } = await import('@supabase/supabase-js')
+    const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+
+    const ext = path.extname(req.file.originalname).toLowerCase()
+    const fileName = `${userId}/${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`
+    const filePath = `profile-photos/${fileName}`
+
+    const { error: uploadError } = await supabase.storage
+      .from(SUPABASE_BUCKET)
+      .upload(filePath, req.file.buffer, {
+        contentType: req.file.mimetype,
+        upsert: false,
+      })
+
+    if (uploadError) {
+      throw ApiError.internal('Failed to upload to Supabase Storage: ' + uploadError.message)
+    }
+
+    // Get public URL
+    const { data: { publicUrl } } = supabase.storage
+      .from(SUPABASE_BUCKET)
+      .getPublicUrl(filePath)
+
+    fileUrl = publicUrl
+  } else {
+    // Local filesystem (development default)
+    // NOTE: On Render, this is EPHEMERAL and will be lost on redeploy!
+    // For production, set UPLOAD_STORAGE=supabase and configure Supabase credentials.
+    const fileName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(req.file.originalname).toLowerCase()}`
+    const filePath = path.join(uploadDir, fileName)
+    fs.writeFileSync(filePath, req.file.buffer)
+    fileUrl = `/uploads/${fileName}`
+  }
 
   // Update user profile with photo URL
   const updatedProfile = await prisma.user_profiles.update({

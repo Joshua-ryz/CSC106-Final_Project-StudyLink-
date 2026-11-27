@@ -183,7 +183,11 @@ router.get('/', authenticate, authorize('tutor', 'both'), validateQuery(requestQ
  * Get dashboard stats for tutor
  */
 router.get('/stats/summary', authenticate, authorize('tutor', 'both'), asyncHandler(async (req, res) => {
+  const startTime = Date.now()
   const userId = parseInt(req.user!.id, 10)
+  const userRole = req.user!.role
+
+  console.log(`[TutorRequestStats] User ${userId} (${userRole}) requesting tutor request stats`)
 
   const tutorProfile = await prisma.tutorProfile.findUnique({
     where: { user_id: userId },
@@ -191,6 +195,7 @@ router.get('/stats/summary', authenticate, authorize('tutor', 'both'), asyncHand
   })
 
   if (!tutorProfile) {
+    console.warn(`[TutorRequestStats] User ${userId} has no tutor profile`)
     throw ApiError.notFound('Tutor profile not found')
   }
 
@@ -215,6 +220,14 @@ router.get('/stats/summary', authenticate, authorize('tutor', 'both'), asyncHand
       status: 'Accepted',
       preferred_date: { gte: new Date() },
     },
+  })
+
+  const duration = Date.now() - startTime
+  console.log(`[TutorRequestStats] User ${userId} tutor request stats completed in ${duration}ms`, {
+    pendingRequests,
+    acceptedSessions: upcomingSessions,
+    completedSessions: completedRequests,
+    declinedRequests,
   })
 
   res.json({

@@ -27,6 +27,9 @@ export { ErrorBoundary } from './ErrorBoundary'
 export { ProtectedRoute, PublicRoute } from './ProtectedRoute'
 export { RoleProtectedRoute } from './RoleProtectedRoute'
 
+// Context
+export { MobileDrawerProvider, useMobileDrawer } from '@/context/MobileDrawerContext'
+
 // Types re-export
 export type { SubjectCardProps } from './SubjectCard'
 export type { YearLevelSelectProps } from './YearLevelSelect'

@@ -15,10 +15,12 @@ import {
   ChevronDown,
   Check,
   BookOpen,
+  Menu,
 } from 'lucide-react'
 import { cn } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { useTheme } from '@/hooks/useTheme'
+import { useMobileDrawer } from '@/context/MobileDrawerContext'
 import {
   getNotifications,
   getUnreadCount,
@@ -32,6 +34,7 @@ import { useToast } from '@/components/ui/toaster'
 
 export function Topbar() {
   const { user, logout } = useAuth()
+  const { openDrawer } = useMobileDrawer()
   const { theme, resolvedTheme, toggleTheme } = useTheme()
   const navigate = useNavigate()
   const { toast } = useToast()
@@ -144,16 +147,38 @@ export function Topbar() {
   return (
     <header className="sticky top-0 z-50 bg-sl-bg-card border-b border-sl-border w-full safe-top">
       <div className="flex items-center justify-between h-16 px-3 sm:px-4 lg:px-6 w-full">
-        {/* Left side - Logo on mobile, empty spacer on desktop */}
-        <Link
-          to="/dashboard"
-          className="lg:hidden flex items-center gap-2 text-sl-text-primary hover:text-sl-accent-primary transition-colors min-w-0 flex-1"
-          aria-label="StudyLink Home"
-        >
-          <BookOpen className="w-5 h-5 text-sl-accent-primary flex-shrink-0" />
-          <span className="font-semibold text-base sm:text-lg truncate">StudyLink</span>
-        </Link>
-        <div className="hidden lg:flex-1" />
+        {/* Left side - Mobile menu button + Logo */}
+        <div className="flex items-center gap-2 min-w-0">
+          {/* Mobile menu button - only visible on mobile */}
+          <button
+            type="button"
+            className="lg:hidden flex items-center justify-center w-10 h-10 rounded-xl text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors min-h-[44px] min-w-[44px]"
+            onClick={openDrawer}
+            aria-label="Open menu"
+            aria-expanded="false"
+            aria-controls="mobile-sidebar"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+          {/* Logo - hidden on mobile when menu button is present, shown on desktop */}
+          <Link
+            to="/dashboard"
+            className="flex items-center gap-2 text-sl-text-primary hover:text-sl-accent-primary transition-colors min-w-0 lg:hidden"
+            aria-label="StudyLink Home"
+          >
+            <BookOpen className="w-5 h-5 text-sl-accent-primary flex-shrink-0" />
+            <span className="font-semibold text-base sm:text-lg truncate">StudyLink</span>
+          </Link>
+          {/* Desktop logo */}
+          <Link
+            to="/dashboard"
+            className="hidden lg:flex items-center gap-2 text-sl-text-primary hover:text-sl-accent-primary transition-colors"
+            aria-label="StudyLink Home"
+          >
+            <BookOpen className="w-5 h-5 text-sl-accent-primary flex-shrink-0" />
+            <span className="font-bold text-xl">StudyLink</span>
+          </Link>
+        </div>
 
         {/* Center - empty on desktop (notifications moved to right) */}
         <div className="hidden lg:flex lg:flex-1" />

@@ -17,13 +17,13 @@ import {
   User,
   ChevronLeft,
   ChevronRight,
-  Menu,
   X,
   MessageSquare,
 } from 'lucide-react'
 import { cn } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { getConversationsUnreadCount } from '@/services/conversationService'
+import { useMobileDrawer } from '@/context/MobileDrawerContext'
 
 import { UserRole } from '@/types/auth'
 
@@ -94,8 +94,8 @@ const navItems: NavItem[] = [
 export function Sidebar() {
   const { user } = useAuth()
   const location = useLocation()
+  const { isOpen: mobileOpen, closeDrawer } = useMobileDrawer()
   const [collapsed, setCollapsed] = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
   const [unreadMessages, setUnreadMessages] = useState(0)
 
   const userRole: UserRole = user?.role || 'seeker'
@@ -112,7 +112,7 @@ export function Sidebar() {
 
   // Close mobile drawer on route change
   useEffect(() => {
-    setMobileOpen(false)
+    closeDrawer()
   }, [location.pathname])
 
   // Prevent collapsed state from affecting mobile drawer
@@ -132,20 +132,11 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Mobile menu button - only visible on mobile */}
-      <button
-        className="lg:hidden fixed top-4 left-4 z-60 btn-primary p-2"
-        onClick={() => setMobileOpen(true)}
-        aria-label="Open menu"
-      >
-        <Menu className="w-5 h-5" />
-      </button>
-
       {/* Mobile overlay backdrop */}
       {mobileOpen && (
         <div
           className="lg:hidden fixed inset-0 bg-black/50 z-40"
-          onClick={() => setMobileOpen(false)}
+          onClick={() => closeDrawer()}
           aria-hidden="true"
         />
       )}
@@ -251,7 +242,7 @@ export function Sidebar() {
         >
           {/* Drawer Header */}
           <div className="flex items-center justify-between h-16 px-4 border-b border-sl-border">
-            <Link to="/dashboard" className="flex items-center gap-2" aria-label="StudyLink Dashboard" onClick={() => setMobileOpen(false)}>
+            <Link to="/dashboard" className="flex items-center gap-2" aria-label="StudyLink Dashboard" onClick={() => closeDrawer()}>
               <div className="w-8 h-8 rounded-xl bg-sl-accent-primary flex items-center justify-center">
                 <BookOpen className="w-5 h-5 text-white" />
               </div>
@@ -259,7 +250,7 @@ export function Sidebar() {
             </Link>
             <button
               className="p-1.5 rounded-lg text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors"
-              onClick={() => setMobileOpen(false)}
+              onClick={() => closeDrawer()}
               aria-label="Close menu"
             >
               <X className="w-5 h-5" />
@@ -283,7 +274,7 @@ export function Sidebar() {
                       : 'text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary'
                   )}
                   aria-current={isActive ? 'page' : undefined}
-                  onClick={() => setMobileOpen(false)}
+                  onClick={() => closeDrawer()}
                 >
                   <span className="flex-shrink-0 relative w-5 h-5">
                     {item.icon}

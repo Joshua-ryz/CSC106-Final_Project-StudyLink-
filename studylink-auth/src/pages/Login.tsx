@@ -19,6 +19,7 @@ import {
   AuthLayout,
   InputField,
   Button,
+  AuthTabs,
 } from '@/components'
 
 export function Login() {
@@ -87,6 +88,8 @@ export function Login() {
             Sign in to your StudyLink account to continue
           </p>
         </div>
+
+        <AuthTabs />
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 sm:space-y-5" noValidate>
           <InputField

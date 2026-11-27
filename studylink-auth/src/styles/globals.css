@@ -267,8 +267,10 @@
 
 @layer components {
   .auth_container {
-    @apply min-h-screen w-full flex relative;
+    @apply min-h-screen w-full flex flex-col lg:flex-row relative;
     background: linear-gradient(135deg, #0B0D12 0%, #11141C 50%, #171B25 100%);
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   .auth_container::before {
@@ -286,12 +288,13 @@
   }
 
   .brand_panel {
-    @apply hidden lg:flex lg:w-1/2 flex-col items-center justify-center p-12 relative min-h-screen;
-    /* Background and effects moved to .auth_container so they span full page height */
+    @apply lg:w-1/2 lg:flex lg:min-h-screen lg:flex-col lg:items-center lg:justify-center lg:p-12 lg:relative;
+    /* Mobile styles handled in component via Tailwind classes */
   }
 
   .form_panel {
-    @apply lg:w-1/2 flex items-center justify-center p-8 lg:p-12 min-h-screen;
+    @apply w-full lg:w-1/2 flex items-center justify-center p-4 lg:p-8 lg:p-12 min-h-screen;
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   .illustration_container {
@@ -315,11 +318,8 @@
   }
 }
 
+/* Mobile-first responsive adjustments for auth pages */
 @media (max-width: 1024px) {
-  .brand_panel {
-    @apply hidden;
-  }
-
   .form_panel {
     @apply lg:w-full;
   }

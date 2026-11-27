@@ -16,6 +16,7 @@ import {
   AuthLayout,
   InputField,
   Button,
+  AuthTabs,
 } from '@/components'
 
 export function ForgotPassword() {
@@ -80,6 +81,8 @@ export function ForgotPassword() {
             </p>
           </div>
 
+          <AuthTabs />
+
           <div className="mb-6 sm:mb-8 p-3 sm:p-4 bg-sl-bg-input/50 border border-sl-border/50 rounded-xl animate-in slide-up">
             <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-sm">
               <AlertCircle className="w-5 h-5 text-sl-accent-secondary flex-shrink-0" aria-hidden="true" />
@@ -123,6 +126,8 @@ export function ForgotPassword() {
             Enter your CSU email address and we'll send you a link to reset your password.
           </p>
         </div>
+
+        <AuthTabs />
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 sm:space-y-5" noValidate>
           <InputField

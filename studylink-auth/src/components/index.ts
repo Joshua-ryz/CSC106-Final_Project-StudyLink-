@@ -8,6 +8,7 @@ export { ToastProvider, useToast } from './ui/toaster'
 
 // Auth Components
 export { AuthLayout } from './AuthLayout'
+export { AuthTabs } from './AuthTabs'
 export { BrandPanel } from './BrandPanel'
 export { FormInput } from './FormInput'
 export { PasswordInput } from './PasswordInput'

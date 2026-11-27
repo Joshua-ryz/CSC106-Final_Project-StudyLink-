@@ -39,6 +39,7 @@ import {
   ExpertiseSelector,
   CollegeSelector,
   Button,
+  AuthTabs,
 } from '@/components'
 import { cn } from '@/utils'
 
@@ -687,6 +688,8 @@ export function SignUp() {
             Step {currentStep} of {steps.length}: {steps[currentStep - 1].description}
           </p>
         </div>
+
+        <AuthTabs />
 
         <form onSubmit={handleSubmit(onSubmit, onSubmitError)} className="space-y-4 sm:space-y-5" noValidate>
           {renderStepContent()}

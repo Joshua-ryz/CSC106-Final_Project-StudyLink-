@@ -572,101 +572,131 @@ router.get('/stats/summary', authenticate, asyncHandler(async (req, res) => {
 
   console.log(`[DashboardStats] User ${userId} (${userRole}) requesting dashboard stats`)
 
-  const user = await prisma.user.findUnique({
-    where: { user_id: userId },
-    select: { is_tutee: true, is_tutor: true },
-  })
-
-  if (!user) {
-    console.warn(`[DashboardStats] User ${userId} not found`)
-    throw ApiError.notFound('User not found')
-  }
-
-  const stats: any = {}
-
-  if (user.is_tutee) {
-    const [
-      totalSessions,
-      upcomingSessions,
-      completedSessions,
-      pendingRequests,
-    ] = await Promise.all([
-      prisma.tutoring_requests.count({ where: { student_id: userId } }),
-      prisma.tutoring_requests.count({
-        where: {
-          student_id: userId,
-          status: { in: ['Pending', 'Accepted'] },
-          preferred_date: { gte: new Date() },
-        },
-      }),
-      prisma.tutoring_requests.count({ where: { student_id: userId, status: 'Completed' } }),
-      prisma.tutoring_requests.count({ where: { student_id: userId, status: 'Pending' } }),
-    ])
-
-    stats.student = {
-      totalSessions,
-      upcomingSessions,
-      completedSessions,
-      pendingRequests,
-    }
-  }
-
-  if (user.is_tutor) {
-    // Get tutor profile ID
-    const tutorProfile = await prisma.tutorProfile.findUnique({
+  try {
+    const user = await prisma.user.findUnique({
       where: { user_id: userId },
-      select: { tutor_profile_id: true },
+      select: { is_tutee: true, is_tutor: true },
     })
 
-    if (tutorProfile) {
+    if (!user) {
+      console.warn(`[DashboardStats] User ${userId} not found`)
+      throw ApiError.notFound('User not found')
+    }
+
+    const stats: any = {}
+
+    if (user.is_tutee) {
       const [
         totalSessions,
-        pendingRequests,
-        acceptedSessions,
+        upcomingSessions,
         completedSessions,
-        avgRating,
+        pendingRequests,
       ] = await Promise.all([
-        prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id } }),
-        prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id, status: 'Pending' } }),
-        prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id, status: 'Accepted' } }),
-        prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id, status: 'Completed' } }),
-        prisma.reviews.aggregate({
-          where: { tutor_profile_id: tutorProfile.tutor_profile_id },
-          _avg: { rating: true },
-          _count: { rating: true },
+        prisma.tutoring_requests.count({ where: { student_id: userId } }),
+        prisma.tutoring_requests.count({
+          where: {
+            student_id: userId,
+            status: { in: ['Pending', 'Accepted'] },
+            preferred_date: { gte: new Date() },
+          },
         }),
+        prisma.tutoring_requests.count({ where: { student_id: userId, status: 'Completed' } }),
+        prisma.tutoring_requests.count({ where: { student_id: userId, status: 'Pending' } }),
       ])
 
-      stats.tutor = {
+      stats.student = {
         totalSessions,
-        pendingRequests,
-        acceptedSessions,
+        upcomingSessions,
         completedSessions,
-        totalEarnings: 0,
-        avgRating: avgRating._avg.rating || 0,
-        totalReviews: avgRating._count.rating || 0,
-      }
-    } else {
-      console.warn(`[DashboardStats] User ${userId} is tutor but has no tutor profile`)
-      stats.tutor = {
-        totalSessions: 0,
-        pendingRequests: 0,
-        acceptedSessions: 0,
-        completedSessions: 0,
-        totalEarnings: 0,
-        avgRating: 0,
-        totalReviews: 0,
+        pendingRequests,
       }
     }
+
+    if (user.is_tutor) {
+      // Get tutor profile ID
+      const tutorProfile = await prisma.tutorProfile.findUnique({
+        where: { user_id: userId },
+        select: { tutor_profile_id: true },
+      })
+
+      if (tutorProfile) {
+        const [
+          totalSessions,
+          pendingRequests,
+          acceptedSessions,
+          completedSessions,
+          avgRating,
+        ] = await Promise.all([
+          prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id } }),
+          prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id, status: 'Pending' } }),
+          prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id, status: 'Accepted' } }),
+          prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id, status: 'Completed' } }),
+          prisma.reviews.aggregate({
+            where: { tutor_profile_id: tutorProfile.tutor_profile_id },
+            _avg: { rating: true },
+            _count: { rating: true },
+          }),
+        ])
+
+        stats.tutor = {
+          totalSessions,
+          pendingRequests,
+          acceptedSessions,
+          completedSessions,
+          totalEarnings: 0,
+          avgRating: avgRating._avg.rating || 0,
+          totalReviews: avgRating._count.rating || 0,
+        }
+      } else {
+        console.warn(`[DashboardStats] User ${userId} is tutor but has no tutor profile`)
+        stats.tutor = {
+          totalSessions: 0,
+          pendingRequests: 0,
+          acceptedSessions: 0,
+          completedSessions: 0,
+          totalEarnings: 0,
+          avgRating: 0,
+          totalReviews: 0,
+        }
+      }
+    }
+
+    const duration = Date.now() - startTime
+    console.log(`[DashboardStats] User ${userId} dashboard stats completed in ${duration}ms`, {
+      hasStudentStats: !!stats.student,
+      hasTutorStats: !!stats.tutor,
+    })
+
+    res.json({ stats })
+  } catch (error) {
+    // Log the real error for debugging
+    console.error('[DashboardStats] Error:', {
+      route: '/api/profile/stats/summary',
+      userId,
+      error: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
+    })
+    // Return safe fallback instead of 500
+    res.json({
+      stats: {
+        student: userRole === 'seeker' || userRole === 'both' ? {
+          totalSessions: 0,
+          upcomingSessions: 0,
+          completedSessions: 0,
+          pendingRequests: 0,
+        } : undefined,
+        tutor: userRole === 'tutor' || userRole === 'both' ? {
+          totalSessions: 0,
+          pendingRequests: 0,
+          acceptedSessions: 0,
+          completedSessions: 0,
+          totalEarnings: 0,
+          avgRating: 0,
+          totalReviews: 0,
+        } : undefined,
+      },
+    })
   }
-
-  const duration = Date.now() - startTime
-  console.log(`[DashboardStats] User ${userId} dashboard stats completed in ${duration}ms`, {
-    hasStudentStats: !!stats.student,
-    hasTutorStats: !!stats.tutor,
-  })
-
-  res.json({ stats })
 }))
 
 /**

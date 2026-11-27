@@ -87,15 +87,28 @@ router.get('/', authenticate, validateQuery(notificationQuerySchema), asyncHandl
 /**
  * GET /api/notifications/unread-count
  * Get just the unread count (for badge)
+ * Non-critical endpoint - fails quietly with 0 count
  */
 router.get('/unread-count', authenticate, asyncHandler(async (req, res) => {
   const userId = parseInt(req.user!.id, 10)
 
-  const unreadCount = await prisma.notifications.count({
-    where: { user_id: userId, is_read: false },
-  })
+  try {
+    const unreadCount = await prisma.notifications.count({
+      where: { user_id: userId, is_read: false },
+    })
 
-  res.json({ unreadCount })
+    res.json({ unreadCount })
+  } catch (error) {
+    // Log the real error for debugging but return safe default
+    console.error('[Notifications] Unread count error:', {
+      route: '/api/notifications/unread-count',
+      userId,
+      error: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
+    })
+    // Non-critical widget: return 0 instead of 500
+    res.json({ unreadCount: 0 })
+  }
 }))
 
 /**

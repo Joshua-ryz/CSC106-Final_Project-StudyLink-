@@ -110,72 +110,92 @@ router.get('/', authenticate, authorize('tutor', 'both'), validateQuery(requestQ
 
   const skip = (Number(page) - 1) * Number(limit)
 
-  // Get tutor profile ID
-  const tutorProfile = await prisma.tutorProfile.findUnique({
-    where: { user_id: userId },
-    select: { tutor_profile_id: true },
-  })
+  try {
+    // Get tutor profile ID
+    const tutorProfile = await prisma.tutorProfile.findUnique({
+      where: { user_id: userId },
+      select: { tutor_profile_id: true },
+    })
 
-  if (!tutorProfile) {
-    throw ApiError.notFound('Tutor profile not found')
-  }
+    if (!tutorProfile) {
+      throw ApiError.notFound('Tutor profile not found')
+    }
 
-  // Build where clause
-  const where: any = {
-    tutor_profile_id: tutorProfile.tutor_profile_id,
-  }
+    // Build where clause
+    const where: any = {
+      tutor_profile_id: tutorProfile.tutor_profile_id,
+    }
 
-  if (status && status !== 'all') {
-    where.status = status
-  }
+    if (status && status !== 'all') {
+      where.status = status
+    }
 
-  if (subject) {
-    where.subjects = {
-      subject_name: { equals: subject, mode: 'insensitive' },
+    if (subject) {
+      where.subjects = {
+        subject_name: { equals: subject, mode: 'insensitive' },
+      }
+    }
+
+    if (startDate || endDate) {
+      where.preferred_date = {}
+      if (startDate) where.preferred_date.gte = new Date(startDate as string)
+      if (endDate) where.preferred_date.lte = new Date(endDate as string)
+    }
+
+    const [requests, total] = await Promise.all([
+      prisma.tutoring_requests.findMany({
+        where,
+        skip,
+        take: Number(limit),
+        orderBy: [
+          { status: 'asc' }, // Pending first
+          { preferred_date: 'asc' },
+          { preferred_start_time: 'asc' },
+        ],
+        include: {
+          users: {
+            select: {
+              user_id: true,
+              email: true,
+              user_profiles: { select: { first_name: true, last_name: true, program: true, year_level: true } }
+            }
+          },
+          subjects: { select: { subject_name: true } },
+        },
+      }),
+      prisma.tutoring_requests.count({ where }),
+    ])
+
+    const requestList = requests.map(convertRequestToTutorRequest)
+
+    res.json({
+      data: requestList,
+      pagination: {
+        page: Number(page),
+        limit: Number(limit),
+        total,
+        totalPages: Math.ceil(total / Number(limit)),
+      },
+    })
+  } catch (error) {
+    // Log the real error for debugging
+    console.error('[TutorRequests] List error:', {
+      route: '/api/tutor-requests',
+      userId,
+      error: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
+    })
+    // Non-critical widget (Dashboard only fetches 5 pending): return empty array
+    if (status === 'Pending' && Number(limit) <= 5) {
+      res.json({
+        data: [],
+        pagination: { page: Number(page), limit: Number(limit), total: 0, totalPages: 0 },
+      })
+    } else {
+      // For other uses, propagate the error
+      throw error
     }
   }
-
-  if (startDate || endDate) {
-    where.preferred_date = {}
-    if (startDate) where.preferred_date.gte = new Date(startDate as string)
-    if (endDate) where.preferred_date.lte = new Date(endDate as string)
-  }
-
-  const [requests, total] = await Promise.all([
-    prisma.tutoring_requests.findMany({
-      where,
-      skip,
-      take: Number(limit),
-      orderBy: [
-        { status: 'asc' }, // Pending first
-        { preferred_date: 'asc' },
-        { preferred_start_time: 'asc' },
-      ],
-      include: {
-        users: {
-          select: {
-            user_id: true,
-            email: true,
-            user_profiles: { select: { first_name: true, last_name: true, program: true, year_level: true } }
-          }
-        },
-        subjects: { select: { subject_name: true } },
-      },
-    }),
-    prisma.tutoring_requests.count({ where }),
-  ])
-
-  const requestList = requests.map(convertRequestToTutorRequest)
-
-  res.json({
-    data: requestList,
-    pagination: {
-      page: Number(page),
-      limit: Number(limit),
-      total,
-      totalPages: Math.ceil(total / Number(limit)),
-    },
-  })
 }))
 
 /**

@@ -18,39 +18,47 @@ interface ToastProps {
 function Toast({ title, description, variant = 'default', onClose }: ToastProps) {
   const variants = {
     default: 'bg-sl-bg-card border-sl-border',
-    success: 'bg-sl-success/10 border-sl-success/30',
-    error: 'bg-sl-error/10 border-sl-error/30',
-    warning: 'bg-yellow-500/10 border-yellow-500/30',
+    success: 'bg-sl-success border-sl-success',
+    error: 'bg-sl-error border-sl-error',
+    warning: 'bg-yellow-500 border-yellow-500',
   }
 
   const icons = {
     default: <svg className="w-5 h-5 text-sl-accent-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>,
-    success: <svg className="w-5 h-5 text-sl-success" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>,
-    error: <svg className="w-5 h-5 text-sl-error" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>,
-    warning: <svg className="w-5 h-5 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>,
+    success: <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>,
+    error: <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>,
+    warning: <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>,
+  }
+
+  const textColors = {
+    default: 'text-sl-text-primary',
+    success: 'text-white',
+    error: 'text-white',
+    warning: 'text-white',
   }
 
   return (
     <div
       className={cn(
-        'fixed lg:top-4 lg:right-4 top-auto right-auto bottom-4 left-1/2 -translate-x-1/2 lg:translate-x-0 lg:-translate-y-0 z-40 flex items-start gap-3 w-full max-w-sm lg:max-w-sm px-4 lg:px-0 py-3 lg:py-4 rounded-xl border shadow-lg animate-in slide-down',
-        variants[variant]
+        'flex items-start gap-3 w-full max-w-[calc(100vw-32px)] lg:max-w-sm px-0 py-3 lg:py-4 rounded-xl border shadow-lg animate-in slide-down',
+        variants[variant],
+        textColors[variant]
       )}
       role="alert"
     >
       <div className="flex-shrink-0 mt-0.5">{icons[variant]}</div>
       <div className="flex-1 min-w-0">
-        <p className="font-semibold text-sl-text-primary">{title}</p>
+        <p className="font-semibold">{title}</p>
         {description && (
-          <p className="mt-1 text-sm text-sl-text-secondary">{description}</p>
+          <p className="mt-1 text-sm opacity-90">{description}</p>
         )}
       </div>
       <button
         onClick={onClose}
-        className="flex-shrink-0 p-1 rounded-lg text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-input transition-colors"
+        className="flex-shrink-0 p-1 rounded-lg opacity-70 hover:opacity-100 transition-opacity"
         aria-label="Dismiss"
       >
-        <X className="w-4 h-4" />
+        <X className="w-4 w-4" />
       </button>
     </div>
   )
@@ -63,7 +71,7 @@ interface ToasterProps {
 
 export function Toaster({ toasts, onClose }: ToasterProps) {
   return (
-    <div className="pointer-events-none fixed inset-0 z-40 lg:top-4 lg:right-4 lg:bottom-auto lg:left-auto lg:inset-auto flex flex-col gap-2 lg:items-end">
+    <div className="pointer-events-none fixed top-16 left-4 right-4 lg:top-4 lg:right-4 lg:left-auto lg:right-4 lg:bottom-auto z-40 flex flex-col gap-2 lg:items-end">
       {toasts.map((toast) => (
         <div key={toast.id} className="pointer-events-auto w-full lg:w-auto">
           <Toast {...toast} onClose={() => onClose(toast.id)} />

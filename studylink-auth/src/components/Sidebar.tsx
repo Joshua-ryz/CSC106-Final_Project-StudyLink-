@@ -110,12 +110,6 @@ export function Sidebar() {
     }
   }, [user])
 
-  // Set CSS custom property for sidebar width (desktop only)
-  useEffect(() => {
-    const width = collapsed ? "4rem" : "16rem"
-    document.documentElement.style.setProperty("--sidebar-width", width)
-  }, [collapsed])
-
   // Close mobile drawer on route change
   useEffect(() => {
     setMobileOpen(false)
@@ -140,7 +134,7 @@ export function Sidebar() {
     <>
       {/* Mobile menu button - only visible on mobile */}
       <button
-        className="lg:hidden fixed top-4 left-4 z-50 btn-primary p-2"
+        className="lg:hidden fixed top-4 left-4 z-60 btn-primary p-2"
         onClick={() => setMobileOpen(true)}
         aria-label="Open menu"
       >
@@ -251,7 +245,7 @@ export function Sidebar() {
       {/* Mobile Drawer - Overlay on mobile */}
       {mobileOpen && (
         <aside
-          className="lg:hidden fixed inset-y-0 left-0 z-50 w-[85vw] max-w-[320px] bg-sl-bg-card border-r border-sl-border flex flex-col animate-in slide-in-from-left"
+          className="lg:hidden fixed inset-y-0 left-0 z-60 w-[85vw] max-w-[320px] bg-sl-bg-card border-r border-sl-border flex flex-col animate-in slide-in-from-left"
           aria-label="Mobile navigation"
           role="dialog"
         >

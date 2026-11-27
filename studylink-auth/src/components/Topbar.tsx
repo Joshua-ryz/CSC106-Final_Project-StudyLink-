@@ -142,8 +142,8 @@ export function Topbar() {
   const themeIcon = resolvedTheme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />
 
   return (
-    <header className="sticky top-0 z-30 bg-sl-bg-card/80 backdrop-blur-lg border-b border-sl-border w-full safe-top">
-      <div className="flex items-center justify-between h-16 px-3 sm:px-4 lg:px-6 w-full max-w-full">
+    <header className="sticky top-0 z-50 bg-sl-bg-card border-b border-sl-border w-full safe-top">
+      <div className="flex items-center justify-between h-16 px-3 sm:px-4 lg:px-6 w-full">
         {/* Left side - Logo on mobile, empty spacer on desktop */}
         <Link
           to="/dashboard"
@@ -184,7 +184,7 @@ export function Topbar() {
             </button>
 
             {showNotifications && (
-              <div className="absolute right-0 mt-2 w-80 sm:max-w-[calc(100vw-2rem)] max-w-[calc(100vw-1.5rem)] bg-sl-bg-card border border-sl-border rounded-xl shadow-card overflow-hidden animate-in slide-down">
+              <div className="absolute right-0 mt-2 w-full sm:w-80 max-w-[calc(100vw-1rem)] bg-sl-bg-card border border-sl-border rounded-xl shadow-card overflow-hidden animate-in slide-down">
                 <div className="p-4 border-b border-sl-border flex items-center justify-between">
                   <h3 className="font-semibold text-sl-text-primary">Notifications</h3>
                   {unreadCount > 0 && (
@@ -301,7 +301,7 @@ export function Topbar() {
             </button>
 
             {showUserMenu && (
-              <div className="absolute right-0 mt-2 w-56 sm:max-w-[calc(100vw-2rem)] max-w-[calc(100vw-1.5rem)] bg-sl-bg-card border border-sl-border rounded-xl shadow-card overflow-hidden animate-in slide-down">
+              <div className="absolute right-0 mt-2 w-full sm:w-56 max-w-[calc(100vw-1rem)] bg-sl-bg-card border border-sl-border rounded-xl shadow-card overflow-hidden animate-in slide-down">
                 <div className="p-3 border-b border-sl-border">
                   <p className="font-medium text-sl-text-primary">{user?.fullName}</p>
                   <p className="text-sm text-sl-text-secondary">{user?.email}</p>

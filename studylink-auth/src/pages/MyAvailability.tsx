@@ -172,19 +172,19 @@ export function MyAvailability() {
   }
 
   return (
-    <div className="space-y-6 animate-in slide-up">
+    <div className="space-y-4 sm:space-y-6 animate-in slide-up">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-sl-text-primary">My Availability</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-sl-text-primary">My Availability</h1>
           <p className="text-sl-text-secondary mt-1">Set your weekly availability for tutoring sessions</p>
         </div>
-        <div className="flex gap-3">
-          <Button variant="secondary" onClick={handleReset} disabled={saving || !hasChanges}>
+        <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 w-full sm:w-auto">
+          <Button variant="secondary" onClick={handleReset} disabled={saving || !hasChanges} className="w-full sm:w-auto min-h-[44px]">
             <RotateCcw className="w-4 h-4 mr-2" />
             Reset
           </Button>
-          <Button variant="primary" onClick={handleSave} disabled={saving || !hasChanges} loading={saving}>
+          <Button variant="primary" onClick={handleSave} disabled={saving || !hasChanges} loading={saving} className="w-full sm:w-auto min-h-[44px]">
             <Save className="w-4 h-4 mr-2" />
             Save Changes
           </Button>
@@ -192,46 +192,46 @@ export function MyAvailability() {
       </div>
 
       {/* Summary Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center">
-                <Calendar className="w-6 h-6 text-sl-accent-primary" />
+          <CardContent className="p-3 sm:p-4">
+            <div className="flex items-center gap-3 sm:gap-4">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center flex-shrink-0">
+                <Calendar className="w-5 h-5 sm:w-6 sm:h-6 text-sl-accent-primary" />
               </div>
               <div>
-                <p className="text-2xl font-bold text-sl-text-primary">{getActiveSlotsCount()}</p>
-                <p className="text-sm text-sl-text-secondary">Available Slots</p>
+                <p className="text-xl sm:text-2xl font-bold text-sl-text-primary">{getActiveSlotsCount()}</p>
+                <p className="text-xs sm:text-sm text-sl-text-secondary">Available Slots</p>
               </div>
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-sl-success/20 flex items-center justify-center">
-                <CheckCircle className="w-6 h-6 text-sl-success" />
+          <CardContent className="p-3 sm:p-4">
+            <div className="flex items-center gap-3 sm:gap-4">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-sl-success/20 flex items-center justify-center flex-shrink-0">
+                <CheckCircle className="w-5 h-5 sm:w-6 sm:h-6 text-sl-success" />
               </div>
               <div>
-                <p className="text-2xl font-bold text-sl-text-primary">
+                <p className="text-xl sm:text-2xl font-bold text-sl-text-primary">
                   {days.filter((d) => availability[d]?.morning || availability[d]?.afternoon || availability[d]?.evening).length}
                 </p>
-                <p className="text-sm text-sl-text-secondary">Active Days</p>
+                <p className="text-xs sm:text-sm text-sl-text-secondary">Active Days</p>
               </div>
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-sl-warning/20 flex items-center justify-center">
-                <AlertCircle className="w-6 h-6 text-sl-warning" />
+          <CardContent className="p-3 sm:p-4">
+            <div className="flex items-center gap-3 sm:gap-4">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-sl-warning/20 flex items-center justify-center flex-shrink-0">
+                <AlertCircle className="w-5 h-5 sm:w-6 sm:h-6 text-sl-warning" />
               </div>
               <div>
-                <p className="text-2xl font-bold text-sl-text-primary">
+                <p className="text-xl sm:text-2xl font-bold text-sl-text-primary">
                   {hasChanges ? 'Unsaved' : 'Saved'}
                 </p>
-                <p className="text-sm text-sl-text-secondary">Status</p>
+                <p className="text-xs sm:text-sm text-sl-text-secondary">Status</p>
               </div>
             </div>
           </CardContent>
@@ -240,8 +240,8 @@ export function MyAvailability() {
 
       {/* Legend */}
       <Card>
-        <CardContent className="p-4">
-          <div className="flex flex-wrap items-center gap-4 text-sm">
+        <CardContent className="p-3 sm:p-4">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm">
             <span className="font-medium text-sl-text-secondary">Legend:</span>
             <Badge variant="success" className="gap-1.5">
               <div className="w-3 h-3 rounded bg-sl-success" />
@@ -263,24 +263,24 @@ export function MyAvailability() {
       <Card>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
-            <table className="w-full" role="grid">
+            <table className="w-full min-w-[600px]" role="grid">
               <thead>
                 <tr className="border-b border-sl-border">
-                  <th className="w-32 p-3 text-left font-medium text-sl-text-secondary">Time Slot</th>
+                  <th className="w-28 sm:w-32 px-2 sm:px-3 py-2 sm:py-3 text-left font-medium text-sl-text-secondary">Time Slot</th>
                   {days.map((day, dayIndex) => (
                     <th
                       key={day}
                       className={cn(
-                        'p-3 text-center font-medium text-sl-text-primary',
+                        'px-2 sm:px-3 py-2 sm:py-3 text-center font-medium text-sl-text-primary',
                         isToday(day) && 'bg-sl-accent-primary/5'
                       )}
                       scope="col"
                     >
                       <div className={cn('flex flex-col items-center gap-1', isToday(day) && 'text-sl-accent-primary')}>
-                        <span className="font-semibold">{dayLabels[dayIndex]}</span>
-                        <span className="text-xs text-sl-text-muted">{dayFullLabels[dayIndex]}</span>
+                        <span className="font-semibold text-sm">{dayLabels[dayIndex]}</span>
+                        <span className="text-[10px] sm:text-xs text-sl-text-muted">{dayFullLabels[dayIndex]}</span>
                         {isToday(day) && (
-                          <Badge variant="outline" className="mt-1 px-2 py-0.5 text-[10px]">
+                          <Badge variant="outline" className="mt-1 px-1.5 py-0.5 text-[9px] sm:text-[10px]">
                             Today
                           </Badge>
                         )}
@@ -292,24 +292,24 @@ export function MyAvailability() {
               <tbody>
                 {slots.map((slot: { id: 'morning' | 'afternoon' | 'evening'; label: string; icon: React.ReactNode; time: string }) => (
                   <tr key={slot.id} className="border-b border-sl-border/50 last:border-0">
-                    <th className="w-32 p-3 text-left font-medium text-sl-text-secondary" scope="row">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-sl-bg-input flex items-center justify-center text-sl-text-muted">
+                    <th className="w-28 sm:w-32 px-2 sm:px-3 py-2 sm:py-3 text-left font-medium text-sl-text-secondary" scope="row">
+                      <div className="flex items-center gap-2 sm:gap-3">
+                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-sl-bg-input flex items-center justify-center text-sl-text-muted flex-shrink-0">
                           {slot.icon}
                         </div>
-                        <div>
-                          <div className="font-medium text-sl-text-primary">{slot.label}</div>
+                        <div className="hidden sm:block">
+                          <div className="font-medium text-sl-text-primary text-sm">{slot.label}</div>
                           <div className="text-xs text-sl-text-muted">{slot.time}</div>
                         </div>
                       </div>
                     </th>
                     {days.map((day) => (
-                      <td key={`${day}-${slot.id}`} className="p-2 text-center">
+                      <td key={`${day}-${slot.id}`} className="px-1 sm:px-2 py-2 text-center">
                         <button
                           type="button"
                           onClick={() => toggleSlot(day, slot.id)}
                           className={cn(
-                            'w-full h-10 rounded-xl transition-all duration-200',
+                            'w-full h-9 sm:h-10 rounded-xl transition-all duration-200 min-w-[44px]',
                             'focus:outline-none focus:ring-2 focus:ring-sl-accent-primary focus:ring-offset-2 focus:ring-offset-sl-bg-main',
                             availability[day]?.[slot.id]
                               ? 'bg-sl-success/20 hover:bg-sl-success/30 border border-sl-success/30'
@@ -320,9 +320,9 @@ export function MyAvailability() {
                           aria-pressed={availability[day]?.[slot.id] || false}
                         >
                           {availability[day]?.[slot.id] ? (
-                            <CheckCircle className="w-5 h-5 text-sl-success mx-auto" />
+                            <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5 text-sl-success mx-auto" />
                           ) : (
-                            <XCircle className="w-5 h-5 text-sl-border mx-auto" />
+                            <XCircle className="w-4 h-4 sm:w-5 sm:h-5 text-sl-border mx-auto" />
                           )}
                         </button>
                       </td>
@@ -337,21 +337,21 @@ export function MyAvailability() {
 
       {/* Quick Actions */}
       <Card>
-        <CardHeader>
+        <CardHeader className="p-3 sm:p-4 sm:pb-0">
           <CardTitle className="flex items-center gap-2">
             <Calendar className="w-5 h-5" />
             Quick Actions
           </CardTitle>
         </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap gap-3">
+        <CardContent className="p-3 sm:p-4 pt-0">
+          <div className="flex flex-col sm:flex-wrap gap-2 sm:gap-3">
             <Button variant="secondary" onClick={() => {
               const newAvail = Object.fromEntries(
                 days.map((day) => [day, { morning: true, afternoon: true, evening: true }])
               ) as Availability
               setAvailability(newAvail)
               setHasChanges(true)
-            }}>
+            }} className="w-full sm:w-auto min-h-[44px]">
               Set All Available
             </Button>
             <Button variant="secondary" onClick={() => {
@@ -360,7 +360,7 @@ export function MyAvailability() {
               ) as Availability
               setAvailability(newAvail)
               setHasChanges(true)
-            }}>
+            }} className="w-full sm:w-auto min-h-[44px]">
               Clear All
             </Button>
             <Button variant="secondary" onClick={() => {
@@ -377,7 +377,7 @@ export function MyAvailability() {
               ) as Availability
               setAvailability(newAvail)
               setHasChanges(true)
-            }}>
+            }} className="w-full sm:w-auto min-h-[44px]">
               Weekdays Only
             </Button>
             <Button variant="secondary" onClick={() => {
@@ -391,7 +391,7 @@ export function MyAvailability() {
               ) as Availability
               setAvailability(newAvail)
               setHasChanges(true)
-            }}>
+            }} className="w-full sm:w-auto min-h-[44px]">
               Weekends Only
             </Button>
           </div>

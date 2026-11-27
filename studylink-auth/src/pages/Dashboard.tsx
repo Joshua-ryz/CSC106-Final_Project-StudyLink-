@@ -405,22 +405,22 @@ export function Dashboard() {
         title="Summary"
       >
         {statsState.data && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
             {statsState.data.map((stat, index) => (
-              <Card key={index} className="hover:shadow-card-hover transition-shadow duration-300">
-                <CardContent className="p-6">
+              <Card key={index} className="hover:shadow-card-hover transition-shadow duration-300 min-h-[100px]">
+                <CardContent className="p-3 sm:p-4 lg:p-5">
                   <div className="flex items-start justify-between">
                     <div>
-                      <p className="text-sm font-medium text-sl-text-secondary">{stat.title}</p>
-                      <p className="mt-2 text-3xl font-bold text-sl-text-primary">{stat.value}</p>
+                      <p className="text-xs sm:text-sm font-medium text-sl-text-secondary">{stat.title}</p>
+                      <p className="mt-1.5 text-2xl sm:text-3xl font-bold text-sl-text-primary">{stat.value}</p>
                       {stat.trend && (
-                        <p className={cn('mt-1 text-xs font-medium flex items-center gap-1', stat.trendUp ? 'text-sl-success' : 'text-sl-error')}>
+                        <p className={cn('mt-1 text-[10px] sm:text-xs font-medium flex items-center gap-1', stat.trendUp ? 'text-sl-success' : 'text-sl-error')}>
                           <TrendingUp className={cn('w-3 h-3', stat.trendUp ? '' : 'rotate-180')} />
                           {stat.trend}
                         </p>
                       )}
                     </div>
-                    <div className={cn('p-3 rounded-xl', stat.color)}>
+                    <div className={cn('p-2.5 sm:p-3 rounded-xl', stat.color)}>
                       {stat.icon}
                     </div>
                   </div>

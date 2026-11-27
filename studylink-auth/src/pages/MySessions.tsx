@@ -201,7 +201,7 @@ export function MySessions() {
 
       {/* Tabs */}
       <Card>
-        <CardContent className="p-2">
+        <CardContent className="p-1.5 sm:p-2">
           <div className="flex gap-1" role="tablist">
             {tabs.map((tab) => (
               <button
@@ -236,7 +236,7 @@ export function MySessions() {
 
       {/* Search & Filter */}
       <Card>
-        <CardContent className="p-4">
+        <CardContent className="p-3 sm:p-4">
           <div className="flex flex-col sm:flex-row gap-4">
             <div className="relative flex-1">
               <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-sl-text-muted" />
@@ -299,7 +299,7 @@ export function MySessions() {
           ) : (
             <div className="divide-y divide-sl-border">
               {filteredSessions.map((session) => (
-                <div key={session.id} className="p-4 hover:bg-sl-bg-secondary/50 transition-colors">
+                <div key={session.id} className="p-3 sm:p-4 hover:bg-sl-bg-secondary/50 transition-colors">
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     {/* Session Info */}
                     <div className="flex items-start gap-4 flex-1 min-w-0">
@@ -391,7 +391,7 @@ export function MySessions() {
 
           {/* Pagination */}
           {pagination.totalPages > 1 && (
-            <div className="flex items-center justify-center gap-2 p-4 border-t border-sl-border">
+            <div className="flex items-center justify-center gap-2 p-3 sm:p-4 border-t border-sl-border">
               <button
                 onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
                 disabled={pagination.page === 1}

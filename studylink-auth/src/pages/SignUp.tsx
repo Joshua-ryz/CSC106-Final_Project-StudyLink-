@@ -348,7 +348,7 @@ export function SignUp() {
   }
 
   const renderStep1 = () => (
-    <div className="space-y-5 animate-in slide-up">
+    <div className="space-y-4 sm:space-y-5 animate-in slide-up">
       <InputField
         label="Full Name"
         type="text"
@@ -432,7 +432,7 @@ export function SignUp() {
 
         {/* Student Details Section - shown for seeker and both */}
         {(isSeeker || isBoth) && (
-          <fieldset className="space-y-6 p-6 bg-sl-bg-input/30 border border-sl-border/50 rounded-xl" data-error-path="subjectsNeedHelp">
+          <fieldset className="space-y-4 sm:space-y-6 p-4 sm:p-6 bg-sl-bg-input/30 border border-sl-border/50 rounded-xl" data-error-path="subjectsNeedHelp">
             <legend className="flex items-center gap-2 text-base font-semibold text-sl-text-primary">
               <GraduationCap className="w-5 h-5 text-sl-accent-primary" aria-hidden="true" />
               Student Details
@@ -494,7 +494,7 @@ export function SignUp() {
 
         {/* Tutor Details Section - shown for tutor and both */}
         {(isTutor || isBoth) && (
-          <fieldset className="space-y-6 p-6 bg-sl-bg-input/30 border border-sl-border/50 rounded-xl" data-error-path="subjectsCanTutor">
+          <fieldset className="space-y-4 sm:space-y-6 p-4 sm:p-6 bg-sl-bg-input/30 border border-sl-border/50 rounded-xl" data-error-path="subjectsCanTutor">
             <legend className="flex items-center gap-2 text-base font-semibold text-sl-text-primary">
               <UserCheck className="w-5 h-5 text-sl-accent-secondary" aria-hidden="true" />
               Tutor Details
@@ -565,7 +565,7 @@ export function SignUp() {
   }
 
   const renderStep4 = () => (
-    <div className="space-y-5 animate-in slide-up">
+    <div className="space-y-4 sm:space-y-5 animate-in slide-up">
       <InputField
         label="Password"
         type="password"
@@ -579,7 +579,7 @@ export function SignUp() {
       />
 
       {watchedPassword && (
-        <div className="mt-3 p-4 bg-sl-bg-input/50 border border-sl-border/50 rounded-xl animate-in slide-down" role="region" aria-label="Password requirements">
+        <div className="mt-3 p-3 sm:p-4 bg-sl-bg-input/50 border border-sl-border/50 rounded-xl animate-in slide-down" role="region" aria-label="Password requirements">
           <div className="flex items-center gap-2 mb-2">
             <div className="flex-1 h-1.5 bg-sl-border rounded-full overflow-hidden">
               <div
@@ -645,14 +645,14 @@ export function SignUp() {
     <AuthLayout>
       <div className="card-auth w-full max-w-xl">
         {/* Progress Indicator */}
-        <div className="mb-8 animate-in slide-up">
+        <div className="mb-6 sm:mb-8 animate-in slide-up">
           <div className="flex items-center justify-between">
             {steps.map((step, index) => (
               <Fragment key={step.id}>
                 <div className="flex flex-col items-center">
                   <div
                     className={cn(
-                      'w-10 h-10 rounded-full flex items-center justify-center font-semibold transition-all duration-300',
+                      'w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center font-semibold transition-all duration-300',
                       currentStep > step.id
                         ? 'bg-sl-accent-primary text-white'
                         : currentStep === step.id
@@ -661,19 +661,19 @@ export function SignUp() {
                     )}
                   >
                     {currentStep > step.id ? (
-                      <CheckCircle className="w-5 h-5" />
+                      <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5" />
                     ) : (
                       step.id
                     )}
                   </div>
-                  <span className={cn('mt-2 text-xs text-center max-w-[80px]', currentStep >= step.id ? 'text-sl-text-primary font-medium' : 'text-sl-text-secondary')}>
+                  <span className={cn('mt-1 sm:mt-2 text-[10px] sm:text-xs text-center max-w-[70px] sm:max-w-[80px]', currentStep >= step.id ? 'text-sl-text-primary font-medium' : 'text-sl-text-secondary')}>
                     {step.title}
                   </span>
                 </div>
                   {index < steps.length - 1 && (
                   <div
                       className={cn(
-                        'flex-1 h-1 mx-2 rounded-full',
+                        'flex-1 h-1 mx-1 sm:mx-2 rounded-full',
                         currentStep > step.id
                           ? 'bg-sl-accent-primary'
                           : 'bg-sl-border'
@@ -683,16 +683,16 @@ export function SignUp() {
               </Fragment>
             ))}
           </div>
-          <p className="mt-4 text-center text-sm text-sl-text-secondary">
+          <p className="mt-3 sm:mt-4 text-center text-sm text-sl-text-secondary">
             Step {currentStep} of {steps.length}: {steps[currentStep - 1].description}
           </p>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit, onSubmitError)} className="space-y-5" noValidate>
+        <form onSubmit={handleSubmit(onSubmit, onSubmitError)} className="space-y-4 sm:space-y-5" noValidate>
           {renderStepContent()}
 
           {/* Navigation Buttons - Sticky Footer */}
-          <div className="flex items-center justify-between pt-4 mt-4 border-t border-sl-border animate-in slide-up sticky bottom-0 bg-sl-bg-card pb-4 z-10 pointer-events-none" style={{ marginBottom: '-1.5rem', marginLeft: '-2rem', marginRight: '-2rem', paddingLeft: '2rem', paddingRight: '2rem' }}>
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 sm:pt-4 mt-3 sm:mt-4 border-t border-sl-border animate-in slide-up sticky bottom-0 bg-sl-bg-card pb-3 sm:pb-4 z-10 pointer-events-none" style={{ marginBottom: '-1.5rem', marginLeft: '-2rem', marginRight: '-2rem', paddingLeft: '2rem', paddingRight: '2rem' }}>
             {currentStep > 1 && (
               <Button
                 type="button"
@@ -701,7 +701,7 @@ export function SignUp() {
                 onClick={prevStep}
                 disabled={isSubmitting}
                 iconLeft={<ArrowLeft className="w-4 h-4" aria-hidden="true" />}
-                className="pointer-events-auto"
+                className="pointer-events-auto w-full sm:w-auto min-h-[44px]"
               >
                 Back
               </Button>
@@ -717,7 +717,7 @@ export function SignUp() {
                 onClick={nextStep}
                 disabled={isSubmitting}
                 iconRight={<ArrowRight className="w-4 h-4" aria-hidden="true" />}
-                className="pointer-events-auto"
+                className="pointer-events-auto w-full sm:w-auto min-h-[44px]"
               >
                 Continue
               </Button>
@@ -725,7 +725,7 @@ export function SignUp() {
               <PrimaryButton
                 type="submit"
                 loading={isSubmitting}
-                className="w-full sm:w-auto pointer-events-auto"
+                className="w-full sm:w-auto pointer-events-auto min-h-[44px]"
               >
                 Create Account
               </PrimaryButton>
@@ -733,7 +733,7 @@ export function SignUp() {
           </div>
         </form>
 
-        <p className="mt-8 text-center text-sl-text-secondary animate-in slide-up" style={{ animationDelay: '0.3s' }}>
+        <p className="mt-6 sm:mt-8 text-center text-sl-text-secondary animate-in slide-up" style={{ animationDelay: '0.3s' }}>
           Already have an account?{' '}
           <Link to="/login" className="link-text">
             Sign in

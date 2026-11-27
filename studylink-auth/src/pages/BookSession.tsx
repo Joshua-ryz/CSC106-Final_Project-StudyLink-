@@ -285,29 +285,29 @@ export function BookSession() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 animate-in slide-up">
+    <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6 animate-in slide-up">
       {/* Header */}
-      <div className="flex items-center gap-4">
-        <Link to="/find-tutor" className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-lg transition-all duration-200">
+      <div className="flex items-center gap-3 sm:gap-4">
+        <Link to="/find-tutor" className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-lg transition-all duration-200 min-h-[44px]">
           <ArrowLeft className="w-4 h-4" />
-          Back to Tutors
+          <span className="hidden sm:inline">Back to Tutors</span>
         </Link>
         <div>
-          <h1 className="text-2xl font-bold text-sl-text-primary">Book a Session</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-sl-text-primary">Book a Session</h1>
           <p className="text-sl-text-secondary">Schedule your tutoring session</p>
         </div>
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 sm:space-y-6" noValidate>
         {/* Tutor Selection */}
         <Card>
-          <CardHeader>
+          <CardHeader className="p-4 sm:p-6 pb-0">
             <CardTitle className="flex items-center gap-2">
               <User className="w-5 h-5" />
               Select Tutor
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-3 sm:p-4 lg:p-6 pt-0">
             {tutors.length === 0 ? (
               <p className="text-sl-text-secondary text-center py-4">No tutors available</p>
             ) : (
@@ -321,7 +321,7 @@ export function BookSession() {
                       setValue('subject', tutor.subjects[0] || '')
                     }}
                     className={cn(
-                      'p-4 text-left rounded-xl border-2 transition-all duration-200',
+                      'p-3 sm:p-4 text-left rounded-xl border-2 transition-all duration-200 min-h-[44px]',
                       'hover:border-sl-accent-primary/50 hover:bg-sl-bg-secondary',
                       watchedTutorId === tutor.id
                         ? 'border-sl-accent-primary bg-sl-accent-primary/10 shadow-glow-primary'
@@ -329,12 +329,12 @@ export function BookSession() {
                     )}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center">
+                      <div className="w-10 h-10 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center flex-shrink-0">
                         <User className="w-5 h-5 text-sl-accent-primary" />
                       </div>
-                      <div>
-                        <p className="font-medium text-sl-text-primary">{tutor.name}</p>
-                        <p className="text-sm text-sl-text-secondary">{tutor.subjects[0] || 'General Tutoring'}</p>
+                      <div className="min-w-0">
+                        <p className="font-medium text-sl-text-primary truncate">{tutor.name}</p>
+                        <p className="text-sm text-sl-text-secondary truncate">{tutor.subjects[0] || 'General Tutoring'}</p>
                       </div>
                     </div>
                     {watchedTutorId === tutor.id && (
@@ -355,20 +355,20 @@ export function BookSession() {
 
         {/* Session Details */}
         <Card>
-          <CardHeader>
+          <CardHeader className="p-4 sm:p-6 pb-0">
             <CardTitle className="flex items-center gap-2">
               <BookOpen className="w-5 h-5" />
               Session Details
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <CardContent className="p-3 sm:p-4 lg:p-6 pt-0 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               <div>
                 <Label htmlFor="subject">Subject</Label>
                 <select
                   id="subject"
                   {...register('subject')}
-                  className="input-field"
+                  className="input-field min-h-[44px]"
                   disabled={!watchedTutorId}
                 >
                   <option value="">Select subject</option>
@@ -385,6 +385,7 @@ export function BookSession() {
                   id="topic"
                   placeholder="e.g., Derivatives, Limits, Chain Rule"
                   {...register('topic')}
+                  className="min-h-[44px]"
                 />
                 {errors.topic && <p className="mt-1 text-sm text-sl-error">{errors.topic.message}</p>}
               </div>
@@ -397,14 +398,15 @@ export function BookSession() {
                 placeholder="What would you like to focus on? Any specific problems or materials to review?"
                 {...register('notes')}
                 rows={3}
+                className="min-h-[44px]"
               />
             </div>
 
             <div>
               <Label>Meeting Type</Label>
-              <div className="flex gap-4 mt-2">
+              <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 mt-2">
                 <label className={cn(
-                  'flex-1 flex items-center justify-center gap-2 p-4 rounded-xl border-2 cursor-pointer transition-all',
+                  'flex-1 flex items-center justify-center gap-2 p-3 sm:p-4 rounded-xl border-2 cursor-pointer transition-all min-h-[44px]',
                   watch('meetingType') === 'online'
                     ? 'border-sl-accent-primary bg-sl-accent-primary/10'
                     : 'border-sl-border hover:border-sl-accent-primary/50'
@@ -422,7 +424,7 @@ export function BookSession() {
                   </div>
                 </label>
                 <label className={cn(
-                  'flex-1 flex items-center justify-center gap-2 p-4 rounded-xl border-2 cursor-pointer transition-all',
+                  'flex-1 flex items-center justify-center gap-2 p-3 sm:p-4 rounded-xl border-2 cursor-pointer transition-all min-h-[44px]',
                   watch('meetingType') === 'in-person'
                     ? 'border-sl-accent-primary bg-sl-accent-primary/10'
                     : 'border-sl-border hover:border-sl-accent-primary/50'
@@ -446,20 +448,20 @@ export function BookSession() {
 
         {/* Schedule */}
         <Card>
-          <CardHeader>
+          <CardHeader className="p-4 sm:p-6 pb-0">
             <CardTitle className="flex items-center gap-2">
               <Calendar className="w-5 h-5" />
               Date & Time
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <CardContent className="p-3 sm:p-4 lg:p-6 pt-0 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
               <div>
                 <Label htmlFor="date">Date</Label>
                 <select
                   id="date"
                   {...register('date')}
-                  className="input-field"
+                  className="input-field min-h-[44px]"
                   disabled={!watchedTutorId}
                 >
                   <option value="">Select date</option>
@@ -477,7 +479,7 @@ export function BookSession() {
                 <select
                   id="startTime"
                   {...register('startTime')}
-                  className="input-field"
+                  className="input-field min-h-[44px]"
                   disabled={!watchedDate || loadingSlots}
                 >
                   <option value="">Select time</option>
@@ -512,7 +514,7 @@ export function BookSession() {
                 <select
                   id="duration"
                   {...register('duration')}
-                  className="input-field"
+                  className="input-field min-h-[44px]"
                 >
                   <option value="60">60 minutes</option>
                   <option value="90">90 minutes</option>
@@ -527,14 +529,14 @@ export function BookSession() {
         {/* Session Summary */}
         {selectedTutor && watchedDate && watchedStartTime && (
           <Card className="bg-sl-accent-primary/5 border-sl-accent-primary/20">
-            <CardContent className="p-4">
+            <CardContent className="p-3 sm:p-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center flex-shrink-0">
                   <Clock className="w-5 h-5 text-sl-accent-primary" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <p className="font-medium text-sl-text-primary">Session Summary</p>
-                  <p className="text-sm text-sl-text-secondary">
+                  <p className="text-sm text-sl-text-secondary truncate">
                     {formatDate(watchedDate)} at {formatTime(`2000-01-01T${watchedStartTime}:00`)} • {watchedDuration} min
                   </p>
                 </div>
@@ -544,10 +546,10 @@ export function BookSession() {
         )}
 
         {/* Submit */}
-        <div className="flex gap-3 pt-4">
+        <div className="flex flex-col sm:flex-row gap-3 pt-2 sm:pt-4">
           <Link
             to="/find-tutor"
-            className="flex-1 inline-flex items-center justify-center px-6 py-3.5 text-base font-semibold rounded-xl bg-sl-bg-secondary text-sl-text-primary border border-sl-border hover:bg-sl-bg-input hover:border-sl-accent-primary/50 hover:text-sl-accent-primary active:scale-[0.98] transition-all duration-200"
+            className="flex-1 inline-flex items-center justify-center px-4 sm:px-6 py-3 text-sm sm:text-base font-semibold rounded-xl bg-sl-bg-secondary text-sl-text-primary border border-sl-border hover:bg-sl-bg-input hover:border-sl-accent-primary/50 hover:text-sl-accent-primary active:scale-[0.98] transition-all duration-200 min-h-[44px]"
           >
             Cancel
           </Link>
@@ -555,7 +557,7 @@ export function BookSession() {
             type="submit"
             variant="primary"
             loading={isSubmitting}
-            className="flex-1"
+            className="flex-1 min-h-[44px]"
             disabled={!selectedTutor || !watchedDate || !watchedStartTime}
           >
             Request Session

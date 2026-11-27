@@ -252,16 +252,16 @@ export function Settings() {
   ]
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 animate-in slide-up">
+    <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6 animate-in slide-up">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-sl-text-primary">Settings</h1>
+        <h1 className="text-xl sm:text-2xl font-bold text-sl-text-primary">Settings</h1>
         <p className="text-sl-text-secondary mt-1">Manage your account settings and preferences</p>
       </div>
 
       {/* Section Navigation */}
       <Card>
-        <CardContent className="p-2">
+        <CardContent className="p-1.5 sm:p-2">
           <div className="flex gap-1" role="tablist">
             {sections.map((section) => (
               <button
@@ -270,14 +270,14 @@ export function Settings() {
                 aria-selected={activeSection === section.id}
                 onClick={() => setActiveSection(section.id as typeof activeSection)}
                 className={cn(
-                  'flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200',
+                  'flex-1 flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl text-sm font-medium transition-all duration-200 min-h-[44px]',
                   activeSection === section.id
                     ? 'bg-sl-accent-primary text-white shadow-glow-primary'
                     : 'text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary'
                 )}
               >
                 {section.icon}
-                {section.label}
+                <span className="hidden sm:inline">{section.label}</span>
               </button>
             ))}
           </div>
@@ -286,18 +286,18 @@ export function Settings() {
 
       {/* Account Section */}
       {activeSection === 'account' && (
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-6">
           {/* Profile Info */}
           <Card>
-            <CardHeader>
+            <CardHeader className="p-3 sm:p-4 sm:pb-0">
               <CardTitle className="flex items-center gap-2">
                 <User className="w-5 h-5" />
                 Profile Information
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="p-3 sm:p-4 pt-0 space-y-3 sm:space-y-4">
               {/* Profile Photo Upload */}
-              <div className="flex items-center gap-4">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
                 <div className="relative flex-shrink-0">
                   <Avatar
                     src={photoPreview || user?.avatar || undefined}
@@ -312,7 +312,7 @@ export function Settings() {
                   )}
                   <label
                     htmlFor="profile-photo-upload"
-                    className="absolute bottom-0 right-0 w-8 h-8 bg-sl-accent-primary text-white rounded-full flex items-center justify-center cursor-pointer hover:bg-sl-accent-primary/90 transition-colors"
+                    className="absolute bottom-0 right-0 w-8 h-8 bg-sl-accent-primary text-white rounded-full flex items-center justify-center cursor-pointer hover:bg-sl-accent-primary/90 transition-colors min-h-[44px] min-w-[44px]"
                     aria-label="Change profile photo"
                   >
                     <Camera className="w-4 h-4" />
@@ -326,12 +326,12 @@ export function Settings() {
                     className="hidden"
                   />
                 </div>
-                <div className="flex-1">
+                <div className="flex-1 min-w-0">
                   <p className="font-medium text-sl-text-primary">Profile Photo</p>
                   <p className="text-sm text-sl-text-secondary">Upload a photo to personalize your profile. Max 5MB. JPEG, PNG, WebP, or GIF.</p>
                   {photoPreview && (
                     <div className="mt-2 flex items-center gap-2">
-                      <Button variant="secondary" size="sm" onClick={handleRemovePhoto} disabled={uploadingPhoto}>
+                      <Button variant="secondary" size="sm" onClick={handleRemovePhoto} disabled={uploadingPhoto} className="min-h-[44px]">
                         <X className="w-3 h-3 mr-1" />
                         Remove Photo
                       </Button>
@@ -340,31 +340,31 @@ export function Settings() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                 <div>
                   <Label>Full Name</Label>
-                  <Input value={user?.fullName} disabled className="bg-sl-bg-secondary" />
+                  <Input value={user?.fullName} disabled className="bg-sl-bg-secondary min-h-[44px]" />
                 </div>
                 <div>
                   <Label>Email</Label>
-                  <Input value={user?.email} disabled className="bg-sl-bg-secondary" />
+                  <Input value={user?.email} disabled className="bg-sl-bg-secondary min-h-[44px]" />
                 </div>
                 <div>
                   <Label>Course</Label>
-                  <Input value={user?.course} disabled className="bg-sl-bg-secondary" />
+                  <Input value={user?.course} disabled className="bg-sl-bg-secondary min-h-[44px]" />
                 </div>
                 <div>
                   <Label>Role</Label>
                   <Input
                     value={user?.role === 'seeker' ? 'Seeker' : user?.role === 'tutor' ? 'Tutor' : 'Both'}
                     disabled
-                    className="bg-sl-bg-secondary"
+                    className="bg-sl-bg-secondary min-h-[44px]"
                   />
                 </div>
               </div>
               <Link
                 to="/profile"
-                className="inline-flex items-center justify-center px-6 py-3.5 text-base font-semibold rounded-xl bg-sl-bg-secondary text-sl-text-primary border border-sl-border hover:bg-sl-bg-input hover:border-sl-accent-primary/50 hover:text-sl-accent-primary active:scale-[0.98] transition-all duration-200"
+                className="inline-flex items-center justify-center px-4 sm:px-6 py-3 text-sm sm:text-base font-semibold rounded-xl bg-sl-bg-secondary text-sl-text-primary border border-sl-border hover:bg-sl-bg-input hover:border-sl-accent-primary/50 hover:text-sl-accent-primary active:scale-[0.98] transition-all duration-200 w-full sm:w-auto min-h-[44px]"
               >
                 Edit Profile
               </Link>
@@ -373,13 +373,13 @@ export function Settings() {
 
           {/* Change Password */}
           <Card>
-            <CardHeader>
+            <CardHeader className="p-3 sm:p-4 sm:pb-0">
               <CardTitle className="flex items-center gap-2">
                 <Lock className="w-5 h-5" />
                 Change Password
               </CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-3 sm:p-4 pt-0">
               <form onSubmit={handleSubmitPassword(handlePasswordSubmit)} className="space-y-4" noValidate>
                 <div>
                   <Label htmlFor="currentPassword">Current Password</Label>
@@ -388,6 +388,7 @@ export function Settings() {
                     type="password"
                     {...registerPassword('currentPassword')}
                     autoComplete="current-password"
+                    className="min-h-[44px]"
                   />
                   {passwordErrors.currentPassword && (
                     <p className="mt-1 text-sm text-sl-error">{passwordErrors.currentPassword.message}</p>
@@ -401,6 +402,7 @@ export function Settings() {
                     type="password"
                     {...registerPassword('newPassword')}
                     autoComplete="new-password"
+                    className="min-h-[44px]"
                   />
                   {passwordErrors.newPassword && (
                     <p className="mt-1 text-sm text-sl-error">{passwordErrors.newPassword.message}</p>
@@ -414,13 +416,14 @@ export function Settings() {
                     type="password"
                     {...registerPassword('confirmPassword')}
                     autoComplete="new-password"
+                    className="min-h-[44px]"
                   />
                   {passwordErrors.confirmPassword && (
                     <p className="mt-1 text-sm text-sl-error">{passwordErrors.confirmPassword.message}</p>
                   )}
                 </div>
 
-                <Button type="submit" loading={isPasswordSubmitting}>
+                <Button type="submit" loading={isPasswordSubmitting} className="w-full sm:w-auto min-h-[44px]">
                   Update Password
                 </Button>
               </form>
@@ -429,25 +432,25 @@ export function Settings() {
 
           {/* Notification Settings */}
           <Card>
-            <CardHeader>
+            <CardHeader className="p-3 sm:p-4 sm:pb-0">
               <CardTitle className="flex items-center gap-2">
                 <Bell className="w-5 h-5" />
                 Email Notifications
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="p-3 sm:p-4 pt-0 space-y-3 sm:space-y-4">
               {[
                 { id: 'sessionRequests', label: 'Session Requests', desc: 'Get notified when students request sessions' },
                 { id: 'sessionUpdates', label: 'Session Updates', desc: 'Get notified when sessions are accepted, declined, or cancelled' },
                 { id: 'sessionReminders', label: 'Session Reminders', desc: 'Get reminded 1 hour before upcoming sessions' },
                 { id: 'marketing', label: 'Marketing Emails', desc: 'Receive updates about new features and tips' },
               ].map((notif) => (
-                <div key={notif.id} className="flex items-center justify-between">
-                  <div>
-                    <p className="font-medium text-sl-text-primary">{notif.label}</p>
-                    <p className="text-sm text-sl-text-secondary">{notif.desc}</p>
+                <div key={notif.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4 p-2 sm:p-0">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-sl-text-primary truncate">{notif.label}</p>
+                    <p className="text-sm text-sl-text-secondary truncate">{notif.desc}</p>
                   </div>
-                  <Checkbox id={notif.id} defaultChecked={notif.id !== 'marketing'} />
+                  <Checkbox id={notif.id} defaultChecked={notif.id !== 'marketing'} className="flex-shrink-0" />
                 </div>
               ))}
             </CardContent>
@@ -457,18 +460,18 @@ export function Settings() {
 
       {/* Preferences Section */}
       {activeSection === 'preferences' && (
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-6">
           {/* Theme */}
           <Card>
-            <CardHeader>
+            <CardHeader className="p-3 sm:p-4 sm:pb-0">
               <CardTitle className="flex items-center gap-2">
                 <Moon className="w-5 h-5" />
                 Appearance
               </CardTitle>
             </CardHeader>
-            <CardContent>
-              <p className="text-sl-text-secondary mb-4">Choose your preferred color theme</p>
-              <div className="grid grid-cols-3 gap-4">
+            <CardContent className="p-3 sm:p-4 pt-0">
+              <p className="text-sl-text-secondary mb-3 sm:mb-4">Choose your preferred color theme</p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                 {[
                   { id: 'dark', label: 'Dark', icon: <Moon className="w-6 h-6" />, desc: 'Always use dark mode' },
                   { id: 'light', label: 'Light', icon: <Sun className="w-6 h-6" />, desc: 'Always use light mode' },
@@ -478,7 +481,7 @@ export function Settings() {
                     key={themeOption.id}
                     onClick={() => setTheme(themeOption.id as 'light' | 'dark' | 'system')}
                     className={cn(
-                      'p-4 rounded-xl border-2 transition-all duration-200 text-left',
+                      'p-3 sm:p-4 rounded-xl border-2 transition-all duration-200 text-left min-h-[44px]',
                       'hover:border-sl-accent-primary/50 hover:bg-sl-bg-secondary',
                       theme === themeOption.id
                         ? 'border-sl-accent-primary bg-sl-accent-primary/10 shadow-glow-primary'
@@ -487,7 +490,7 @@ export function Settings() {
                   >
                     <div className="flex items-center gap-3 mb-2">
                       <div className={cn(
-                        'w-10 h-10 rounded-xl flex items-center justify-center',
+                        'w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0',
                         theme === themeOption.id
                           ? 'bg-sl-accent-primary text-white'
                           : 'bg-sl-bg-input text-sl-text-secondary'
@@ -516,19 +519,19 @@ export function Settings() {
 
           {/* Language */}
           <Card>
-            <CardHeader>
+            <CardHeader className="p-3 sm:p-4 sm:pb-0">
               <CardTitle className="flex items-center gap-2">
                 <Globe className="w-5 h-5" />
                 Language
               </CardTitle>
             </CardHeader>
-            <CardContent>
-              <div className="flex items-center justify-between">
+            <CardContent className="p-3 sm:p-4 pt-0">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                   <p className="font-medium text-sl-text-primary">English</p>
                   <p className="text-sm text-sl-text-secondary">More languages coming soon</p>
                 </div>
-                <Button variant="secondary" size="sm" disabled>
+                <Button variant="secondary" size="sm" disabled className="w-full sm:w-auto min-h-[44px]">
                   Change
                 </Button>
               </div>
@@ -539,23 +542,23 @@ export function Settings() {
 
       {/* Danger Zone Section */}
       {activeSection === 'danger' && (
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-6">
           {/* Revoke Sessions */}
           <Card className="border-sl-warning/30">
-            <CardHeader>
+            <CardHeader className="p-3 sm:p-4 sm:pb-0">
               <CardTitle className="flex items-center gap-2 text-sl-warning">
                 <AlertTriangle className="w-5 h-5" />
                 Revoke All Sessions
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="p-3 sm:p-4 pt-0 space-y-3 sm:space-y-4">
               <div>
                 <p className="text-sl-text-secondary">
                   This will log you out of all devices and revoke all active sessions.
                   You'll need to log in again on each device.
                 </p>
               </div>
-              <Button variant="secondary" onClick={() => setShowRevokeConfirm(true)} loading={revoking}>
+              <Button variant="secondary" onClick={() => setShowRevokeConfirm(true)} loading={revoking} className="w-full sm:w-auto min-h-[44px]">
                 <AlertTriangle className="w-4 h-4 mr-2" />
                 Revoke All Sessions
               </Button>
@@ -564,20 +567,20 @@ export function Settings() {
 
           {/* Delete Account */}
           <Card className="border-sl-error/30">
-            <CardHeader>
+            <CardHeader className="p-3 sm:p-4 sm:pb-0">
               <CardTitle className="flex items-center gap-2 text-sl-error">
                 <Trash2 className="w-5 h-5" />
                 Delete Account
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="p-3 sm:p-4 pt-0 space-y-3 sm:space-y-4">
               <div>
                 <p className="text-sl-text-secondary">
                   Permanently delete your account and all associated data. This action cannot be undone.
                   All your sessions, ratings, and profile information will be lost forever.
                 </p>
               </div>
-              <Button variant="secondary" className="bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30" onClick={() => setShowDeleteConfirm(true)} loading={deleting}>
+              <Button variant="secondary" className="bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30 w-full sm:w-auto min-h-[44px]" onClick={() => setShowDeleteConfirm(true)} loading={deleting}>
                 <Trash2 className="w-4 h-4 mr-2" />
                 Delete My Account
               </Button>
@@ -588,23 +591,23 @@ export function Settings() {
 
       {/* Revoke Sessions Modal */}
       {showRevokeConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 animate-in fade-in">
-          <Card className="w-full max-w-md mx-4">
-            <CardHeader>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 animate-in fade-in p-4">
+          <Card className="w-full max-w-md">
+            <CardHeader className="p-4 sm:p-6 sm:pb-0">
               <CardTitle className="flex items-center gap-2 text-sl-warning">
                 <AlertTriangle className="w-5 h-5" />
                 Revoke All Sessions
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="p-4 sm:p-6 pt-0 space-y-3 sm:space-y-4">
               <p className="text-sl-text-secondary">
                 Are you sure you want to revoke all active sessions? You will be logged out of all devices.
               </p>
-              <div className="flex gap-3">
-                <Button variant="secondary" className="flex-1" onClick={() => setShowRevokeConfirm(false)} disabled={revoking}>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <Button variant="secondary" className="flex-1 min-h-[44px]" onClick={() => setShowRevokeConfirm(false)} disabled={revoking}>
                   Cancel
                 </Button>
-                <Button variant="secondary" className="bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30 flex-1" onClick={handleRevokeSessions} loading={revoking}>
+                <Button variant="secondary" className="bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30 flex-1 min-h-[44px]" onClick={handleRevokeSessions} loading={revoking}>
                   Revoke All Sessions
                 </Button>
               </div>
@@ -615,23 +618,23 @@ export function Settings() {
 
       {/* Delete Account Modal */}
       {showDeleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 animate-in fade-in">
-          <Card className="w-full max-w-md mx-4">
-            <CardHeader>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 animate-in fade-in p-4">
+          <Card className="w-full max-w-md">
+            <CardHeader className="p-4 sm:p-6 sm:pb-0">
               <CardTitle className="flex items-center gap-2 text-sl-error">
                 <Trash2 className="w-5 h-5" />
                 Delete Account
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="p-4 sm:p-6 pt-0 space-y-3 sm:space-y-4">
               <p className="text-sl-text-secondary">
                 This action is irreversible. Your account, sessions, ratings, and all data will be permanently deleted.
               </p>
-              <div className="flex gap-3">
-                <Button variant="secondary" className="flex-1" onClick={() => setShowDeleteConfirm(false)} disabled={deleting}>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <Button variant="secondary" className="flex-1 min-h-[44px]" onClick={() => setShowDeleteConfirm(false)} disabled={deleting}>
                   Cancel
                 </Button>
-                <Button variant="secondary" className="bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30 flex-1" onClick={handleDeleteAccount} loading={deleting}>
+                <Button variant="secondary" className="bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30 flex-1 min-h-[44px]" onClick={handleDeleteAccount} loading={deleting}>
                   Delete My Account
                 </Button>
               </div>

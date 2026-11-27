@@ -189,23 +189,23 @@ export function Profile() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 animate-in slide-up">
+    <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6 animate-in slide-up">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-sl-text-primary">My Profile</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-sl-text-primary">My Profile</h1>
           <p className="text-sl-text-secondary mt-1">Manage your personal information and preferences</p>
         </div>
       </div>
 
       {/* Profile Header Card */}
       <Card>
-        <CardContent className="p-6">
-          <div className="flex flex-col sm:flex-row items-center gap-6">
+        <CardContent className="p-4 sm:p-6">
+          <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
             {/* Avatar */}
-            <div className="relative">
+            <div className="relative flex-shrink-0">
               <div className={cn(
-                'w-24 h-24 rounded-2xl flex items-center justify-center text-3xl font-bold',
+                'w-20 h-20 sm:w-24 sm:h-24 rounded-2xl flex items-center justify-center text-2xl sm:text-3xl font-bold',
                 avatarPreview
                   ? 'bg-cover bg-center'
                   : 'bg-sl-accent-primary/20 text-sl-accent-primary'
@@ -221,8 +221,8 @@ export function Profile() {
                 )}
               </div>
               {isEditing && (
-                <label className="absolute bottom-0 right-0 w-10 h-10 rounded-full bg-sl-accent-primary flex items-center justify-center cursor-pointer hover:bg-sl-accent-primary/90 transition-colors">
-                  <Camera className="w-5 h-5 text-white" />
+                <label className="absolute bottom-0 right-0 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-sl-accent-primary flex items-center justify-center cursor-pointer hover:bg-sl-accent-primary/90 transition-colors">
+                  <Camera className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
                   <input
                     type="file"
                     accept="image/*"
@@ -234,18 +234,18 @@ export function Profile() {
             </div>
 
             {/* Basic Info */}
-            <div className="flex-1 text-center sm:text-left">
-              <div className="flex items-center justify-center sm:justify-start gap-3 mb-3">
-                <h2 className="text-2xl font-bold text-sl-text-primary">{user?.fullName}</h2>
+            <div className="flex-1 text-center sm:text-left min-w-0">
+              <div className="flex items-center justify-center sm:justify-start gap-2 sm:gap-3 mb-2 sm:mb-3 flex-wrap">
+                <h2 className="text-xl sm:text-2xl font-bold text-sl-text-primary truncate">{user?.fullName}</h2>
                 {isEditing && (
-                  <Button variant="ghost" size="sm" onClick={handleCancel}>
+                  <Button variant="ghost" size="sm" onClick={handleCancel} className="min-h-[44px]">
                     <X className="w-4 h-4 mr-1" />
                     Cancel
                   </Button>
                 )}
               </div>
-              <p className="text-sl-text-secondary">{user?.email}</p>
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-3">
+              <p className="text-sm sm:text-base text-sl-text-secondary truncate">{user?.email}</p>
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 sm:gap-2 mt-2 sm:mt-3">
                 <Badge variant="outline" className="gap-1.5">
                   <GraduationCap className="w-3 h-3" />
                   {user?.course}
@@ -268,7 +268,7 @@ export function Profile() {
             </div>
 
             {isEditing && !avatarPreview && (
-              <Button variant="secondary" onClick={() => document.getElementById('avatar-input')?.click()}>
+              <Button variant="secondary" onClick={() => document.getElementById('avatar-input')?.click()} className="min-h-[44px]">
                 <Camera className="w-4 h-4 mr-2" />
                 Change Photo
               </Button>
@@ -279,34 +279,34 @@ export function Profile() {
 
       {/* Editable Profile Form */}
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
+        <CardHeader className="flex flex-row items-center justify-between p-3 sm:p-4 sm:pb-0">
           <CardTitle className="flex items-center gap-2">
             <User className="w-5 h-5" />
             Profile Information
           </CardTitle>
           {isEditing ? (
-            <Button type="submit" form="profile-form" loading={saving || isSubmitting} disabled={saving}>
+            <Button type="submit" form="profile-form" loading={saving || isSubmitting} disabled={saving} className="min-h-[44px]">
               <Save className="w-4 h-4 mr-2" />
               Save Changes
             </Button>
           ) : (
-            <Button variant="ghost" size="sm" onClick={() => setIsEditing(true)}>
+            <Button variant="ghost" size="sm" onClick={() => setIsEditing(true)} className="min-h-[44px]">
               <Edit className="w-4 h-4 mr-1" />
               Edit Profile
             </Button>
           )}
         </CardHeader>
-        <CardContent>
-          <form id="profile-form" onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
+        <CardContent className="p-3 sm:p-4 pt-0">
+          <form id="profile-form" onSubmit={handleSubmit(onSubmit)} className="space-y-4 sm:space-y-6" noValidate>
             {/* Basic Fields */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
               <div>
                 <Label htmlFor="fullName">Full Name</Label>
                 <Input
                   id="fullName"
                   {...register('fullName')}
                   disabled={!isEditing || saving}
-                  className={!isEditing ? 'bg-sl-bg-secondary' : ''}
+                  className={cn(!isEditing ? 'bg-sl-bg-secondary' : '', 'min-h-[44px]')}
                 />
                 {errors.fullName && <p className="mt-1 text-sm text-sl-error">{errors.fullName.message}</p>}
               </div>
@@ -318,7 +318,7 @@ export function Profile() {
                   type="email"
                   value={user?.email}
                   disabled
-                  className="bg-sl-bg-secondary cursor-not-allowed"
+                  className="bg-sl-bg-secondary cursor-not-allowed min-h-[44px]"
                 />
                 <p className="mt-1 text-xs text-sl-text-muted">Email cannot be changed</p>
               </div>
@@ -329,7 +329,7 @@ export function Profile() {
                   id="course"
                   {...register('course')}
                   disabled={!isEditing || saving}
-                  className={!isEditing ? 'bg-sl-bg-secondary' : ''}
+                  className={cn(!isEditing ? 'bg-sl-bg-secondary' : '', 'min-h-[44px]')}
                 />
                 {errors.course && <p className="mt-1 text-sm text-sl-error">{errors.course.message}</p>}
               </div>
@@ -343,7 +343,7 @@ export function Profile() {
                     user?.role === 'tutor' ? 'I want to be a tutor' : 'Both'
                   }
                   disabled
-                  className="bg-sl-bg-secondary cursor-not-allowed"
+                  className="bg-sl-bg-secondary cursor-not-allowed min-h-[44px]"
                 />
                 <p className="mt-1 text-xs text-sl-text-muted">Change role in Settings</p>
               </div>
@@ -351,13 +351,13 @@ export function Profile() {
 
             {/* Tutor-specific fields */}
             {isTutor && (
-              <div className="border-t border-sl-border pt-6">
-                <h3 className="text-lg font-semibold text-sl-text-primary mb-4 flex items-center gap-2">
+              <div className="border-t border-sl-border pt-4 sm:pt-6">
+                <h3 className="text-base sm:text-lg font-semibold text-sl-text-primary mb-3 sm:mb-4 flex items-center gap-2">
                   <BookOpen className="w-5 h-5" />
                   Tutor Profile
                 </h3>
 
-                <div className="space-y-4">
+                <div className="space-y-3 sm:space-y-4">
                   <div>
                     <Label htmlFor="bio">Bio</Label>
                     <Textarea
@@ -366,7 +366,7 @@ export function Profile() {
                       {...register('bio')}
                       rows={4}
                       disabled={!isEditing || saving}
-                      className={!isEditing ? 'bg-sl-bg-secondary' : ''}
+                      className={cn(!isEditing ? 'bg-sl-bg-secondary' : '', 'min-h-[44px]')}
                     />
                     <p className="mt-1 text-xs text-sl-text-muted">Max 500 characters</p>
                     {errors.bio && <p className="mt-1 text-sm text-sl-error">{errors.bio.message}</p>}
@@ -379,7 +379,7 @@ export function Profile() {
                       placeholder="e.g., Calculus I, Physics, Chemistry"
                       {...register('subjects')}
                       disabled={!isEditing || saving}
-                      className={!isEditing ? 'bg-sl-bg-secondary' : ''}
+                      className={cn(!isEditing ? 'bg-sl-bg-secondary' : '', 'min-h-[44px]')}
                     />
                     <p className="mt-1 text-xs text-sl-text-muted">Separate subjects with commas</p>
                   </div>
@@ -390,7 +390,7 @@ export function Profile() {
                       id="expertise"
                       {...register('expertise')}
                       disabled={!isEditing || saving}
-                      className={cn('input-field', !isEditing && 'bg-sl-bg-secondary')}
+                      className={cn('input-field', !isEditing && 'bg-sl-bg-secondary', 'min-h-[44px]')}
                     >
                       {expertiseOptions.map((opt) => (
                         <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -403,12 +403,12 @@ export function Profile() {
 
             {/* Read-only view for tutor fields when not editing */}
             {isTutor && !isEditing && profileData?.tutorProfile && (
-              <div className="border-t border-sl-border pt-6 space-y-4">
-                <h3 className="text-lg font-semibold text-sl-text-primary mb-4 flex items-center gap-2">
+              <div className="border-t border-sl-border pt-4 sm:pt-6 space-y-3 sm:space-y-4">
+                <h3 className="text-base sm:text-lg font-semibold text-sl-text-primary mb-3 sm:mb-4 flex items-center gap-2">
                   <BookOpen className="w-5 h-5" />
                   Tutor Profile
                 </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 text-sm">
                   <div>
                     <p className="text-sl-text-muted">Bio</p>
                     <p className="text-sl-text-primary">{profileData.tutorProfile.bio || 'Not set'}</p>
@@ -426,12 +426,12 @@ export function Profile() {
             )}
 
             {isEditing && (
-              <div className="flex gap-3 pt-4 border-t border-sl-border">
-                <Button type="submit" loading={saving || isSubmitting} disabled={saving}>
+              <div className="flex flex-col sm:flex-row gap-3 pt-3 sm:pt-4 border-t border-sl-border">
+                <Button type="submit" loading={saving || isSubmitting} disabled={saving} className="min-h-[44px] w-full sm:w-auto">
                   <Save className="w-4 h-4 mr-2" />
                   Save Changes
                 </Button>
-                <Button type="button" variant="secondary" onClick={handleCancel} disabled={saving}>
+                <Button type="button" variant="secondary" onClick={handleCancel} disabled={saving} className="min-h-[44px] w-full sm:w-auto">
                   Cancel
                 </Button>
               </div>
@@ -442,28 +442,28 @@ export function Profile() {
 
       {/* Quick Links */}
       <Card>
-        <CardHeader>
+        <CardHeader className="p-3 sm:p-4 sm:pb-0">
           <CardTitle className="flex items-center gap-2">
             <LinkIcon className="w-5 h-5" />
             Quick Links
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-2">
-          <Link to="/settings" className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-xl transition-all duration-200 w-full">
+        <CardContent className="p-3 sm:p-4 pt-0 space-y-2">
+          <Link to="/settings" className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-xl transition-all duration-200 w-full min-h-[44px]">
               <Edit className="w-4 h-4" />
               Account Settings
             </Link>
-            <Link to="/my-sessions" className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-xl transition-all duration-200 w-full">
+            <Link to="/my-sessions" className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-xl transition-all duration-200 w-full min-h-[44px]">
               <Calendar className="w-4 h-4" />
               My Sessions
             </Link>
             {isTutor && (
               <>
-                <Link to="/my-availability" className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-xl transition-all duration-200 w-full">
+                <Link to="/my-availability" className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-xl transition-all duration-200 w-full min-h-[44px]">
                   <Calendar className="w-4 h-4" />
                   Manage Availability
                 </Link>
-                <Link to="/tutor-requests" className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-xl transition-all duration-200 w-full">
+                <Link to="/tutor-requests" className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-xl transition-all duration-200 w-full min-h-[44px]">
                   <BookOpen className="w-4 h-4" />
                   Tutor Requests
                 </Link>

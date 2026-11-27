@@ -257,9 +257,9 @@ export function TutorRequests() {
       </div>
 
       {/* Stats Summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <Card>
-          <CardContent className="p-4">
+          <CardContent className="p-3 sm:p-4">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-sl-text-secondary">Pending</p>
@@ -301,7 +301,7 @@ export function TutorRequests() {
 
       {/* Filter Tabs */}
       <Card>
-        <CardContent className="p-2">
+        <CardContent className="p-1.5 sm:p-2">
           <div className="flex gap-1" role="tablist">
             {[
               { id: 'all', label: 'All', count: stats.pendingRequests + stats.acceptedSessions + stats.completedSessions + stats.declinedRequests },
@@ -341,8 +341,8 @@ export function TutorRequests() {
 
       {/* Requests List */}
       {requests.length === 0 ? (
-        <Card className="text-center py-12">
-          <CardContent>
+        <Card className="text-center py-8 sm:py-12">
+          <CardContent className="p-4 sm:p-6">
             <BookOpen className="w-12 h-12 text-sl-border mx-auto mb-4" />
             <h3 className="text-lg font-medium text-sl-text-primary mb-2">No requests found</h3>
             <p className="text-sl-text-secondary">
@@ -362,8 +362,8 @@ export function TutorRequests() {
                 <Card key={request.id} className="overflow-hidden">
                   <CardContent className="p-0">
                     {/* Main Request Card */}
-                    <div className="p-4">
-                      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                    <div className="p-3 sm:p-4">
+                      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
                         {/* Student Info */}
                         <div className="flex items-start gap-4 flex-1 min-w-0">
                           <div className="w-12 h-12 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center flex-shrink-0">
@@ -487,7 +487,7 @@ export function TutorRequests() {
 
           {/* Pagination */}
           {pagination.totalPages > 1 && (
-            <div className="flex items-center justify-center gap-2 mt-6">
+            <div className="flex items-center justify-center gap-2 mt-4 sm:mt-6">
               <button
                 onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
                 disabled={pagination.page === 1}

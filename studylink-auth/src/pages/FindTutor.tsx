@@ -127,31 +127,30 @@ export function FindTutor() {
 
       {/* Search & Filters */}
       <Card>
-        <CardContent className="p-4 sm:p-6">
-          <form onSubmit={handleSearch} className="space-y-4 sm:space-y-0 sm:flex sm:items-end sm:justify-between gap-4">
+        <CardContent className="p-3 sm:p-4 lg:p-6">
+          <form onSubmit={handleSearch} className="space-y-3 sm:space-y-0 sm:flex sm:items-end sm:justify-between gap-3">
             {/* Search */}
-            <div className="relative flex-1">
+            <div className="relative w-full">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-sl-text-muted" />
               <Input
                 type="text"
                 placeholder="Search tutors, subjects, topics..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10"
+                className="pl-10 w-full"
               />
             </div>
 
             {/* Filters */}
-            <div className="flex flex-wrap gap-2 sm:w-auto">
-              <div className="relative">
+            <div className="flex flex-col sm:flex-row flex-wrap gap-2 w-full">
+              <div className="relative w-full sm:flex-1">
                 <select
                   value={selectedSubject}
                   onChange={(e) => {
                     setSelectedSubject(e.target.value)
                     setPagination(prev => ({ ...prev, page: 1 }))
                   }}
-                  className="input-field pr-10 appearance-none cursor-pointer"
-                  style={{ minWidth: '180px' }}
+                  className="input-field pr-10 appearance-none cursor-pointer w-full"
                   disabled={loadingSubjects}
                 >
                   <option value="All Subjects">All Subjects</option>
@@ -165,15 +164,14 @@ export function FindTutor() {
                 <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted pointer-events-none" />
               </div>
 
-              <div className="relative">
+              <div className="relative w-full sm:flex-1">
                 <select
                   value={selectedExpertise}
                   onChange={(e) => {
                     setSelectedExpertise(e.target.value)
                     setPagination(prev => ({ ...prev, page: 1 }))
                   }}
-                  className="input-field pr-10 appearance-none cursor-pointer"
-                  style={{ minWidth: '150px' }}
+                  className="input-field pr-10 appearance-none cursor-pointer w-full"
                 >
                   <option value="All Levels">All Levels</option>
                   <option value="beginner">Beginner</option>
@@ -183,15 +181,14 @@ export function FindTutor() {
                 <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted pointer-events-none" />
               </div>
 
-              <div className="relative">
+              <div className="relative w-full sm:flex-1">
                 <select
                   value={sortBy}
                   onChange={(e) => {
                     setSortBy(e.target.value as 'rating' | 'rate' | 'reviews' | 'name')
                     setPagination(prev => ({ ...prev, page: 1 }))
                   }}
-                  className="input-field pr-10 appearance-none cursor-pointer"
-                  style={{ minWidth: '150px' }}
+                  className="input-field pr-10 appearance-none cursor-pointer w-full"
                 >
                   <option value="rating">Highest Rated</option>
                   <option value="rate">Lowest Rate</option>
@@ -248,16 +245,15 @@ export function FindTutor() {
         </p>
 
         {/* Additional Filters */}
-        <div className="flex flex-wrap gap-2">
-          <div className="relative">
+        <div className="flex flex-col sm:flex-row flex-wrap gap-2 w-full">
+          <div className="relative w-full sm:flex-1">
             <select
               value={minRating}
               onChange={(e) => {
                 setMinRating(Number(e.target.value))
                 setPagination(prev => ({ ...prev, page: 1 }))
               }}
-              className="input-field pr-10 appearance-none cursor-pointer text-sm"
-              style={{ minWidth: '140px' }}
+              className="input-field pr-10 appearance-none cursor-pointer text-sm w-full"
             >
               <option value={0}>Min Rating</option>
               <option value={4}>4+ Stars</option>
@@ -267,15 +263,14 @@ export function FindTutor() {
             <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted pointer-events-none" />
           </div>
 
-          <div className="relative">
+          <div className="relative w-full sm:flex-1">
             <select
               value={maxRate || ''}
               onChange={(e) => {
                 setMaxRate(e.target.value ? Number(e.target.value) : null)
                 setPagination(prev => ({ ...prev, page: 1 }))
               }}
-              className="input-field pr-10 appearance-none cursor-pointer text-sm"
-              style={{ minWidth: '140px' }}
+              className="input-field pr-10 appearance-none cursor-pointer text-sm w-full"
             >
               <option value="">Max Rate</option>
               <option value={250}>₱250/hr</option>
@@ -291,7 +286,7 @@ export function FindTutor() {
       {/* Tutor Grid */}
       {error && !loading && (
         <Card className="border-sl-error/50">
-          <CardContent className="p-4">
+          <CardContent className="p-3 sm:p-4">
             <div className="flex items-center gap-3 text-sl-error">
               <AlertCircle className="w-5 h-5 flex-shrink-0" />
               <p>{error}</p>
@@ -320,8 +315,8 @@ export function FindTutor() {
           ))}
         </div>
       ) : (tutors?.length ?? 0) === 0 ? (
-        <Card className="text-center py-12">
-          <CardContent>
+        <Card className="text-center py-8 sm:py-12">
+          <CardContent className="p-4 sm:p-6">
             <Search className="w-12 h-12 text-sl-border mx-auto mb-4" />
             <h3 className="text-lg font-medium text-sl-text-primary mb-2">No tutors found</h3>
             <p className="text-sl-text-secondary">Try adjusting your search or filters</p>
@@ -427,7 +422,7 @@ export function FindTutor() {
 
           {/* Pagination */}
           {pagination.totalPages > 1 && (
-            <div className="flex items-center justify-center gap-2 mt-6">
+            <div className="flex items-center justify-center gap-2 mt-4 sm:mt-6">
               <button
                 onClick={() => handlePageChange(pagination.page - 1)}
                 disabled={pagination.page === 1}

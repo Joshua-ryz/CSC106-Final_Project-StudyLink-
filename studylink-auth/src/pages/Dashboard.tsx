@@ -19,7 +19,6 @@ import {
   User,
   RefreshCw,
   AlertTriangle,
-  WifiOff,
   Loader2,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -292,7 +291,7 @@ export function Dashboard() {
     onRetry: () => void
     title: string
   }) => {
-    const { data, loading, error, retryCount } = state
+    const { loading, error, retryCount } = state
 
     if (loading) {
       return (

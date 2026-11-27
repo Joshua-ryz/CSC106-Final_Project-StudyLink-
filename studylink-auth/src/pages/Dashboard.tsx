@@ -407,20 +407,20 @@ export function Dashboard() {
         {statsState.data && (
           <div className="grid grid-cols-2 gap-3 sm:gap-4">
             {statsState.data.map((stat, index) => (
-              <Card key={index} className="hover:shadow-card-hover transition-shadow duration-300 min-h-[100px]">
-                <CardContent className="p-3 sm:p-4 lg:p-5">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <p className="text-xs sm:text-sm font-medium text-sl-text-secondary">{stat.title}</p>
-                      <p className="mt-1.5 text-2xl sm:text-3xl font-bold text-sl-text-primary">{stat.value}</p>
+              <Card key={index} className="hover:shadow-card-hover transition-shadow duration-300">
+                <CardContent className="p-3 sm:p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-sl-text-secondary truncate">{stat.title}</p>
+                      <p className="mt-1 text-2xl font-bold text-sl-text-primary">{stat.value}</p>
                       {stat.trend && (
-                        <p className={cn('mt-1 text-[10px] sm:text-xs font-medium flex items-center gap-1', stat.trendUp ? 'text-sl-success' : 'text-sl-error')}>
+                        <p className={cn('mt-1 text-[10px] font-medium flex items-center gap-1', stat.trendUp ? 'text-sl-success' : 'text-sl-error')}>
                           <TrendingUp className={cn('w-3 h-3', stat.trendUp ? '' : 'rotate-180')} />
                           {stat.trend}
                         </p>
                       )}
                     </div>
-                    <div className={cn('p-2.5 sm:p-3 rounded-xl', stat.color)}>
+                    <div className={cn('p-2.5 rounded-xl flex-shrink-0', stat.color)}>
                       {stat.icon}
                     </div>
                   </div>
@@ -452,7 +452,7 @@ export function Dashboard() {
               <Card>
                 <CardContent className="p-0">
                   {upcomingSessionsState.data!.length === 0 ? (
-                    <div className="p-8 text-center">
+                    <div className="p-4 sm:p-6 text-center">
                       <Calendar className="w-12 h-12 text-sl-border mx-auto mb-4" />
                       <p className="text-sl-text-secondary">No upcoming sessions</p>
                       <p className="text-sm text-sl-text-muted mt-1">Book your first session to get started!</p>
@@ -463,42 +463,50 @@ export function Dashboard() {
                   ) : (
                     <div className="divide-y divide-sl-border">
                       {upcomingSessionsState.data!.map((session) => (
-                        <div key={session.id} className="p-4 hover:bg-sl-bg-secondary/50 transition-colors">
-                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                            <div className="flex items-center gap-4">
-                              <div className={cn('w-12 h-12 rounded-xl flex items-center justify-center', session.isTutor ? 'bg-sl-success/20 text-sl-success' : 'bg-sl-accent-primary/20 text-sl-accent-primary')}>
-                                {session.isTutor ? <Users className="w-6 h-6" /> : <BookOpen className="w-6 h-6" />}
+                        <div key={session.id} className="p-3 sm:p-4 hover:bg-sl-bg-secondary/50 transition-colors">
+                          <div className="flex flex-col gap-3">
+                            <div className="flex items-center gap-3">
+                              <div className={cn('w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0', session.isTutor ? 'bg-sl-success/20 text-sl-success' : 'bg-sl-accent-primary/20 text-sl-accent-primary')}>
+                                {session.isTutor ? <Users className="w-5 h-5" /> : <BookOpen className="w-5 h-5" />}
                               </div>
-                              <div>
-                                <p className="font-medium text-sl-text-primary">{session.subject}</p>
-                                {session.topic && <p className="text-sm text-sl-text-secondary">{session.topic}</p>}
+                              <div className="min-w-0">
+                                <p className="font-medium text-sl-text-primary truncate">{session.subject}</p>
+                                {session.topic && <p className="text-sm text-sl-text-secondary truncate">{session.topic}</p>}
                                 <p className={cn('text-xs font-medium mt-1 px-2 py-0.5 rounded-full', getStatusColor(session.status))}>
                                   {session.status}
                                 </p>
                               </div>
                             </div>
-                            <div className="flex items-center gap-4 text-sm text-sl-text-secondary">
-                              <div className="flex items-center gap-1">
-                                <Calendar className="w-4 h-4" />
+                            <div className="space-y-2 text-sm text-sl-text-secondary">
+                              <div className="flex items-center gap-2">
+                                <Calendar className="w-4 h-4 flex-shrink-0" />
                                 <span>{formatDate(session.scheduledAt)}</span>
                               </div>
-                              <div className="flex items-center gap-1">
-                                <Clock className="w-4 h-4" />
+                              <div className="flex items-center gap-2">
+                                <Clock className="w-4 h-4 flex-shrink-0" />
                                 <span>{formatTime(session.scheduledAt)} • {session.duration}min</span>
                               </div>
                               {session.isStudent && session.tutor && (
-                                <div className="flex items-center gap-1">
-                                  <User className="w-4 h-4" />
-                                  <span>with {session.tutor.fullName}</span>
+                                <div className="flex items-center gap-2">
+                                  <User className="w-4 h-4 flex-shrink-0" />
+                                  <span className="truncate">with {session.tutor.fullName}</span>
                                 </div>
                               )}
                               {session.isTutor && session.student && (
-                                <div className="flex items-center gap-1">
-                                  <User className="w-4 h-4" />
-                                  <span>with {session.student.fullName}</span>
+                                <div className="flex items-center gap-2">
+                                  <User className="w-4 h-4 flex-shrink-0" />
+                                  <span className="truncate">with {session.student.fullName}</span>
                                 </div>
                               )}
                             </div>
+                            {session.status === 'ACCEPTED' && (
+                              <Link
+                                to={`/session/${session.id}`}
+                                className="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card"
+                              >
+                                Join Session
+                              </Link>
+                            )}
                           </div>
                         </div>
                       ))}
@@ -531,7 +539,7 @@ export function Dashboard() {
                   <Card>
                     <CardContent className="p-0">
                       {tutorRequestsState.data!.length === 0 ? (
-                        <div className="p-8 text-center">
+                        <div className="p-4 sm:p-6 text-center">
                           <BookOpen className="w-12 h-12 text-sl-border mx-auto mb-4" />
                           <p className="text-sl-text-secondary">No pending requests</p>
                           <p className="text-sm text-sl-text-muted mt-1">New session requests will appear here</p>
@@ -539,33 +547,35 @@ export function Dashboard() {
                       ) : (
                         <div className="divide-y divide-sl-border">
                           {tutorRequestsState.data!.map((request) => (
-                            <div key={request.id} className="p-4 hover:bg-sl-bg-secondary/50 transition-colors">
-                              <div className="flex items-start gap-3">
-                                <div className="w-10 h-10 rounded-xl bg-sl-warning/20 text-sl-warning flex items-center justify-center flex-shrink-0">
-                                  <BookOpen className="w-5 h-5" />
+                            <div key={request.id} className="p-3 sm:p-4 hover:bg-sl-bg-secondary/50 transition-colors">
+                              <div className="flex flex-col gap-3">
+                                <div className="flex items-start gap-3">
+                                  <div className="w-10 h-10 rounded-xl bg-sl-warning/20 text-sl-warning flex items-center justify-center flex-shrink-0">
+                                    <BookOpen className="w-5 h-5" />
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <p className="font-medium text-sl-text-primary truncate">{request.student.fullName}</p>
+                                    <p className="text-sm text-sl-text-secondary truncate">{request.subject}</p>
+                                    {request.topic && <p className="text-xs text-sl-text-muted mt-1 truncate">{request.topic}</p>}
+                                  </div>
                                 </div>
-                                <div className="flex-1 min-w-0">
-                                  <p className="font-medium text-sl-text-primary">{request.student.fullName}</p>
-                                  <p className="text-sm text-sl-text-secondary">{request.subject}</p>
-                                  {request.topic && <p className="text-xs text-sl-text-muted mt-1">{request.topic}</p>}
-                                  <div className="flex items-center gap-3 mt-2 text-xs text-sl-text-muted">
-                                    <span className="flex items-center gap-1">
-                                      <Calendar className="w-3 h-3" />
-                                      {formatDate(request.scheduledAt)}
-                                    </span>
-                                    <span className="flex items-center gap-1">
-                                      <Clock className="w-3 h-3" />
-                                      {request.duration}min
-                                    </span>
+                                <div className="space-y-2 text-sm text-sl-text-secondary">
+                                  <div className="flex items-center gap-2">
+                                    <Calendar className="w-4 h-4 flex-shrink-0" />
+                                    <span>{formatDate(request.scheduledAt)}</span>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <Clock className="w-4 h-4 flex-shrink-0" />
+                                    <span>{request.duration}min</span>
                                   </div>
                                   {request.notes && (
-                                    <p className="text-xs text-sl-text-muted mt-2 line-clamp-1">{request.notes}</p>
+                                    <p className="text-xs text-sl-text-muted line-clamp-1">{request.notes}</p>
                                   )}
                                 </div>
-                              </div>
-                              <div className="flex gap-2 mt-3">
-                                <Button size="sm" variant="primary" className="flex-1">Accept</Button>
-                                <Button size="sm" variant="secondary" className="flex-1">Decline</Button>
+                                <div className="flex gap-2">
+                                  <Button size="sm" variant="primary" className="flex-1">Accept</Button>
+                                  <Button size="sm" variant="secondary" className="flex-1">Decline</Button>
+                                </div>
                               </div>
                             </div>
                           ))}

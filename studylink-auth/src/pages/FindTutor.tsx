@@ -142,8 +142,8 @@ export function FindTutor() {
             </div>
 
             {/* Filters */}
-            <div className="flex flex-col sm:flex-row flex-wrap gap-2 w-full">
-              <div className="relative w-full sm:flex-1">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full">
+              <div className="relative">
                 <select
                   value={selectedSubject}
                   onChange={(e) => {
@@ -164,7 +164,7 @@ export function FindTutor() {
                 <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted pointer-events-none" />
               </div>
 
-              <div className="relative w-full sm:flex-1">
+              <div className="relative">
                 <select
                   value={selectedExpertise}
                   onChange={(e) => {
@@ -181,7 +181,7 @@ export function FindTutor() {
                 <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted pointer-events-none" />
               </div>
 
-              <div className="relative w-full sm:flex-1">
+              <div className="relative">
                 <select
                   value={sortBy}
                   onChange={(e) => {
@@ -245,8 +245,8 @@ export function FindTutor() {
         </p>
 
         {/* Additional Filters */}
-        <div className="flex flex-col sm:flex-row flex-wrap gap-2 w-full">
-          <div className="relative w-full sm:flex-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
+          <div className="relative">
             <select
               value={minRating}
               onChange={(e) => {
@@ -263,7 +263,7 @@ export function FindTutor() {
             <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted pointer-events-none" />
           </div>
 
-          <div className="relative w-full sm:flex-1">
+          <div className="relative">
             <select
               value={maxRate || ''}
               onChange={(e) => {

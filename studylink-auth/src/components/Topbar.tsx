@@ -209,7 +209,7 @@ export function Topbar() {
             </button>
 
             {showNotifications && (
-              <div className="absolute right-0 mt-2 w-full sm:w-80 max-w-[calc(100vw-1rem)] bg-sl-bg-card border border-sl-border rounded-xl shadow-card overflow-hidden animate-in slide-down">
+              <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-1rem)] bg-sl-bg-card border border-sl-border rounded-xl shadow-card overflow-hidden animate-in slide-down">
                 <div className="p-4 border-b border-sl-border flex items-center justify-between">
                   <h3 className="font-semibold text-sl-text-primary">Notifications</h3>
                   {unreadCount > 0 && (
@@ -326,34 +326,34 @@ export function Topbar() {
             </button>
 
             {showUserMenu && (
-              <div className="absolute right-0 mt-2 w-full sm:w-56 max-w-[calc(100vw-1rem)] bg-sl-bg-card border border-sl-border rounded-xl shadow-card overflow-hidden animate-in slide-down">
+              <div className="absolute right-0 mt-2 w-56 max-w-[calc(100vw-1rem)] bg-sl-bg-card border border-sl-border rounded-xl shadow-card overflow-hidden animate-in slide-down">
                 <div className="p-3 border-b border-sl-border">
-                  <p className="font-medium text-sl-text-primary">{user?.fullName}</p>
-                  <p className="text-sm text-sl-text-secondary">{user?.email}</p>
-                  <p className="text-xs text-sl-text-muted capitalize">{user?.role} • {user?.course}</p>
+                  <p className="font-medium text-sl-text-primary truncate">{user?.fullName}</p>
+                  <p className="text-sm text-sl-text-secondary truncate">{user?.email}</p>
+                  <p className="text-xs text-sl-text-muted capitalize truncate">{user?.role} • {user?.course}</p>
                 </div>
                 <Link
                   to="/profile"
-                  className="flex items-center gap-3 px-3 py-2.5 text-sm text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors"
+                  className="flex items-center gap-3 px-3 py-3 text-sm text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors min-h-[44px]"
                   onClick={() => setShowUserMenu(false)}
                 >
-                  <User className="w-4 h-4" />
+                  <User className="w-4 h-4 flex-shrink-0" />
                   My Profile
                 </Link>
                 <Link
                   to="/settings"
-                  className="flex items-center gap-3 px-3 py-2.5 text-sm text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors"
+                  className="flex items-center gap-3 px-3 py-3 text-sm text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors min-h-[44px]"
                   onClick={() => setShowUserMenu(false)}
                 >
-                  <Settings className="w-4 h-4" />
+                  <Settings className="w-4 h-4 flex-shrink-0" />
                   Settings
                 </Link>
                 <hr className="my-2 border-sl-border" />
                 <button
                   onClick={handleLogout}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-sl-error hover:bg-sl-error/10 transition-colors"
+                  className="w-full flex items-center gap-3 px-3 py-3 text-sm text-sl-error hover:bg-sl-error/10 transition-colors min-h-[44px]"
                 >
-                  <LogOut className="w-4 h-4" />
+                  <LogOut className="w-4 h-4 flex-shrink-0" />
                   Logout
                 </button>
               </div>

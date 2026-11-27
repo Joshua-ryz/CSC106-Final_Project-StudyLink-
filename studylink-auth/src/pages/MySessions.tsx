@@ -277,14 +277,14 @@ export function MySessions() {
 
       {/* Sessions List */}
       <Card>
-        <CardContent className="p-0">
+        <CardContent className="p-0 pt-3 pb-3">
           {filteredSessions.length === 0 ? (
-            <div className="p-12 text-center">
+            <div className="p-4 sm:p-6 text-center">
               <Calendar className="w-12 h-12 text-sl-border mx-auto mb-4" />
               <h3 className="text-lg font-medium text-sl-text-primary mb-2">
                 {activeTab === 'upcoming' ? 'No upcoming sessions' : activeTab === 'past' ? 'No past sessions' : 'No cancelled sessions'}
               </h3>
-              <p className="text-sl-text-secondary mb-6">
+              <p className="text-sl-text-secondary mb-4">
                 {activeTab === 'upcoming' ? 'Book a session to get started!' : 'Your completed sessions will appear here'}
               </p>
               {activeTab === 'upcoming' && (
@@ -300,17 +300,17 @@ export function MySessions() {
             <div className="divide-y divide-sl-border">
               {filteredSessions.map((session) => (
                 <div key={session.id} className="p-3 sm:p-4 hover:bg-sl-bg-secondary/50 transition-colors">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div className="flex flex-col gap-3">
                     {/* Session Info */}
-                    <div className="flex items-start gap-4 flex-1 min-w-0">
+                    <div className="flex items-start gap-3">
                       <div className={cn(
-                        'w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0',
+                        'w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0',
                         session.isTutor ? 'bg-sl-success/20 text-sl-success' : 'bg-sl-accent-primary/20 text-sl-accent-primary'
                       )}>
                         {session.isTutor ? (
-                          <Users className="w-6 h-6" />
+                          <Users className="w-5 h-5" />
                         ) : (
-                          <BookOpen className="w-6 h-6" />
+                          <BookOpen className="w-5 h-5" />
                         )}
                       </div>
                       <div className="min-w-0">
@@ -324,44 +324,44 @@ export function MySessions() {
                         {session.topic && (
                           <p className="text-sm text-sl-text-secondary mt-1 truncate">{session.topic}</p>
                         )}
-                        <div className="flex flex-wrap items-center gap-4 mt-2 text-sm text-sl-text-muted">
-                          <span className="flex items-center gap-1">
-                            <Calendar className="w-4 h-4" />
-                            {formatDate(session.scheduledAt)}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Clock className="w-4 h-4" />
-                            {formatTime(session.scheduledAt)} • {session.duration}min
-                          </span>
+                        <div className="space-y-1.5 mt-2 text-sm text-sl-text-secondary">
+                          <div className="flex items-center gap-2">
+                            <Calendar className="w-4 h-4 flex-shrink-0" />
+                            <span>{formatDate(session.scheduledAt)}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Clock className="w-4 h-4 flex-shrink-0" />
+                            <span>{formatTime(session.scheduledAt)} • {session.duration}min</span>
+                          </div>
                           {session.isStudent && session.tutor && (
-                            <span className="flex items-center gap-1">
-                              <User className="w-4 h-4" />
-                              with {session.tutor.fullName}
-                            </span>
+                            <div className="flex items-center gap-2">
+                              <User className="w-4 h-4 flex-shrink-0" />
+                              <span className="truncate">with {session.tutor.fullName}</span>
+                            </div>
                           )}
                           {session.isTutor && session.student && (
-                            <span className="flex items-center gap-1">
-                              <User className="w-4 h-4" />
-                              with {session.student.fullName}
-                            </span>
+                            <div className="flex items-center gap-2">
+                              <User className="w-4 h-4 flex-shrink-0" />
+                              <span className="truncate">with {session.student.fullName}</span>
+                            </div>
                           )}
                         </div>
                       </div>
                     </div>
 
                     {/* Actions */}
-                    <div className="flex items-center gap-3 sm:ml-4">
+                    <div className="flex flex-col gap-2 w-full">
                       {session.status === 'ACCEPTED' && (
                         <Link
                           to={`/session/${session.id}`}
-                          className="inline-flex items-center justify-center px-4 py-2.5 text-sm font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card"
+                          className="w-full inline-flex items-center justify-center px-4 py-3 text-sm font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card min-h-[44px]"
                         >
                           Join Session
                         </Link>
                       )}
 
                       {session.status === 'PENDING' && (
-                        <Button variant="secondary" size="sm">
+                        <Button variant="secondary" size="sm" className="w-full min-h-[44px]">
                           View Request
                         </Button>
                       )}
@@ -369,7 +369,7 @@ export function MySessions() {
                       {session.status === 'COMPLETED' && !session.rating && (
                         <Link
                           to={`/rate-session/${session.id}`}
-                          className="inline-flex items-center gap-1 px-4 py-2.5 text-sm font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card"
+                          className="w-full inline-flex items-center justify-center gap-1 px-4 py-3 text-sm font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card min-h-[44px]"
                         >
                           <Star className="w-4 h-4 fill-current" />
                           Rate
@@ -377,7 +377,7 @@ export function MySessions() {
                       )}
 
                       {session.status === 'COMPLETED' && session.rating && (
-                        <div className="flex items-center gap-1 text-yellow-500">
+                        <div className="w-full flex items-center justify-center gap-1 text-yellow-500 py-2">
                           <Star className="w-4 h-4 fill-current" />
                           <span className="font-medium">{session.rating.score}</span>
                         </div>

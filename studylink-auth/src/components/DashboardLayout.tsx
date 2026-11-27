@@ -29,7 +29,7 @@ export function DashboardLayout({ className }: DashboardLayoutProps) {
           <Topbar />
 
           {/* Page Content - pt-16 accounts for sticky header height (h-16 = 64px) */}
-          <main className="flex-1 pt-16 p-3 sm:p-4 lg:p-6 xl:p-8 overflow-auto min-w-0">
+          <main className="flex-1 pt-16 p-3 sm:p-4 lg:p-6 xl:p-8 overflow-auto min-w-0 pb-safe">
             <Outlet />
           </main>
         </div>

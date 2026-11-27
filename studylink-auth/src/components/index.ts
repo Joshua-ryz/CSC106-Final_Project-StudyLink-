@@ -5,6 +5,15 @@ export { Label } from './ui/label'
 export { Checkbox } from './ui/checkbox'
 export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent } from './ui/card'
 export { ToastProvider, useToast } from './ui/toaster'
+export {
+  Select,
+  SelectTrigger,
+  SelectContent,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+  SelectGroup,
+} from './ui/select'
 
 // Auth Components
 export { AuthLayout } from './AuthLayout'

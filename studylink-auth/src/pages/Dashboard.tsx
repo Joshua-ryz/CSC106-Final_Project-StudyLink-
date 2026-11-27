@@ -409,20 +409,18 @@ export function Dashboard() {
             {statsState.data.map((stat, index) => (
               <Card key={index} className="hover:shadow-card-hover transition-shadow duration-300">
                 <CardContent className="p-3 sm:p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-xs font-medium text-sl-text-secondary truncate">{stat.title}</p>
-                      <p className="mt-1 text-2xl font-bold text-sl-text-primary">{stat.value}</p>
-                      {stat.trend && (
-                        <p className={cn('mt-1 text-[10px] font-medium flex items-center gap-1', stat.trendUp ? 'text-sl-success' : 'text-sl-error')}>
-                          <TrendingUp className={cn('w-3 h-3', stat.trendUp ? '' : 'rotate-180')} />
-                          {stat.trend}
-                        </p>
-                      )}
-                    </div>
-                    <div className={cn('p-2.5 rounded-xl flex-shrink-0', stat.color)}>
+                  <div className="flex flex-col items-center text-center gap-2">
+                    <div className={cn('p-2.5 rounded-xl w-10 h-10 flex items-center justify-center', stat.color)}>
                       {stat.icon}
                     </div>
+                    <p className="text-2xl font-bold text-sl-text-primary">{stat.value}</p>
+                    <p className="text-xs font-medium text-sl-text-secondary whitespace-normal">{stat.title}</p>
+                    {stat.trend && (
+                      <p className={cn('text-[10px] font-medium flex items-center gap-1', stat.trendUp ? 'text-sl-success' : 'text-sl-error')}>
+                        <TrendingUp className={cn('w-3 h-3', stat.trendUp ? '' : 'rotate-180')} />
+                        {stat.trend}
+                      </p>
+                    )}
                   </div>
                 </CardContent>
               </Card>

@@ -3,7 +3,7 @@
  * Search and filter tutors by subject, availability, rating
  */
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Search,
@@ -12,10 +12,22 @@ import {
   ChevronDown,
   AlertCircle,
   Award,
+  X,
+  GraduationCap,
+  Tag,
+  Filter,
 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Avatar } from '@/components/ui/avatar'
+import {
+  Select,
+  SelectTrigger,
+  SelectContent,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+} from '@/components/ui/select'
 import { getTutors, getSubjects, type Tutor, type TutorFilters } from '@/services/tutorService'
 
 const expertiseLabels: Record<string, string> = {
@@ -46,6 +58,100 @@ export function FindTutor() {
   const [minRating, setMinRating] = useState(0)
   const [maxRate, setMaxRate] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  // Computed: active filter chips for display
+  const hasActiveFilters = useMemo(() => {
+    return (
+      searchQuery ||
+      selectedSubject !== 'All Subjects' ||
+      selectedExpertise !== 'All Levels' ||
+      sortBy !== 'rating' ||
+      minRating > 0 ||
+      maxRate !== null
+    )
+  }, [searchQuery, selectedSubject, selectedExpertise, sortBy, minRating, maxRate])
+
+  const activeFilterChips = useMemo(() => {
+    const chips: Array<{ key: string; label: string; onRemove: () => void }> = []
+
+    if (searchQuery) {
+      chips.push({
+        key: 'search',
+        label: `Search: "${searchQuery}"`,
+        onRemove: () => {
+          setSearchQuery('')
+          setPagination(prev => ({ ...prev, page: 1 }))
+        },
+      })
+    }
+    if (selectedSubject !== 'All Subjects') {
+      chips.push({
+        key: 'subject',
+        label: `Subject: ${selectedSubject}`,
+        onRemove: () => {
+          setSelectedSubject('All Subjects')
+          setPagination(prev => ({ ...prev, page: 1 }))
+        },
+      })
+    }
+    if (selectedExpertise !== 'All Levels') {
+      chips.push({
+        key: 'expertise',
+        label: `Level: ${expertiseLabels[selectedExpertise] || selectedExpertise}`,
+        onRemove: () => {
+          setSelectedExpertise('All Levels')
+          setPagination(prev => ({ ...prev, page: 1 }))
+        },
+      })
+    }
+    if (sortBy !== 'rating') {
+      const sortLabels: Record<string, string> = {
+        rate: 'Lowest Rate',
+        reviews: 'Most Reviews',
+        name: 'Name (A-Z)',
+      }
+      chips.push({
+        key: 'sort',
+        label: `Sort: ${sortLabels[sortBy] || sortBy}`,
+        onRemove: () => {
+          setSortBy('rating')
+          setPagination(prev => ({ ...prev, page: 1 }))
+        },
+      })
+    }
+    if (minRating > 0) {
+      chips.push({
+        key: 'minRating',
+        label: `Min Rating: ${minRating}+`,
+        onRemove: () => {
+          setMinRating(0)
+          setPagination(prev => ({ ...prev, page: 1 }))
+        },
+      })
+    }
+    if (maxRate !== null) {
+      chips.push({
+        key: 'maxRate',
+        label: `Max Rate: ₱${maxRate}/hr`,
+        onRemove: () => {
+          setMaxRate(null)
+          setPagination(prev => ({ ...prev, page: 1 }))
+        },
+      })
+    }
+
+    return chips
+  }, [searchQuery, selectedSubject, selectedExpertise, sortBy, minRating, maxRate])
+
+  const clearAllFilters = () => {
+    setSearchQuery('')
+    setSelectedSubject('All Subjects')
+    setSelectedExpertise('All Levels')
+    setSortBy('rating')
+    setMinRating(0)
+    setMaxRate(null)
+    setPagination(prev => ({ ...prev, page: 1 }))
+  }
 
   // Load tutors with current filters
   const loadTutors = useCallback(async () => {
@@ -128,9 +234,9 @@ export function FindTutor() {
       {/* Search & Filters */}
       <Card>
         <CardContent className="p-3 sm:p-4 lg:p-6">
-          <form onSubmit={handleSearch} className="space-y-3 sm:space-y-0 sm:flex sm:items-end sm:justify-between gap-3">
-            {/* Search */}
-            <div className="relative w-full">
+          <form onSubmit={handleSearch} className="space-y-3 sm:space-y-0 sm:grid sm:grid-cols-1 sm:lg:grid-cols-5 gap-3">
+            {/* Search - Full width on mobile, spans 2 cols on lg+ */}
+            <div className="relative sm:col-span-1 lg:col-span-2">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-sl-text-muted" />
               <Input
                 type="text"
@@ -141,64 +247,123 @@ export function FindTutor() {
               />
             </div>
 
-            {/* Filters */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full">
-              <div className="relative">
-                <select
-                  value={selectedSubject}
-                  onChange={(e) => {
-                    setSelectedSubject(e.target.value)
-                    setPagination(prev => ({ ...prev, page: 1 }))
-                  }}
-                  className="input-field pr-10 appearance-none cursor-pointer w-full"
-                  disabled={loadingSubjects}
-                >
-                  <option value="All Subjects">All Subjects</option>
-                  {subjects?.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-                {loadingSubjects && (
-                  <span className="absolute right-8 top-1/2 -translate-y-1/2 text-sl-text-muted text-xs">Loading...</span>
-                )}
-                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted pointer-events-none" />
-              </div>
+            {/* Subject Filter - Full width on mobile, 1 col on lg+ */}
+            <Select
+              onValueChange={(value) => {
+                setSelectedSubject(value)
+                setPagination(prev => ({ ...prev, page: 1 }))
+              }}
+              defaultValue={selectedSubject}
+              disabled={loadingSubjects}
+            >
+              <SelectTrigger
+                leadingIcon={<BookOpen className="w-4 h-4" />}
+                highlight={selectedSubject !== 'All Subjects'}
+                placeholder={loadingSubjects ? 'Loading subjects...' : 'All Subjects'}
+              />
+              <SelectContent maxHeight={320}>
+                <SelectLabel>Subject</SelectLabel>
+                <SelectItem value="All Subjects">All Subjects</SelectItem>
+                <SelectSeparator />
+                {subjects?.map((s) => (
+                  <SelectItem key={s} value={s}>{s}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
-              <div className="relative">
-                <select
-                  value={selectedExpertise}
-                  onChange={(e) => {
-                    setSelectedExpertise(e.target.value)
-                    setPagination(prev => ({ ...prev, page: 1 }))
-                  }}
-                  className="input-field pr-10 appearance-none cursor-pointer w-full"
-                >
-                  <option value="All Levels">All Levels</option>
-                  <option value="beginner">Beginner</option>
-                  <option value="intermediate">Intermediate</option>
-                  <option value="advanced">Advanced</option>
-                </select>
-                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted pointer-events-none" />
-              </div>
+            {/* Level Filter */}
+            <Select
+              onValueChange={(value) => {
+                setSelectedExpertise(value)
+                setPagination(prev => ({ ...prev, page: 1 }))
+              }}
+              defaultValue={selectedExpertise}
+            >
+              <SelectTrigger
+                leadingIcon={<GraduationCap className="w-4 h-4" />}
+                highlight={selectedExpertise !== 'All Levels'}
+                placeholder="All Levels"
+              />
+              <SelectContent>
+                <SelectLabel>Expertise Level</SelectLabel>
+                <SelectItem value="All Levels">All Levels</SelectItem>
+                <SelectSeparator />
+                <SelectItem value="beginner">Beginner</SelectItem>
+                <SelectItem value="intermediate">Intermediate</SelectItem>
+                <SelectItem value="advanced">Advanced</SelectItem>
+              </SelectContent>
+            </Select>
 
-              <div className="relative">
-                <select
-                  value={sortBy}
-                  onChange={(e) => {
-                    setSortBy(e.target.value as 'rating' | 'rate' | 'reviews' | 'name')
-                    setPagination(prev => ({ ...prev, page: 1 }))
-                  }}
-                  className="input-field pr-10 appearance-none cursor-pointer w-full"
-                >
-                  <option value="rating">Highest Rated</option>
-                  <option value="rate">Lowest Rate</option>
-                  <option value="reviews">Most Reviews</option>
-                  <option value="name">Name (A-Z)</option>
-                </select>
-                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted pointer-events-none" />
-              </div>
-            </div>
+            {/* Sort Filter */}
+            <Select
+              onValueChange={(value) => {
+                setSortBy(value as 'rating' | 'rate' | 'reviews' | 'name')
+                setPagination(prev => ({ ...prev, page: 1 }))
+              }}
+              defaultValue={sortBy}
+            >
+              <SelectTrigger
+                leadingIcon={<ChevronDown className="w-4 h-4" />}
+                highlight={sortBy !== 'rating'}
+                placeholder="Highest Rated"
+              />
+              <SelectContent>
+                <SelectLabel>Sort By</SelectLabel>
+                <SelectItem value="rating">Highest Rated</SelectItem>
+                <SelectItem value="rate">Lowest Rate</SelectItem>
+                <SelectItem value="reviews">Most Reviews</SelectItem>
+                <SelectItem value="name">Name (A-Z)</SelectItem>
+              </SelectContent>
+            </Select>
           </form>
+
+          {/* Additional Filters Row - Min Rating & Max Rate */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
+            <Select
+              onValueChange={(value) => {
+                setMinRating(Number(value))
+                setPagination(prev => ({ ...prev, page: 1 }))
+              }}
+              defaultValue={String(minRating)}
+            >
+              <SelectTrigger
+                leadingIcon={<Star className="w-4 h-4 fill-current" />}
+                highlight={minRating > 0}
+                placeholder="Min Rating"
+              />
+              <SelectContent>
+                <SelectLabel>Minimum Rating</SelectLabel>
+                <SelectItem value="0">No Minimum</SelectItem>
+                <SelectSeparator />
+                <SelectItem value="4">4+ Stars</SelectItem>
+                <SelectItem value="4.5">4.5+ Stars</SelectItem>
+                <SelectItem value="4.8">4.8+ Stars</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select
+              onValueChange={(value) => {
+                setMaxRate(value ? Number(value) : null)
+                setPagination(prev => ({ ...prev, page: 1 }))
+              }}
+              defaultValue={maxRate ? String(maxRate) : ''}
+            >
+              <SelectTrigger
+                leadingIcon={<Tag className="w-4 h-4" />}
+                highlight={maxRate !== null}
+                placeholder="Max Rate"
+              />
+              <SelectContent>
+                <SelectLabel>Maximum Hourly Rate</SelectLabel>
+                <SelectItem value="">No Maximum</SelectItem>
+                <SelectSeparator />
+                <SelectItem value="250">₱250/hr</SelectItem>
+                <SelectItem value="300">₱300/hr</SelectItem>
+                <SelectItem value="400">₱400/hr</SelectItem>
+                <SelectItem value="500">₱500/hr</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </CardContent>
       </Card>
 
@@ -238,49 +403,44 @@ export function FindTutor() {
         </Card>
       )}
 
+      {/* Active Filter Chips */}
+      {hasActiveFilters && (
+        <Card>
+          <CardContent className="p-3 sm:p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Filter className="w-4 h-4 text-sl-text-muted flex-shrink-0" />
+              <span className="text-sm font-medium text-sl-text-secondary">Active filters:</span>
+              {activeFilterChips.map((chip) => (
+                <span
+                  key={chip.key}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-full bg-sl-accent-primary/10 text-sl-accent-primary border border-sl-accent-primary/20"
+                >
+                  {chip.label}
+                  <button
+                    onClick={chip.onRemove}
+                    className="flex items-center justify-center w-4 h-4 rounded-full hover:bg-sl-accent-primary/20 transition-colors"
+                    aria-label={`Remove ${chip.label} filter`}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              ))}
+              <button
+                onClick={clearAllFilters}
+                className="text-xs font-medium text-sl-accent-primary hover:underline"
+              >
+                Clear all
+              </button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Results Info */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <p className="text-sm text-sl-text-secondary">
           Showing {tutors?.length ?? 0} of {pagination.total} tutor{pagination.total !== 1 ? 's' : ''}
         </p>
-
-        {/* Additional Filters */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
-          <div className="relative">
-            <select
-              value={minRating}
-              onChange={(e) => {
-                setMinRating(Number(e.target.value))
-                setPagination(prev => ({ ...prev, page: 1 }))
-              }}
-              className="input-field pr-10 appearance-none cursor-pointer text-sm w-full"
-            >
-              <option value={0}>Min Rating</option>
-              <option value={4}>4+ Stars</option>
-              <option value={4.5}>4.5+ Stars</option>
-              <option value={4.8}>4.8+ Stars</option>
-            </select>
-            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted pointer-events-none" />
-          </div>
-
-          <div className="relative">
-            <select
-              value={maxRate || ''}
-              onChange={(e) => {
-                setMaxRate(e.target.value ? Number(e.target.value) : null)
-                setPagination(prev => ({ ...prev, page: 1 }))
-              }}
-              className="input-field pr-10 appearance-none cursor-pointer text-sm w-full"
-            >
-              <option value="">Max Rate</option>
-              <option value={250}>₱250/hr</option>
-              <option value={300}>₱300/hr</option>
-              <option value={400}>₱400/hr</option>
-              <option value={500}>₱500/hr</option>
-            </select>
-            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted pointer-events-none" />
-          </div>
-        </div>
       </div>
 
       {/* Tutor Grid */}

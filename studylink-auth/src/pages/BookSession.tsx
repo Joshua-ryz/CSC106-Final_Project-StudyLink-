@@ -16,6 +16,9 @@ import {
   ChevronDown,
   AlertCircle,
   Edit,
+  Search,
+  CheckCircle,
+  Star,
 } from 'lucide-react'
 import { SectionCard } from '@/components/ui/section-card'
 import { Button } from '@/components/ui/button'
@@ -349,7 +352,7 @@ export function BookSession() {
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 sm:space-y-6" noValidate>
-        {/* Tutor Selection - Compact Card */}
+        {/* Tutor Selection - Compact Card with Visual Redesign */}
         <SectionCard
           title="Tutor"
           icon={<User className="w-5 h-5" />}
@@ -357,68 +360,118 @@ export function BookSession() {
           contentClassName="pt-0"
         >
           {selectedTutor ? (
-            <div className="flex items-center gap-3 p-3 bg-sl-bg-secondary/50 rounded-xl border border-sl-border/50">
-              <Avatar
-                src={selectedTutor.profilePicture || undefined}
-                fallback={getInitials(selectedTutor.name)}
-                size="lg"
-                className="flex-shrink-0"
-              />
-              <div className="flex-1 min-w-0">
-                <p className="font-semibold text-sl-text-primary truncate">{selectedTutor.name}</p>
-                <div className="flex items-center gap-2 mt-1 text-sm text-sl-text-secondary">
-                  <span className="flex items-center gap-1">
-                    <svg className="w-3 h-3 fill-current" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                    {selectedTutor.rating.toFixed(1)}
-                  </span>
-                  <span className="text-sl-text-muted">•</span>
-                  <span className="flex items-center gap-1">
-                    <User className="w-3 h-3" />
-                    {selectedTutor.reviewCount} review{selectedTutor.reviewCount !== 1 ? 's' : ''}
-                  </span>
+            // Selected Tutor Card - Rich visual state
+            <div className="relative overflow-hidden rounded-xl border-2 bg-sl-bg-card transition-all duration-300"
+              style={{
+                borderColor: selectedTutor.hourlyRate ? 'hsl(var(--sl-accent-primary) / 0.3)' : 'hsl(var(--sl-border))',
+                boxShadow: '0 0 20px hsl(var(--sl-accent-primary) / 0.08)',
+              }}
+            >
+              <div className="flex items-start gap-3 p-4">
+                {/* Avatar with gradient ring */}
+                <div className="relative flex-shrink-0">
+                  <div className="relative">
+                    <Avatar
+                      src={selectedTutor.profilePicture || undefined}
+                      fallback={getInitials(selectedTutor.name)}
+                      size="xl"
+                      className="relative z-10 ring-2 ring-sl-bg-card"
+                    />
+                    {!selectedTutor.profilePicture && (
+                      <div
+                        className="absolute inset-0 rounded-full opacity-20 pointer-events-none"
+                        style={{
+                          background: `linear-gradient(135deg, hsl(${Math.abs(selectedTutor.name.split('').reduce((a, c) => a + c.charCodeAt(0), 0)) % 360}, 70%, 55%), hsl(${(Math.abs(selectedTutor.name.split('').reduce((a, c) => a + c.charCodeAt(0), 0)) + 40) % 360}, 70%, 55%))`,
+                        }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    {/* Verified check badge */}
+                    <span className="absolute -bottom-1 -right-1 flex items-center justify-center w-5 h-5 rounded-full bg-sl-accent-primary text-white ring-2 ring-sl-bg-card">
+                      <CheckCircle className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-1.5 mt-2">
-                  {selectedTutor.subjects.slice(0, 2).map((subject) => (
-                    <Badge key={subject} variant="outline" className="text-xs gap-1">
-                      {subject}
-                    </Badge>
-                  ))}
-                  {selectedTutor.subjects.length > 2 && (
-                    <Badge variant="outline" className="text-xs gap-1 text-sl-text-muted">
-                      +{selectedTutor.subjects.length - 2}
-                    </Badge>
+
+                {/* Info */}
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-semibold text-sl-text-primary truncate">{selectedTutor.name}</h3>
+
+                  <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                    {/* Rating or New badge */}
+                    {selectedTutor.rating > 0 ? (
+                      <span className="flex items-center gap-1 text-sm text-sl-text-secondary">
+                        <Star className="w-3.5 h-3.5 fill-current text-amber-400" aria-hidden="true" />
+                        <span className="font-medium">{selectedTutor.rating.toFixed(1)}</span>
+                        <span className="text-sl-text-muted">({selectedTutor.reviewCount})</span>
+                      </span>
+                    ) : (
+                      <Badge variant="secondary" className="gap-1 text-xs">
+                        <Star className="w-3 h-3" aria-hidden="true" />
+                        New
+                      </Badge>
+                    )}
+
+                    {/* Subject chips */}
+                    <div className="flex flex-wrap gap-1.5 ml-auto">
+                      {selectedTutor.subjects.slice(0, 2).map((subject) => (
+                        <Badge key={subject} variant="outline" className="text-xs gap-1">
+                          {subject}
+                        </Badge>
+                      ))}
+                      {selectedTutor.subjects.length > 2 && (
+                        <Badge variant="outline" className="text-xs gap-1 text-sl-text-muted">
+                          +{selectedTutor.subjects.length - 2}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Rate & Change button */}
+                <div className="flex flex-col items-end gap-2 flex-shrink-0">
+                  {selectedTutor.hourlyRate && (
+                    <span className="font-semibold text-sl-text-primary whitespace-nowrap">
+                      {formatCurrency(selectedTutor.hourlyRate)}/hr
+                    </span>
                   )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowTutorPicker(true)}
+                    className="min-h-[40px] min-w-[40px] p-2 rounded-xl transition-all hover:bg-sl-accent-primary/10"
+                    aria-label="Change tutor"
+                  >
+                    <Edit className="w-4 h-4" />
+                  </Button>
                 </div>
-              </div>
-              <div className="flex flex-col items-end gap-2 flex-shrink-0">
-                {selectedTutor.hourlyRate && (
-                  <span className="font-semibold text-sl-text-primary">
-                    {formatCurrency(selectedTutor.hourlyRate)}/hr
-                  </span>
-                )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowTutorPicker(true)}
-                  className="min-h-[40px] min-w-[40px] p-2"
-                  aria-label="Change tutor"
-                >
-                  <Edit className="w-4 h-4" />
-                </Button>
               </div>
             </div>
           ) : (
-            <Button
+            // Empty State - Dashed border card with gradient circle
+            <button
               type="button"
-              variant="primary"
-              className="w-full min-h-[56px] justify-center gap-2"
               onClick={() => setShowTutorPicker(true)}
+              className="w-full min-h-[72px] p-4 rounded-xl border-2 border-dashed border-sl-border/50 bg-sl-bg-secondary/30 flex items-center gap-4 transition-all duration-200 hover:border-sl-accent-primary/50 hover:bg-sl-accent-primary/5 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card"
+              aria-label="Choose a tutor"
             >
-              <User className="w-5 h-5" />
-              <span>Choose a Tutor</span>
-              <ChevronDown className="w-4 h-4" />
-            </Button>
+              {/* Gradient circle with search icon */}
+              <div className="flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center relative overflow-hidden"
+                style={{
+                  background: 'linear-gradient(135deg, hsl(var(--sl-accent-primary)) 0%, hsl(var(--sl-accent-secondary)) 100%)',
+                }}
+              >
+                <Search className="w-6 h-6 text-white" aria-hidden="true" />
+              </div>
+
+              <div className="flex-1 text-left min-w-0">
+                <p className="font-semibold text-sl-text-primary">Choose your tutor</p>
+                <p className="text-sm text-sl-text-secondary mt-0.5">Search by name or subject</p>
+              </div>
+
+              <ChevronDown className="w-5 h-5 text-sl-text-muted flex-shrink-0" aria-hidden="true" />
+            </button>
           )}
           {errors.tutorId && (
             <p className="mt-2 text-sm text-sl-error flex items-center gap-1">

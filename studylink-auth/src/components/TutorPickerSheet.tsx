@@ -1,17 +1,23 @@
 /**
  * TutorPickerSheet Component
  * Bottom sheet on mobile, centered dialog on desktop for selecting a tutor
- * Features: client-side search, subject filters, sorting
+ * Features: client-side search, subject filters, sorting, recent tutors
+ * Visual redesign: gradient avatars, staggered animations, accessibility
  */
 
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { X, Search, Check, Clock, Star, Users, XCircle, AlertCircle, RefreshCw } from 'lucide-react'
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  useMemo,
+} from 'react'
+import { X, Search, Check, Clock, Star, Users, XCircle, AlertCircle, RefreshCw, GripVertical } from 'lucide-react'
 import { cn, formatCurrency, getInitials } from '@/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Avatar } from '@/components/ui/avatar'
-import { Select, SelectTrigger, SelectContent, SelectItem } from '@/components/ui/select'
 import { type Tutor, type Availability, type TimeSlot } from '@/services/tutorService'
 
 interface TutorPickerSheetProps {
@@ -45,14 +51,17 @@ export function TutorPickerSheet({
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | undefined>(undefined)
   const [sortBy, setSortBy] = useState<'rating' | 'reviews' | 'name' | 'soonest_available'>('rating')
-const [availableOnly, setAvailableOnly] = useState(false)
-const handleSortChange = useCallback((value: string) => {
-    setSortBy(value as 'rating' | 'reviews' | 'name' | 'soonest_available')
-  }, [])
-  
+  const [availableOnly, setAvailableOnly] = useState(false)
+  const [mounted, setMounted] = useState(false)
+
   const sheetRef = useRef<HTMLDivElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const resultsRef = useRef<HTMLDivElement>(null)
+  const previousActiveElement = useRef<HTMLElement | null>(null)
+
+  const handleSortChange = useCallback((value: string) => {
+    setSortBy(value as 'rating' | 'reviews' | 'name' | 'soonest_available')
+  }, [])
 
   // Debounce search query (300ms)
   useEffect(() => {
@@ -62,12 +71,10 @@ const handleSortChange = useCallback((value: string) => {
     return () => clearTimeout(timer)
   }, [searchQuery])
 
-  // Focus search input when sheet opens
+  // Mount tracking for SSR safety
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => searchInputRef.current?.focus(), 100)
-    }
-  }, [isOpen])
+    setMounted(true)
+  }, [])
 
   // Extract unique subjects from tutors
   const subjects = useMemo(() => {
@@ -77,6 +84,45 @@ const handleSortChange = useCallback((value: string) => {
     })
     return Array.from(subjectSet).sort()
   }, [allTutors])
+
+  // Check if a tutor has availability
+  const hasAvailability = useCallback((tutor: Tutor) => {
+    const avail = tutor.availability
+    return Object.values(avail).some(day => day && Object.values(day).some(v => v))
+  }, [])
+
+  // Get availability hint text
+  const getAvailabilityHint = useCallback((tutor: Tutor) => {
+    if (!hasAvailability(tutor)) {
+      return { text: 'No availability set', variant: 'muted' as const }
+    }
+    const avail = tutor.availability
+    const days: (keyof Availability)[] = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+    const today = new Date().getDay()
+
+    // Check today first
+    const todayKey = days[today]
+    if (avail[todayKey] && Object.values(avail[todayKey]!).some(v => v)) {
+      return { text: 'Available today', variant: 'success' as const }
+    }
+
+    // Find next available day
+    for (let i = 1; i <= 7; i++) {
+      const dayIndex = (today + i) % 7
+      const dayKey = days[dayIndex]
+      if (avail[dayKey] && Object.values(avail[dayKey]!).some(v => v)) {
+        const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+        const timeSlots = avail[dayKey]!
+        const times = []
+        if (timeSlots.morning) times.push('AM')
+        if (timeSlots.afternoon) times.push('PM')
+        if (timeSlots.evening) times.push('Eve')
+        return { text: `Next: ${dayNames[dayIndex]} ${times.join('/')}`, variant: 'info' as const }
+      }
+    }
+
+    return { text: 'Available this week', variant: 'default' as const }
+  }, [hasAvailability])
 
   // Filter and sort tutors client-side
   const filteredTutors = useMemo(() => {
@@ -116,7 +162,6 @@ const handleSortChange = useCallback((value: string) => {
         result.sort((a, b) => b.reviewCount - a.reviewCount)
         break
       case 'soonest_available':
-        // Sort by soonest availability
         const todayIndex = new Date().getDay()
         const dayOrder: (keyof Availability)[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
         const slotOrder: Record<keyof TimeSlot, number> = { morning: 0, afternoon: 1, evening: 2 }
@@ -162,13 +207,12 @@ const handleSortChange = useCallback((value: string) => {
     }
 
     return result
-  }, [allTutors, debouncedSearch, selectedSubjectId, sortBy, currentUserId, availableOnly])
+  }, [allTutors, debouncedSearch, selectedSubjectId, sortBy, currentUserId, availableOnly, hasAvailability])
 
   // Extract recent tutors (not filtered by search/subject, but sorted by sortBy)
   const recentTutors = useMemo(() => {
     if (recentTutorIds.length === 0) return []
     const recent = allTutors.filter(t => recentTutorIds.includes(t.id))
-    // Sort recent tutors by the same sort criteria
     switch (sortBy) {
       case 'rating':
         recent.sort((a, b) => b.rating - a.rating)
@@ -177,7 +221,6 @@ const handleSortChange = useCallback((value: string) => {
         recent.sort((a, b) => b.reviewCount - a.reviewCount)
         break
       case 'soonest_available':
-        // Sort by soonest availability
         const todayIndex = new Date().getDay()
         const dayOrder: (keyof Availability)[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
         const slotOrder: Record<keyof TimeSlot, number> = { morning: 0, afternoon: 1, evening: 2 }
@@ -224,45 +267,6 @@ const handleSortChange = useCallback((value: string) => {
     return recent
   }, [allTutors, recentTutorIds, sortBy])
 
-  // Check if a tutor has availability
-  const hasAvailability = useCallback((tutor: Tutor) => {
-    const avail = tutor.availability
-    return Object.values(avail).some(day => day && Object.values(day).some(v => v))
-  }, [])
-
-  // Get availability hint text
-  const getAvailabilityHint = useCallback((tutor: Tutor) => {
-    if (!hasAvailability(tutor)) {
-      return { text: 'No availability set', variant: 'muted' as const }
-    }
-    const avail = tutor.availability
-    const days: (keyof Availability)[] = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
-    const today = new Date().getDay()
-
-    // Check today first
-    const todayKey = days[today]
-    if (avail[todayKey] && Object.values(avail[todayKey]!).some(v => v)) {
-      return { text: 'Available today', variant: 'success' as const }
-    }
-
-    // Find next available day
-    for (let i = 1; i <= 7; i++) {
-      const dayIndex = (today + i) % 7
-      const dayKey = days[dayIndex]
-      if (avail[dayKey] && Object.values(avail[dayKey]!).some(v => v)) {
-        const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-        const timeSlots = avail[dayKey]!
-        const times = []
-        if (timeSlots.morning) times.push('AM')
-        if (timeSlots.afternoon) times.push('PM')
-        if (timeSlots.evening) times.push('Eve')
-        return { text: `Next: ${dayNames[dayIndex]} ${times.join('/')}`, variant: 'info' as const }
-      }
-    }
-
-    return { text: 'Available this week', variant: 'default' as const }
-  }, [hasAvailability])
-
   // Handle initial tutor selection from deep link
   useEffect(() => {
     if (initialTutorId && filteredTutors.length > 0) {
@@ -274,16 +278,101 @@ const handleSortChange = useCallback((value: string) => {
     }
   }, [initialTutorId, filteredTutors, onSelect, onClose])
 
+  // Focus management when sheet opens/closes
+  useEffect(() => {
+    if (isOpen) {
+      previousActiveElement.current = document.activeElement as HTMLElement
+      document.body.style.overflow = 'hidden' // Scroll lock
+      setTimeout(() => searchInputRef.current?.focus(), 150)
+    } else {
+      document.body.style.overflow = ''
+      if (previousActiveElement.current) {
+        previousActiveElement.current.focus()
+      }
+    }
+  }, [isOpen])
+
+  // Focus trap
+  useEffect(() => {
+    if (!isOpen) return
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+        return
+      }
+
+      if (e.key === 'Tab') {
+        const focusableElements = sheetRef.current?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        )
+        if (!focusableElements || focusableElements.length === 0) return
+
+        const firstElement = focusableElements[0]
+        const lastElement = focusableElements[focusableElements.length - 1]
+
+        if (e.shiftKey && document.activeElement === firstElement) {
+          e.preventDefault()
+          lastElement.focus()
+        } else if (!e.shiftKey && document.activeElement === lastElement) {
+          e.preventDefault()
+          firstElement.focus()
+        }
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, onClose])
+
   // Clear all filters
   const handleClearFilters = () => {
     setSearchQuery('')
     setSelectedSubjectId(undefined)
     setSortBy('rating')
+    setAvailableOnly(false)
   }
 
-  if (!isOpen) return null
+  // Generate consistent gradient color from name
+  const getGradientColors = useCallback((name: string) => {
+    let hash = 0
+    for (let i = 0; i < name.length; i++) {
+      hash = name.charCodeAt(i) + ((hash << 5) - hash)
+    }
+    const hue1 = Math.abs(hash) % 360
+    const hue2 = (hue1 + 40) % 360
+    return `linear-gradient(135deg, hsl(${hue1}, 70%, 55%), hsl(${hue2}, 70%, 55%))`
+  }, [])
+
+  // Highlight search matches
+  const highlightText = useCallback((text: string, query: string) => {
+    if (!query.trim()) return <span>{text}</span>
+    const regex = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')
+    const parts = text.split(regex)
+    return (
+      <span>
+        {parts.map((part, i) =>
+          regex.test(part) ? (
+            <mark key={i} className="bg-sl-accent-primary/30 text-sl-accent-primary rounded px-0.5">
+              {part}
+            </mark>
+          ) : (
+            <span key={i}>{part}</span>
+          )
+        )}
+      </span>
+    )
+  }, [])
+
+  if (!isOpen || !mounted) return null
 
   const isMobile = window.innerWidth < 768
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  const transitionClass = prefersReducedMotion
+    ? 'transition-opacity duration-150'
+    : 'transition-all duration-300 ease-out'
 
   return (
     <div
@@ -298,7 +387,10 @@ const handleSortChange = useCallback((value: string) => {
     >
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-black/50 animate-in fade-in"
+        className={cn(
+          'absolute inset-0 bg-black/50 animate-in fade-in backdrop-blur-sm',
+          isMobile && 'backdrop-blur-md'
+        )}
         onClick={onClose}
         aria-hidden="true"
       />
@@ -307,19 +399,42 @@ const handleSortChange = useCallback((value: string) => {
       <div
         ref={sheetRef}
         className={cn(
-          'relative w-full max-h-[85vh] bg-sl-bg-card rounded-t-2xl sm:rounded-xl shadow-2xl animate-in slide-up sm:fade-in',
-          isMobile ? 'max-w-full' : 'max-w-2xl max-h-[80vh] m-4'
+          'relative w-full bg-sl-bg-card rounded-t-[24px] sm:rounded-[24px] shadow-2xl animate-in',
+          isMobile
+            ? 'max-w-full max-h-[85vh] slide-up'
+            : 'max-w-[560px] max-h-[80vh] m-4 fade-in scale-in',
+          transitionClass
         )}
         onClick={e => e.stopPropagation()}
       >
+        {/* Drag Handle (mobile only) */}
+        {isMobile && (
+          <div className="flex items-center justify-center pt-3 pb-2">
+            <div
+              className="w-10 h-1.5 rounded-full bg-sl-border"
+              aria-hidden="true"
+            />
+          </div>
+        )}
+
         {/* Sticky Header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between p-4 border-b border-sl-border bg-sl-bg-card/95 backdrop-blur-sm rounded-t-2xl sm:rounded-xl">
-          <h2 id="tutor-picker-title" className="text-lg sm:text-xl font-bold text-sl-text-primary">
-            Choose a Tutor
-          </h2>
+        <div
+          className={cn(
+            'sticky top-0 z-10 flex items-center justify-between px-4 py-3 border-b border-sl-border bg-sl-bg-card/95 backdrop-blur-sm',
+            'rounded-t-[24px]'
+          )}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <h2 id="tutor-picker-title" className="text-lg sm:text-xl font-bold text-sl-text-primary truncate">
+              Choose a Tutor
+            </h2>
+            <span className="flex-shrink-0 px-2 py-0.5 text-xs font-medium text-sl-text-secondary bg-sl-bg-secondary rounded-full">
+              {filteredTutors.length} tutor{filteredTutors.length !== 1 ? 's' : ''}
+            </span>
+          </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-lg text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors min-h-[44px] min-w-[44px]"
+            className="flex items-center justify-center p-2 rounded-xl text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors min-h-[44px] min-w-[44px]"
             aria-label="Close tutor picker"
           >
             <X className="w-5 h-5" />
@@ -327,24 +442,34 @@ const handleSortChange = useCallback((value: string) => {
         </div>
 
         {/* Sticky Search & Filters */}
-        <div className="sticky top-16 z-10 p-4 border-b border-sl-border bg-sl-bg-card/95 backdrop-blur-sm space-y-4">
+        <div className="sticky top-0 z-10 px-4 pb-4 border-b border-sl-border bg-sl-bg-card/95 backdrop-blur-sm space-y-4 pt-4">
           {/* Search Input */}
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-sl-text-muted" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-sl-text-muted" aria-hidden="true" />
             <Input
               ref={searchInputRef}
               type="search"
               placeholder="Search tutors by name, subject, or topic..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              className="pl-10 min-h-[48px] text-base"
+              className="pl-10 pr-12 min-h-[48px] text-base"
               autoComplete="off"
               aria-label="Search tutors"
             />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-sl-text-muted hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors min-h-[40px] min-w-[40px]"
+                aria-label="Clear search"
+              >
+                <XCircle className="w-5 h-5" />
+              </button>
+            )}
           </div>
 
-          {/* Subject Filter Chips & Sort */}
+          {/* Filters */}
           <div className="space-y-3">
+            {/* Subject Filter Chips */}
             {subjects.length > 0 && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -392,13 +517,41 @@ const handleSortChange = useCallback((value: string) => {
               </div>
             )}
 
-            {/* Available This Week Toggle Chip */}
-            <div className="flex items-center gap-2">
+            {/* Sort & Available Toggle */}
+            <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+              {/* Sort Segmented Control */}
+              <div className="flex items-center gap-2 flex-1 sm:flex-none">
+                <span className="text-sm font-medium text-sl-text-secondary sm:whitespace-nowrap">Sort by:</span>
+                <div className="flex gap-1 bg-sl-bg-secondary rounded-xl p-1 min-h-[40px]" role="radiogroup" aria-label="Sort options">
+                  {[
+                    { value: 'rating', label: 'Top rated' },
+                    { value: 'reviews', label: 'Most reviews' },
+                    { value: 'soonest_available', label: 'Soonest' },
+                  ].map(({ value, label }) => (
+                    <button
+                      key={value}
+                      onClick={() => handleSortChange(value)}
+                      className={cn(
+                        'flex-1 px-3 py-1.5 rounded-lg text-sm font-medium transition-all min-h-[36px]',
+                        sortBy === value
+                          ? 'bg-sl-accent-primary text-white shadow-glow-primary'
+                          : 'text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-input'
+                      )}
+                      role="radio"
+                      aria-checked={sortBy === value}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Available This Week Switch Chip */}
               <button
                 type="button"
                 onClick={() => setAvailableOnly(!availableOnly)}
                 className={cn(
-                  'flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium transition-all min-h-[40px]',
+                  'flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium transition-all min-h-[40px] flex-shrink-0',
                   availableOnly
                     ? 'bg-sl-accent-primary text-white shadow-glow-primary'
                     : 'bg-sl-bg-secondary text-sl-text-secondary border border-sl-border hover:border-sl-accent-primary/50 hover:text-sl-accent-primary'
@@ -410,26 +563,28 @@ const handleSortChange = useCallback((value: string) => {
               </button>
             </div>
 
-            {/* Sort Dropdown */}
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-sl-text-secondary">Sort by:</span>
-              <Select defaultValue={sortBy} onValueChange={handleSortChange}>
-                <SelectTrigger className="w-[160px] min-h-[40px]" placeholder="Sort by rating" />
-                <SelectContent>
-                  <SelectItem value="rating">Top rated</SelectItem>
-                  <SelectItem value="reviews">Most reviews</SelectItem>
-                  <SelectItem value="soonest_available">Soonest available</SelectItem>
-                  <SelectItem value="name">Name (A-Z)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            {/* Active Filters Indicator */}
+            {(debouncedSearch || selectedSubjectId || availableOnly) && (
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-sl-text-secondary">Filters active</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleClearFilters}
+                  className="min-h-[40px] text-sl-accent-primary hover:bg-sl-accent-primary/10"
+                >
+                  <XCircle className="w-3 h-3 mr-1" />
+                  Clear
+                </Button>
+              </div>
+            )}
           </div>
         </div>
 
         {/* Results List */}
         <div
           ref={resultsRef}
-          className="flex-1 overflow-y-auto p-4 space-y-3"
+          className="flex-1 overflow-y-auto px-4 py-4 space-y-3"
           role="listbox"
           aria-label="Tutor results"
         >
@@ -437,7 +592,7 @@ const handleSortChange = useCallback((value: string) => {
           {isLoading && (
             <div className="space-y-3" role="status" aria-label="Loading tutors">
               {[...Array(5)].map((_, i) => (
-                <TutorSkeleton key={i} />
+                <TutorSkeleton key={i} index={i} />
               ))}
             </div>
           )}
@@ -446,7 +601,7 @@ const handleSortChange = useCallback((value: string) => {
           {error && !isLoading && (
             <div className="flex flex-col items-center justify-center py-12 text-center" role="alert">
               <AlertCircle className="w-12 h-12 text-sl-error mb-3" />
-              <p className="text-sl-text-secondary mb-3">Couldn't load tutors</p>
+              <p className="text-sl-text-secondary mb-2">Couldn't load tutors</p>
               <p className="text-sm text-sl-text-muted mb-4 max-w-xs">{error}</p>
               {onRetry && (
                 <Button variant="primary" onClick={onRetry} className="min-h-[44px]">
@@ -457,33 +612,22 @@ const handleSortChange = useCallback((value: string) => {
             </div>
           )}
 
-          {/* Result Count (only show when not loading/error) */}
-          {!isLoading && !error && (
-            <div className="flex items-center justify-between text-sm text-sl-text-secondary">
-              <span>{filteredTutors.length} tutor{filteredTutors.length !== 1 ? 's' : ''} found</span>
-              {(debouncedSearch || selectedSubjectId || availableOnly) && (
-                <Button variant="ghost" size="sm" onClick={handleClearFilters} className="min-h-[40px]">
-                  <XCircle className="w-3 h-3 mr-1" />
-                  Clear filters
-                </Button>
-              )}
-            </div>
-          )}
-
-          {/* Empty State - only when not loading, no error, and no filters active */}
+          {/* Empty State - no filters */}
           {!isLoading && !error && filteredTutors.length === 0 && !debouncedSearch.trim() && !selectedSubjectId && !availableOnly && (
             <div className="flex flex-col items-center justify-center py-12 text-center" role="status">
               <Users className="w-12 h-12 text-sl-text-muted mb-3" />
               <p className="text-sl-text-secondary mb-2">No tutors available at the moment</p>
+              <p className="text-sm text-sl-text-muted">Check back later or try adjusting your search</p>
             </div>
           )}
 
-          {/* Empty State with filters active */}
+          {/* Empty State - with filters */}
           {!isLoading && !error && filteredTutors.length === 0 && (debouncedSearch.trim() || selectedSubjectId || availableOnly) && (
             <div className="flex flex-col items-center justify-center py-12 text-center" role="status">
               <XCircle className="w-12 h-12 text-sl-text-muted mb-3" />
               <p className="text-sl-text-secondary mb-2">No tutors match your filters</p>
-              <Button variant="ghost" size="sm" onClick={handleClearFilters} className="min-h-[44px]">
+              <Button variant="primary" onClick={handleClearFilters} className="min-h-[44px]">
+                <XCircle className="w-4 h-4 mr-2" />
                 Clear filters
               </Button>
             </div>
@@ -492,10 +636,11 @@ const handleSortChange = useCallback((value: string) => {
           {/* Recent Tutors Section */}
           {recentTutors.length > 0 && !debouncedSearch.trim() && !selectedSubjectId && (
             <>
-              <div className="flex items-center gap-2 px-2 py-1 text-xs font-semibold text-sl-text-muted uppercase tracking-wider">
-                Recent
+              <div className="flex items-center gap-2 px-2 py-2 text-xs font-semibold text-sl-text-muted uppercase tracking-wider">
+                <GripVertical className="w-4 h-4" aria-hidden="true" />
+                <span>Recent</span>
               </div>
-              {recentTutors.map(tutor => (
+              {recentTutors.map((tutor, index) => (
                 <TutorResultRow
                   key={`recent-${tutor.id}`}
                   tutor={tutor}
@@ -504,13 +649,18 @@ const handleSortChange = useCallback((value: string) => {
                   onClose={onClose}
                   availabilityHint={getAvailabilityHint(tutor)}
                   hasAvailability={hasAvailability(tutor)}
+                  getGradientColors={getGradientColors}
+                  highlightText={highlightText}
+                  searchQuery={debouncedSearch}
+                  index={index}
                 />
               ))}
+              <div className="h-2" />
             </>
           )}
 
           {/* Tutors List */}
-          {filteredTutors.map(tutor => (
+          {filteredTutors.map((tutor, index) => (
             <TutorResultRow
               key={tutor.id}
               tutor={tutor}
@@ -519,11 +669,15 @@ const handleSortChange = useCallback((value: string) => {
               onClose={onClose}
               availabilityHint={getAvailabilityHint(tutor)}
               hasAvailability={hasAvailability(tutor)}
+              getGradientColors={getGradientColors}
+              highlightText={highlightText}
+              searchQuery={debouncedSearch}
+              index={index}
             />
           ))}
 
           {/* Bottom padding for safe area */}
-          <div className="h-16 pb-safe" />
+          <div className="h-16 pb-16" />
         </div>
       </div>
     </div>
@@ -531,9 +685,21 @@ const handleSortChange = useCallback((value: string) => {
 }
 
 // Tutor Skeleton Component (for loading state)
-function TutorSkeleton() {
+function TutorSkeleton({ index = 0 }: { index?: number }) {
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
   return (
-    <div className="w-full flex items-center gap-3 p-3 rounded-xl border border-sl-border min-h-[44px] animate-pulse">
+    <div
+      className={cn(
+        'w-full flex items-center gap-3 p-3 rounded-xl border border-sl-border min-h-[64px]',
+        prefersReducedMotion ? '' : 'animate-pulse'
+      )}
+      style={{
+        animationDelay: prefersReducedMotion ? '0ms' : `${index * 80}ms`,
+      }}
+      role="status"
+      aria-label="Loading tutor"
+    >
       <div className="w-12 h-12 rounded-full bg-sl-bg-secondary flex-shrink-0" />
       <div className="flex-1 min-w-0 space-y-2">
         <div className="h-4 w-3/4 bg-sl-bg-secondary rounded" />
@@ -556,6 +722,10 @@ interface TutorResultRowProps {
   onClose: () => void
   availabilityHint: { text: string; variant: 'success' | 'info' | 'default' | 'muted' }
   hasAvailability: boolean
+  getGradientColors: (name: string) => string
+  highlightText: (text: string, query: string) => React.ReactNode
+  searchQuery: string
+  index: number
 }
 
 function TutorResultRow({
@@ -565,12 +735,25 @@ function TutorResultRow({
   onClose,
   availabilityHint,
   hasAvailability,
+  getGradientColors,
+  highlightText,
+  searchQuery,
+  index,
 }: TutorResultRowProps) {
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const [isPressed, setIsPressed] = useState(false)
+
   const handleClick = () => {
     if (!hasAvailability) return
     onSelect(tutor)
     onClose()
   }
+
+  const handleMouseDown = () => {
+    if (hasAvailability) setIsPressed(true)
+  }
+  const handleMouseUp = () => setIsPressed(false)
+  const handleMouseLeave = () => setIsPressed(false)
 
   const availabilityVariants = {
     success: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
@@ -579,57 +762,111 @@ function TutorResultRow({
     muted: 'bg-sl-bg-secondary text-sl-text-muted border-sl-border',
   }
 
+  const gradientStyle = {
+    background: getGradientColors(tutor.name),
+  }
+
+  const transitionStyle = prefersReducedMotion
+    ? { transition: 'opacity 150ms, transform 100ms' }
+    : { transition: 'all 200ms ease-out' }
+
+  const initialAnimation = prefersReducedMotion
+    ? {}
+    : {
+        animation: 'fadeIn 0.3s ease-out, slideIn 0.3s ease-out',
+        animationDelay: `${Math.min(index * 40, 300)}ms`,
+        animationFillMode: 'both',
+      }
+
   return (
     <button
       type="button"
       onClick={handleClick}
+      onMouseDown={handleMouseDown}
+      onMouseUp={handleMouseUp}
+      onMouseLeave={handleMouseLeave}
+      onTouchStart={handleMouseDown}
+      onTouchEnd={handleMouseUp}
+      onTouchCancel={handleMouseLeave}
       disabled={!hasAvailability}
       className={cn(
-        'w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-all min-h-[44px] touch-manipulation',
-        'hover:bg-sl-bg-secondary hover:border-sl-accent-primary/50',
+        'w-full flex items-center gap-3 p-3 rounded-xl border-2 min-h-[64px] touch-manipulation relative overflow-hidden',
+        'active:scale-[0.98]',
         isSelected
-          ? 'border-sl-accent-primary bg-sl-accent-primary/10 shadow-glow-primary'
-          : 'border-sl-border',
-        !hasAvailability && 'opacity-50 cursor-not-allowed'
+          ? 'border-sl-accent-primary bg-sl-accent-primary/5 shadow-glow-primary'
+          : 'border-sl-border hover:border-sl-accent-primary/50 hover:bg-sl-bg-secondary/50',
+        !hasAvailability && 'opacity-50 cursor-not-allowed',
+        isPressed && 'scale-[0.98]',
       )}
       role="option"
       aria-selected={isSelected}
       aria-disabled={!hasAvailability}
+      style={{
+        ...transitionStyle,
+        ...initialAnimation,
+        transform: isPressed ? 'scale(0.98)' : undefined,
+      }}
     >
-      {/* Avatar */}
-      <Avatar
-        src={tutor.profilePicture || undefined}
-        fallback={getInitials(tutor.name)}
-        size="lg"
-        className="flex-shrink-0"
-      />
+      {/* Selection indicator - animated check */}
+      {isSelected && (
+        <span
+          className="absolute top-2 right-2 z-10 flex items-center justify-center w-6 h-6 rounded-full bg-sl-accent-primary text-white"
+          style={prefersReducedMotion ? {} : { animation: 'scaleIn 0.2s ease-out' }}
+        >
+          <Check className="w-4 h-4" />
+        </span>
+      )}
+
+      {/* Avatar with gradient fallback */}
+      <div className="relative flex-shrink-0">
+        <Avatar
+          src={tutor.profilePicture || undefined}
+          fallback={getInitials(tutor.name)}
+          size="lg"
+          className="relative z-10"
+        />
+        {!tutor.profilePicture && (
+          <div
+            className="absolute inset-0 rounded-full opacity-10 pointer-events-none"
+            style={gradientStyle}
+            aria-hidden="true"
+          />
+        )}
+      </div>
 
       {/* Info */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <h3 className="font-semibold text-sl-text-primary truncate">{tutor.name}</h3>
-          {isSelected && (
-            <Check className="w-4 h-4 text-sl-accent-primary flex-shrink-0" />
+          <h3 className="font-semibold text-sl-text-primary truncate">
+            {highlightText(tutor.name, searchQuery)}
+          </h3>
+          {isSelected && !prefersReducedMotion && (
+            <span className="flex-shrink-0 w-4 h-4 text-sl-accent-primary" style={{ animation: 'scaleIn 0.2s ease-out' }}>
+              <Check className="w-4 h-4" />
+            </span>
           )}
         </div>
 
         <div className="flex items-center gap-2 mt-1 text-sm text-sl-text-secondary">
-          <span className="flex items-center gap-1">
-            <Star className="w-3 h-3 fill-current" />
-            {tutor.rating.toFixed(1)}
-          </span>
-          <span className="text-sl-text-muted">•</span>
-          <span className="flex items-center gap-1">
-            <Users className="w-3 h-3" />
-            {tutor.reviewCount} review{tutor.reviewCount !== 1 ? 's' : ''}
-          </span>
+          {tutor.rating > 0 ? (
+            <span className="flex items-center gap-1">
+              <Star className="w-3 h-3 fill-current text-amber-400" aria-hidden="true" />
+              <span className="font-medium">{tutor.rating.toFixed(1)}</span>
+              <span className="text-sl-text-muted">({tutor.reviewCount})</span>
+            </span>
+          ) : (
+            <Badge variant="secondary" className="gap-1">
+              <Star className="w-3 h-3" aria-hidden="true" />
+              New
+            </Badge>
+          )}
         </div>
 
         {/* Subject Chips */}
         <div className="flex flex-wrap gap-1.5 mt-2">
           {tutor.subjects.slice(0, 2).map((subject) => (
             <Badge key={subject} variant="outline" className="text-xs gap-1">
-              {subject}
+              {highlightText(subject, searchQuery)}
             </Badge>
           ))}
           {tutor.subjects.length > 2 && (
@@ -643,23 +880,67 @@ function TutorResultRow({
       {/* Rate & Availability */}
       <div className="flex flex-col items-end gap-1.5 text-right flex-shrink-0">
         {tutor.hourlyRate && (
-          <span className="font-semibold text-sl-text-primary">
+          <span className="font-semibold text-sl-text-primary whitespace-nowrap">
             {formatCurrency(tutor.hourlyRate)}/hr
           </span>
         )}
         <span
           className={cn(
-            'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium',
+            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium',
             availabilityVariants[availabilityHint.variant]
           )}
         >
-          {availabilityHint.variant === 'success' && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />}
-          {availabilityHint.variant === 'info' && <Clock className="w-3 h-3" />}
-          {availabilityHint.variant === 'default' && <span className="w-1.5 h-1.5 rounded-full bg-sl-accent-primary" />}
-          {availabilityHint.variant === 'muted' && <XCircle className="w-3 h-3" />}
-          {availabilityHint.text}
+          {availabilityHint.variant === 'success' && (
+            <span className="w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
+          )}
+          {availabilityHint.variant === 'info' && (
+            <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+          )}
+          {availabilityHint.variant === 'default' && (
+            <span className="w-2 h-2 rounded-full bg-sl-accent-primary" aria-hidden="true" />
+          )}
+          {availabilityHint.variant === 'muted' && (
+            <span className="w-2 h-2 rounded-full bg-sl-text-secondary" aria-hidden="true" />
+          )}
+          {highlightText(availabilityHint.text, searchQuery)}
         </span>
       </div>
+
+      {/* No availability overlay */}
+      {!hasAvailability && (
+        <div className="absolute inset-0 bg-sl-bg-card/80 flex items-center justify-center pointer-events-none">
+          <span className="text-xs font-medium text-sl-text-muted px-3 py-1 rounded-full bg-sl-bg-secondary border border-sl-border">
+            Not available
+          </span>
+        </div>
+      )}
     </button>
   )
+}
+
+// Add keyframes for animations
+if (typeof document !== 'undefined') {
+  const style = document.createElement('style')
+  style.textContent = `
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes scaleIn {
+      from { opacity: 0; transform: scale(0.9); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .scrollbar-hide {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .scrollbar-hide::-webkit-scrollbar {
+      display: none;
+    }
+  `
+  document.head.appendChild(style)
 }

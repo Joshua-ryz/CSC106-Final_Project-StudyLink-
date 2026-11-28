@@ -15,7 +15,8 @@ import {
   RotateCcw,
   AlertCircle,
 } from 'lucide-react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
+import { SectionCard } from '@/components/ui/section-card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/utils'
@@ -193,54 +194,67 @@ export function MyAvailability() {
 
       {/* Summary Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-        <Card>
-          <CardContent className="p-3 sm:p-4">
-            <div className="flex items-center gap-3 sm:gap-4">
-              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center flex-shrink-0">
-                <Calendar className="w-5 h-5 sm:w-6 sm:h-6 text-sl-accent-primary" />
-              </div>
-              <div>
-                <p className="text-xl sm:text-2xl font-bold text-sl-text-primary">{getActiveSlotsCount()}</p>
-                <p className="text-xs sm:text-sm text-sl-text-secondary">Available Slots</p>
-              </div>
+        <SectionCard
+          title="Available Slots"
+          icon={<Calendar className="w-5 h-5" />}
+          className="animate-in slide-up"
+          contentClassName="pt-0"
+        >
+          <div className="flex items-center gap-3 sm:gap-4">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center flex-shrink-0">
+              <Calendar className="w-5 h-5 sm:w-6 sm:h-6 text-sl-accent-primary" />
             </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-3 sm:p-4">
-            <div className="flex items-center gap-3 sm:gap-4">
-              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-sl-success/20 flex items-center justify-center flex-shrink-0">
-                <CheckCircle className="w-5 h-5 sm:w-6 sm:h-6 text-sl-success" />
-              </div>
-              <div>
-                <p className="text-xl sm:text-2xl font-bold text-sl-text-primary">
-                  {days.filter((d) => availability[d]?.morning || availability[d]?.afternoon || availability[d]?.evening).length}
-                </p>
-                <p className="text-xs sm:text-sm text-sl-text-secondary">Active Days</p>
-              </div>
+            <div>
+              <p className="text-xl sm:text-2xl font-bold text-sl-text-primary">{getActiveSlotsCount()}</p>
+              <p className="text-xs sm:text-sm text-sl-text-secondary">Available Slots</p>
             </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-3 sm:p-4">
-            <div className="flex items-center gap-3 sm:gap-4">
-              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-sl-warning/20 flex items-center justify-center flex-shrink-0">
-                <AlertCircle className="w-5 h-5 sm:w-6 sm:h-6 text-sl-warning" />
-              </div>
-              <div>
-                <p className="text-xl sm:text-2xl font-bold text-sl-text-primary">
-                  {hasChanges ? 'Unsaved' : 'Saved'}
-                </p>
-                <p className="text-xs sm:text-sm text-sl-text-secondary">Status</p>
-              </div>
+          </div>
+        </SectionCard>
+        <SectionCard
+          title="Active Days"
+          icon={<CheckCircle className="w-5 h-5" />}
+          className="animate-in slide-up"
+          contentClassName="pt-0"
+        >
+          <div className="flex items-center gap-3 sm:gap-4">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-sl-success/20 flex items-center justify-center flex-shrink-0">
+              <CheckCircle className="w-5 h-5 sm:w-6 sm:h-6 text-sl-success" />
             </div>
-          </CardContent>
-        </Card>
+            <div>
+              <p className="text-xl sm:text-2xl font-bold text-sl-text-primary">
+                {days.filter((d) => availability[d]?.morning || availability[d]?.afternoon || availability[d]?.evening).length}
+              </p>
+              <p className="text-xs sm:text-sm text-sl-text-secondary">Active Days</p>
+            </div>
+          </div>
+        </SectionCard>
+        <SectionCard
+          title="Status"
+          icon={<AlertCircle className="w-5 h-5" />}
+          className="animate-in slide-up"
+          contentClassName="pt-0"
+        >
+          <div className="flex items-center gap-3 sm:gap-4">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-sl-warning/20 flex items-center justify-center flex-shrink-0">
+              <AlertCircle className="w-5 h-5 sm:w-6 sm:h-6 text-sl-warning" />
+            </div>
+            <div>
+              <p className="text-xl sm:text-2xl font-bold text-sl-text-primary">
+                {hasChanges ? 'Unsaved' : 'Saved'}
+              </p>
+              <p className="text-xs sm:text-sm text-sl-text-secondary">Status</p>
+            </div>
+          </div>
+        </SectionCard>
       </div>
 
       {/* Legend */}
-      <Card>
-        <CardContent className="p-3 sm:p-4">
+      <SectionCard
+        title="Legend"
+        icon={<Calendar className="w-5 h-5" />}
+        className="animate-in slide-up"
+        contentClassName="pt-0"
+      >
           <div className="flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm">
             <span className="font-medium text-sl-text-secondary">Legend:</span>
             <Badge variant="success" className="gap-1.5">
@@ -256,12 +270,15 @@ export function MyAvailability() {
               Today
             </Badge>
           </div>
-        </CardContent>
-      </Card>
+      </SectionCard>
 
       {/* Schedule Grid */}
-      <Card>
-        <CardContent className="p-0">
+      <SectionCard
+        title="Weekly Schedule"
+        icon={<Calendar className="w-5 h-5" />}
+        className="animate-in slide-up"
+        contentClassName="pt-0 p-0"
+      >
           <div className="overflow-x-auto">
             <table className="w-full min-w-[600px]" role="grid">
               <thead>
@@ -332,18 +349,15 @@ export function MyAvailability() {
               </tbody>
             </table>
           </div>
-        </CardContent>
-      </Card>
+      </SectionCard>
 
       {/* Quick Actions */}
-      <Card>
-        <CardHeader className="p-3 sm:p-4 sm:pb-0">
-          <CardTitle className="flex items-center gap-2">
-            <Calendar className="w-5 h-5" />
-            Quick Actions
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-3 sm:p-4 pt-0">
+      <SectionCard
+        title="Quick Actions"
+        icon={<Calendar className="w-5 h-5" />}
+        className="animate-in slide-up"
+        contentClassName="pt-0"
+      >
           <div className="flex flex-col sm:flex-wrap gap-2 sm:gap-3">
             <Button variant="secondary" onClick={() => {
               const newAvail = Object.fromEntries(
@@ -395,8 +409,7 @@ export function MyAvailability() {
               Weekends Only
             </Button>
           </div>
-        </CardContent>
-      </Card>
+      </SectionCard>
     </div>
   )
 }

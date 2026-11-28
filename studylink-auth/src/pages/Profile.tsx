@@ -16,7 +16,7 @@ import {
   Calendar,
   Link as LinkIcon,
 } from 'lucide-react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { SectionCard } from '@/components/ui/section-card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -24,12 +24,11 @@ import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { cn, getInitials } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
-import { useForm, useFieldArray, useWatch } from 'react-hook-form'
+import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useToast } from '@/components/ui/toaster'
 import { getProfile, updateProfile, updateTutorProfile, type UserProfile, type UpdateProfileRequest, type UpdateTutorProfileRequest } from '@/services/profileService'
-import { ExpertiseSelector } from '@/components/ExpertiseSelector'
 
 // Color coding for expertise levels
 const expertiseColors: Record<string, { bg: string; text: string; border: string; icon: string }> = {
@@ -44,16 +43,9 @@ const profileSchema = z.object({
   bio: z.string().max(500, 'Bio must be less than 500 characters').optional(),
   subjects: z.string().optional(),
   expertise: z.enum(['beginner', 'intermediate', 'advanced']).optional(),
-  expertiseLevels: z.record(z.enum(['beginner', 'intermediate', 'advanced'])).optional(),
 })
 
 type ProfileFormData = z.infer<typeof profileSchema>
-
-const expertiseOptions = [
-  { value: 'beginner', label: 'Beginner' },
-  { value: 'intermediate', label: 'Intermediate' },
-  { value: 'advanced', label: 'Advanced' },
-]
 
 export function Profile() {
   const { user, updateUser } = useAuth()
@@ -77,7 +69,6 @@ export function Profile() {
       bio: '',
       subjects: '',
       expertise: 'intermediate',
-      expertiseLevels: { beginner: false, intermediate: false, advanced: false },
     },
   })
 
@@ -97,7 +88,6 @@ export function Profile() {
           bio: profile.tutorProfile?.bio || profile.bio || '',
           subjects: profile.tutorProfile?.subjects.join(', ') || '',
           expertise: profile.tutorProfile?.expertise || 'intermediate',
-          expertiseLevels: profile.tutorProfile?.expertiseLevels || { beginner: false, intermediate: false, advanced: false },
         })
       } catch (err) {
         console.error('Failed to load profile:', err)
@@ -135,7 +125,6 @@ export function Profile() {
         const tutorUpdate: UpdateTutorProfileRequest = {
           subjects: (data.subjects || '').split(',').map(s => s.trim()).filter(Boolean),
           expertise: data.expertise as 'beginner' | 'intermediate' | 'advanced',
-          expertiseLevels: data.expertiseLevels,
           bio: data.bio,
         }
         await updateTutorProfile(tutorUpdate)
@@ -168,7 +157,6 @@ export function Profile() {
         bio: profileData.tutorProfile?.bio || profileData.bio || '',
         subjects: profileData.tutorProfile?.subjects.join(', ') || '',
         expertise: profileData.tutorProfile?.expertise || 'intermediate',
-        expertiseLevels: profileData.tutorProfile?.expertiseLevels || { beginner: false, intermediate: false, advanced: false },
       })
     }
     setIsEditing(false)
@@ -212,8 +200,11 @@ export function Profile() {
       </div>
 
       {/* Profile Header Card */}
-      <Card>
-        <CardContent className="p-4 sm:p-6">
+      <SectionCard
+        title="Profile Information"
+        icon={<User className="w-5 h-5" />}
+        className="animate-in slide-up"
+      >
           <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
             {/* Avatar */}
             <div className="relative flex-shrink-0">
@@ -287,16 +278,16 @@ export function Profile() {
               </Button>
             )}
           </div>
-        </CardContent>
-      </Card>
+        </SectionCard>
 
       {/* Editable Profile Form */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between p-3 sm:p-4 sm:pb-0">
-          <CardTitle className="flex items-center gap-2">
-            <User className="w-5 h-5" />
-            Profile Information
-          </CardTitle>
+      <SectionCard
+        title="Profile Information"
+        icon={<User className="w-5 h-5" />}
+        className="animate-in slide-up"
+      >
+        <div className="flex flex-row items-center justify-between mb-3 sm:mb-4">
+          <h2 className="font-semibold text-sl-text-primary text-base sm:text-lg">Profile Information</h2>
           {isEditing ? (
             <Button type="submit" form="profile-form" loading={saving || isSubmitting} disabled={saving} className="min-h-[44px]">
               <Save className="w-4 h-4 mr-2" />
@@ -308,8 +299,7 @@ export function Profile() {
               Edit Profile
             </Button>
           )}
-        </CardHeader>
-        <CardContent className="p-3 sm:p-4 pt-0">
+        </div>
           <form id="profile-form" onSubmit={handleSubmit(onSubmit)} className="space-y-4 sm:space-y-6" noValidate>
             {/* Basic Fields */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
@@ -398,15 +388,18 @@ export function Profile() {
                   </div>
 
                   <div>
-                    <Label htmlFor="expertiseLevels">Expertise Levels per Subject</Label>
-                    <p className="mt-1 text-xs text-sl-text-muted mb-2">Select expertise levels for each subject you teach</p>
-                    <ExpertiseSelector
-                      value={watch('expertiseLevels') || { beginner: false, intermediate: false, advanced: false }}
-                      onChange={(expertise) => setValue('expertiseLevels', expertise)}
+                    <Label htmlFor="expertise">Overall Expertise Level</Label>
+                    <select
+                      id="expertise"
+                      {...register('expertise')}
                       disabled={!isEditing || saving}
-                      ariaLabel="Select expertise levels per subject"
-                    />
-                    {errors.expertiseLevels && <p className="mt-1 text-sm text-sl-error">{errors.expertiseLevels.message}</p>}
+                      className={cn('input-field min-h-[44px]', !isEditing && 'bg-sl-bg-secondary')}
+                    >
+                      <option value="beginner">Beginner</option>
+                      <option value="intermediate">Intermediate</option>
+                      <option value="advanced">Advanced</option>
+                    </select>
+                    {errors.expertise && <p className="mt-1 text-sm text-sl-error">{errors.expertise.message}</p>}
                   </div>
                 </div>
               </div>
@@ -432,7 +425,8 @@ export function Profile() {
                     <p className="text-sl-text-muted">Expertise Levels</p>
                     <div className="flex flex-wrap gap-2 mt-1">
                       {profileData.tutorProfile.subjects.map((subject) => {
-                        const subjectExpertise = profileData.tutorProfile.expertiseLevels?.[subject] || profileData.tutorProfile.expertise
+                        const tutorProfile = profileData.tutorProfile!
+                        const subjectExpertise = tutorProfile.expertiseLevels?.[subject] || tutorProfile.expertise
                         const colors = expertiseColors[subjectExpertise] || expertiseColors.intermediate
                         return (
                           <span
@@ -468,18 +462,14 @@ export function Profile() {
               </div>
             )}
           </form>
-        </CardContent>
-      </Card>
+      </SectionCard>
 
       {/* Quick Links */}
-      <Card>
-        <CardHeader className="p-3 sm:p-4 sm:pb-0">
-          <CardTitle className="flex items-center gap-2">
-            <LinkIcon className="w-5 h-5" />
-            Quick Links
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-3 sm:p-4 pt-0 space-y-2">
+      <SectionCard
+        title="Quick Links"
+        icon={<LinkIcon className="w-5 h-5" />}
+        className="animate-in slide-up"
+      >
           <Link to="/settings" className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-xl transition-all duration-200 w-full min-h-[44px]">
               <Edit className="w-4 h-4" />
               Account Settings
@@ -500,8 +490,7 @@ export function Profile() {
                 </Link>
               </>
             )}
-        </CardContent>
-      </Card>
+        </SectionCard>
     </div>
   )
 }

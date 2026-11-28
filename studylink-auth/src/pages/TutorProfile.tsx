@@ -4,7 +4,7 @@
  * Enhanced with polished visual design matching StudyLink's design system
  */
 
-import { useState, useEffect } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import {
   Star,
@@ -18,7 +18,8 @@ import {
   Sparkles,
   Loader2,
 } from 'lucide-react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
+import { SectionCard } from '@/components/ui/section-card'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -48,6 +49,22 @@ const timeSlotShort: Record<string, string> = {
   morning: '8AM–12PM',
   afternoon: '12PM–5PM',
   evening: '5PM–9PM',
+}
+
+const timeSlotShortMobile: Record<string, string> = {
+  morning: '8–12',
+  afternoon: '12–5',
+  evening: '5–9',
+}
+
+const dayLabelsShort: Record<string, string> = {
+  MON: 'Mon',
+  TUE: 'Tue',
+  WED: 'Wed',
+  THU: 'Thu',
+  FRI: 'Fri',
+  SAT: 'Sat',
+  SUN: 'Sun',
 }
 
 // Map display day keys to availability object keys
@@ -170,8 +187,10 @@ export function TutorProfile() {
     }
   }
 
-  // Determine expertise level for color coding (using tutor's overall expertise)
-  const expertiseColor = expertiseColors[tutor?.expertise || 'intermediate'] || expertiseColors.intermediate
+  // Check if tutor has any availability
+  const hasAvailability = tutor?.availability && Object.entries(tutor.availability).some(
+    ([, slots]) => slots && Object.values(slots).some(v => v)
+  )
 
   if (loading) {
     return (
@@ -223,15 +242,15 @@ export function TutorProfile() {
   }
 
   return (
-    <div className="space-y-6 animate-in slide-up">
+    <div className="space-y-5 sm:space-y-6 animate-in slide-up">
       {/* ===== HERO SECTION ===== */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-sl-accent-primary/10 via-sl-bg-card to-sl-bg-secondary border border-sl-accent-primary/10">
         {/* Subtle decorative background elements */}
         <div className="absolute -top-1/2 -right-1/2 w-96 h-96 bg-sl-accent-primary/5 rounded-full blur-3xl" aria-hidden="true" />
         <div className="absolute -bottom-1/2 -left-1/2 w-96 h-96 bg-sl-accent-secondary/5 rounded-full blur-3xl" aria-hidden="true" />
 
-        <div className="relative p-6 md:p-8">
-          <div className="flex flex-col md:flex-row md:items-center gap-6">
+        <div className="relative p-4 sm:p-5 md:p-6 lg:p-8">
+          <div className="flex flex-col md:flex-row md:items-center gap-5 sm:gap-6">
             {/* Avatar with enhanced styling */}
             <div className="relative flex-shrink-0 mx-auto md:mx-0">
               <div className="relative">
@@ -252,13 +271,13 @@ export function TutorProfile() {
             {/* Name, Rating, Role */}
             <div className="flex-1 text-center md:text-left">
               <div className="flex items-center justify-center md:justify-start gap-2 mb-3 flex-wrap">
-                <h1 className="text-3xl md:text-4xl font-bold text-sl-text-primary tracking-tight">{tutor.name}</h1>
+                <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-sl-text-primary tracking-tight">{tutor.name}</h1>
                 <Badge variant="secondary" className="capitalize text-sm px-3 py-1">
                   {tutor.role === 'both' ? 'Tutor & Student' : tutor.role === 'tutor' ? 'Tutor' : 'Student'}
                 </Badge>
               </div>
 
-              <div className="flex items-center justify-center md:justify-start gap-4 mb-4 flex-wrap">
+              <div className="flex items-center justify-center md:justify-start gap-3 sm:gap-4 mb-3 sm:mb-4 flex-wrap">
                 <div className="flex items-center gap-1.5 text-yellow-500">
                   <Star className="w-5 h-5 fill-current" />
                   <span className="font-semibold text-lg text-sl-text-primary">{tutor.rating.toFixed(1)}</span>
@@ -272,7 +291,7 @@ export function TutorProfile() {
                 )}
               </div>
 
-              <div className="flex items-center justify-center md:justify-start gap-4 text-sl-text-secondary text-sm">
+              <div className="flex items-center justify-center md:justify-start gap-3 sm:gap-4 text-sl-text-secondary text-sm">
                 {tutor.course && (
                   <span className="flex items-center gap-1.5">
                     <BookOpen className="w-4 h-4" />
@@ -292,100 +311,96 @@ export function TutorProfile() {
       </div>
 
       {/* ===== MAIN CONTENT GRID ===== */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
         {/* ===== LEFT COLUMN ===== */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="lg:col-span-2 space-y-5 sm:space-y-6">
           {/* --- ABOUT / BIO CARD --- */}
-          <Card className="bg-sl-bg-card border-sl-border/50 hover:border-sl-accent-primary/20 transition-all duration-300 animate-in slide-up" style={{ animationDelay: '50ms' }}>
-            <CardHeader className="pb-4">
-              <CardTitle className="flex items-center gap-2">
-                <UserCheck className="w-5 h-5 text-sl-accent-primary" />
-                About
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-0">
-              <div className="bg-sl-bg-secondary/50 rounded-xl p-6 border border-sl-border/30">
-                <p className="text-sl-text-secondary whitespace-pre-wrap leading-relaxed text-base">
-                  {tutor.bio || tutor.about || 'No bio available. This tutor hasn\'t added a description yet.'}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
+          <SectionCard
+            title="About"
+            icon={<UserCheck className="w-5 h-5" />}
+            className="bg-sl-bg-card border-sl-border/50 hover:border-sl-accent-primary/20 transition-all duration-300 animate-in slide-up"
+            style={{ animationDelay: '50ms' }}
+          >
+            <p className="text-sl-text-secondary whitespace-pre-wrap leading-relaxed text-base">
+              {tutor.bio || tutor.about || 'No bio available. This tutor hasn\'t added a description yet.'}
+            </p>
+          </SectionCard>
 
           {/* --- SUBJECTS & EXPERTISE CARD --- */}
-          <Card className="bg-sl-bg-card border-sl-border/50 hover:border-sl-accent-primary/20 transition-all duration-300 animate-in slide-up" style={{ animationDelay: '100ms' }}>
-            <CardHeader className="pb-4">
-              <CardTitle className="flex items-center gap-2">
-                <BookOpen className="w-5 h-5 text-sl-accent-primary" />
-                Subjects & Expertise
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-0">
-              {tutor.subjects.length > 0 ? (
-                <div className="space-y-3">
-                  {tutor.subjects.map((subject, index) => {
-                    // Get per-subject expertise from expertiseLevels
-                    const subjectExpertise = tutor.expertiseLevels?.[subject] || tutor.expertise
-                    const colors = expertiseColors[subjectExpertise] || expertiseColors.intermediate
+          <SectionCard
+            title="Subjects & Expertise"
+            icon={<BookOpen className="w-5 h-5" />}
+            className="bg-sl-bg-card border-sl-border/50 hover:border-sl-accent-primary/20 transition-all duration-300 animate-in slide-up"
+            style={{ animationDelay: '100ms' }}
+          >
+            {tutor.subjects.length > 0 ? (
+              <div className="space-y-3">
+                {tutor.subjects.map((subject, index) => {
+                  // Get per-subject expertise from expertiseLevels
+                  const subjectExpertise = tutor.expertiseLevels?.[subject] || tutor.expertise
+                  const colors = expertiseColors[subjectExpertise] || expertiseColors.intermediate
 
-                    return (
-                      <div
-                        key={subject}
-                        className={cn(
-                          'flex items-center justify-between p-4 rounded-xl border transition-all duration-200 animate-in slide-up',
-                          'bg-sl-bg-secondary/30 border-sl-border/50 hover:border-sl-accent-primary/30 hover:bg-sl-bg-secondary/50 hover:shadow-[0_0_20px_rgba(119,117,245,0.05)] hover:-translate-x-1',
-                          index % 2 === 0 ? '' : 'bg-sl-bg-secondary/20'
-                        )}
-                        style={{ animationDelay: `${150 + index * 30}ms` }}
-                      >
-                        <div className="flex items-center gap-4">
-                          <div className={cn(
-                            'w-11 h-11 rounded-xl flex items-center justify-center text-xl font-medium',
-                            colors.bg,
-                            colors.text,
-                            colors.border
-                          )}>
-                            {colors.icon}
-                          </div>
-                          <div>
-                            <p className="font-semibold text-sl-text-primary text-lg">{subject}</p>
-                            <Badge variant="outline" className={cn('capitalize text-xs px-2 py-0.5', colors.text, colors.border)}>
-                              {expertiseLabels[subjectExpertise] || subjectExpertise}
-                            </Badge>
-                          </div>
+                  return (
+                    <div
+                      key={subject}
+                      className={cn(
+                        'flex items-center justify-between p-4 rounded-xl border transition-all duration-200 animate-in slide-up',
+                        'bg-sl-bg-secondary/30 border-sl-border/50 hover:border-sl-accent-primary/30 hover:bg-sl-bg-secondary/50 hover:shadow-[0_0_20px_rgba(119,117,245,0.05)] hover:-translate-x-1',
+                        index % 2 === 0 ? '' : 'bg-sl-bg-secondary/20'
+                      )}
+                      style={{ animationDelay: `${150 + index * 30}ms` }}
+                    >
+                      <div className="flex items-center gap-4 min-w-0">
+                        <div className={cn(
+                          'w-11 h-11 rounded-xl flex items-center justify-center text-xl font-medium flex-shrink-0',
+                          colors.bg,
+                          colors.text,
+                          colors.border
+                        )}>
+                          {colors.icon}
                         </div>
-                        <Sparkles className="w-5 h-5 text-sl-accent-primary/50" />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sl-text-primary text-lg truncate">{subject}</p>
+                          <Badge variant="outline" className={cn('capitalize text-xs px-2 py-0.5', colors.text, colors.border)}>
+                            {expertiseLabels[subjectExpertise] || subjectExpertise}
+                          </Badge>
+                        </div>
                       </div>
-                    )
-                  })}
-                </div>
-              ) : (
-                <div className="text-center py-8">
-                  <BookOpen className="w-12 h-12 text-sl-border mx-auto mb-3" />
-                  <p className="text-sl-text-muted">No subjects listed</p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                      <Sparkles className="w-5 h-5 text-sl-accent-primary/50 flex-shrink-0" />
+                    </div>
+                  )
+                })}
+              </div>
+            ) : (
+              <div className="text-center py-8">
+                <BookOpen className="w-12 h-12 text-sl-border mx-auto mb-3" />
+                <p className="text-sl-text-muted">No subjects listed</p>
+              </div>
+            )}
+          </SectionCard>
 
           {/* --- WEEKLY AVAILABILITY CARD --- */}
-          <Card className="bg-sl-bg-card border-sl-border/50 hover:border-sl-accent-primary/20 transition-all duration-300 animate-in slide-up" style={{ animationDelay: '150ms' }}>
-            <CardHeader className="pb-4">
-              <CardTitle className="flex items-center gap-2">
-                <Calendar className="w-5 h-5 text-sl-accent-primary" />
-                Weekly Availability
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-0">
+          <SectionCard
+            title="Weekly Availability"
+            icon={<Calendar className="w-5 h-5" />}
+            className="bg-sl-bg-card border-sl-border/50 hover:border-sl-accent-primary/20 transition-all duration-300 animate-in slide-up"
+            style={{ animationDelay: '150ms' }}
+          >
+            {hasAvailability ? (
               <div className="overflow-x-auto">
-                <table className="w-full">
+                <table className="w-full min-w-[320px]">
                   <thead>
                     <tr className="border-b border-sl-border/50">
-                      <th className="text-left py-3 px-4 font-medium text-sl-text-muted text-sm w-28">Day</th>
+                      <th className="text-left py-2.5 px-3 font-medium text-sl-text-muted text-xs sm:text-sm w-20 sm:w-24">Day</th>
                       {['morning', 'afternoon', 'evening'].map((slot) => (
-                        <th key={slot} className="text-center py-3 px-2 font-medium text-sl-text-muted text-xs uppercase tracking-wider">
-                          {timeSlotShort[slot]}
-                        </th>
+                        <React.Fragment key={slot}>
+                          <th className="text-center py-2.5 px-1.5 sm:px-2 font-medium text-sl-text-muted text-[10px] sm:text-xs uppercase tracking-wider hidden sm:table-cell">
+                            {timeSlotShort[slot]}
+                          </th>
+                          <th className="text-center py-2.5 px-1.5 sm:px-2 font-medium text-sl-text-muted text-[10px] sm:text-xs uppercase tracking-wider sm:hidden">
+                            {timeSlotShortMobile[slot]}
+                          </th>
+                        </React.Fragment>
                       ))}
                     </tr>
                   </thead>
@@ -402,23 +417,28 @@ export function TutorProfile() {
                             'hover:bg-sl-accent-primary/5'
                           )}
                         >
-                          <td className="py-4 px-4 font-medium text-sl-text-primary w-28">
-                            {dayLabelsFull[day]}
-                          </td>
+                          <React.Fragment>
+                            <td className="py-3 px-3 font-medium text-sl-text-primary w-20 sm:w-24 hidden sm:table-cell">
+                              {dayLabelsFull[day]}
+                            </td>
+                            <td className="py-3 px-3 font-medium text-sl-text-primary w-20 sm:w-24 sm:hidden">
+                              {dayLabelsShort[day]}
+                            </td>
+                          </React.Fragment>
                           {['morning', 'afternoon', 'evening'].map((slot) => {
                             const isAvailable = slots[slot as keyof typeof slots]
                             const colors = timeSlotColors[slot]
                             return (
-                              <td key={slot} className="py-3 px-2 text-center">
+                              <td key={slot} className="py-3 px-1.5 sm:px-2 text-center min-h-[44px]">
                                 {isAvailable ? (
                                   <span className={cn(
-                                    'inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 hover:scale-105',
+                                    'inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium transition-all duration-200 hover:scale-105',
                                     colors.bg,
                                     colors.text,
                                     colors.border
                                   )}>
-                                    <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
-                                    Available
+                                    <span className="w-2 h-2 rounded-full bg-current" />
+                                    <span className="hidden sm:inline">Available</span>
                                   </span>
                                 ) : (
                                   <span className="text-sl-text-muted text-xs">—</span>
@@ -432,84 +452,78 @@ export function TutorProfile() {
                   </tbody>
                 </table>
               </div>
-              {Object.entries(tutor.availability).every(([, slots]) => !Object.values(slots || {}).some(v => v)) && (
-                <div className="text-center py-8">
-                  <Calendar className="w-12 h-12 text-sl-border mx-auto mb-3" />
-                  <p className="text-sl-text-muted">No availability specified</p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-8 text-center">
+                <Calendar className="w-10 h-10 text-sl-border mb-2" />
+                <p className="text-sl-text-muted text-sm">No availability set</p>
+              </div>
+            )}
+          </SectionCard>
 
           {/* --- REVIEWS CARD --- */}
           {tutor.recentReviews.length > 0 && (
-            <Card className="bg-sl-bg-card border-sl-border/50 hover:border-sl-accent-primary/20 transition-all duration-300 animate-in slide-up" style={{ animationDelay: '200ms' }}>
-              <CardHeader className="pb-4">
-                <CardTitle className="flex items-center gap-2">
-                  <Star className="w-5 h-5 fill-yellow-500 text-yellow-500" />
-                  Recent Reviews
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pt-0">
-                <div className="space-y-4">
-                  {tutor.recentReviews.map((review, index) => (
-                    <div
-                      key={review.id}
-                      className={cn(
-                        'p-4 rounded-xl border transition-all duration-200 animate-in slide-up',
-                        'bg-sl-bg-secondary/30 border-sl-border/50 hover:border-sl-accent-primary/30 hover:bg-sl-bg-secondary/50',
-                        index % 2 === 0 ? '' : 'bg-sl-bg-secondary/20'
-                      )}
-                      style={{ animationDelay: `${250 + index * 30}ms` }}
-                    >
-                      <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-3">
-                          <Avatar
-                            fallback={review.studentName.charAt(0).toUpperCase()}
-                            size="sm"
-                          />
-                          <span className="font-medium text-sl-text-primary">{review.studentName}</span>
-                        </div>
-                        <div className="flex items-center gap-0.5 text-yellow-500">
-                          {Array.from({ length: 5 }, (_, i) => (
-                            <Star
-                              key={i}
-                              className={cn(
-                                'w-4 h-4',
-                                i < review.score ? 'fill-current' : 'text-sl-border'
-                              )}
-                            />
-                          ))}
-                        </div>
+            <SectionCard
+              title="Recent Reviews"
+              icon={<Star className="w-5 h-5 fill-yellow-500 text-yellow-500" />}
+              className="bg-sl-bg-card border-sl-border/50 hover:border-sl-accent-primary/20 transition-all duration-300 animate-in slide-up"
+              style={{ animationDelay: '200ms' }}
+            >
+              <div className="space-y-4">
+                {tutor.recentReviews.map((review, index) => (
+                  <div
+                    key={review.id}
+                    className={cn(
+                      'p-4 rounded-xl border transition-all duration-200 animate-in slide-up',
+                      'bg-sl-bg-secondary/30 border-sl-border/50 hover:border-sl-accent-primary/30 hover:bg-sl-bg-secondary/50',
+                      index % 2 === 0 ? '' : 'bg-sl-bg-secondary/20'
+                    )}
+                    style={{ animationDelay: `${250 + index * 30}ms` }}
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center gap-3">
+                        <Avatar
+                          fallback={review.studentName.charAt(0).toUpperCase()}
+                          size="sm"
+                        />
+                        <span className="font-medium text-sl-text-primary">{review.studentName}</span>
                       </div>
-                      {review.comment && (
-                        <p className="text-sl-text-secondary text-sm leading-relaxed mb-2">{review.comment}</p>
-                      )}
-                      <p className="text-xs text-sl-text-muted">
-                        {new Date(review.createdAt).toLocaleDateString(undefined, {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })}
-                      </p>
+                      <div className="flex items-center gap-0.5 text-yellow-500">
+                        {Array.from({ length: 5 }, (_, i) => (
+                          <Star
+                            key={i}
+                            className={cn(
+                              'w-4 h-4',
+                              i < review.score ? 'fill-current' : 'text-sl-border'
+                            )}
+                          />
+                        ))}
+                      </div>
                     </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
+                    {review.comment && (
+                      <p className="text-sl-text-secondary text-sm leading-relaxed mb-2">{review.comment}</p>
+                    )}
+                    <p className="text-xs text-sl-text-muted">
+                      {new Date(review.createdAt).toLocaleDateString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </SectionCard>
           )}
         </div>
 
         {/* ===== RIGHT COLUMN - ACTION CARD ===== */}
         <div className="lg:col-span-1">
-          <Card className="sticky top-24 bg-sl-bg-card border-sl-border/50 hover:border-sl-accent-primary/20 transition-all duration-300 animate-in slide-up" style={{ animationDelay: '250ms' }}>
-            <CardHeader className="pb-4 border-b border-sl-border/50">
-              <CardTitle className="flex items-center gap-2">
-                <UserCheck className="w-5 h-5 text-sl-accent-primary" />
-                Tutor Info
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-5 pt-4">
+          <SectionCard
+            title="Tutor Info"
+            icon={<UserCheck className="w-5 h-5" />}
+            className="sticky top-24 bg-sl-bg-card border-sl-border/50 hover:border-sl-accent-primary/20 transition-all duration-300 animate-in slide-up"
+            style={{ animationDelay: '250ms' }}
+          >
               {/* Trust Signals */}
               <div className="space-y-3">
                 <div className="flex items-center gap-3 p-3 bg-sl-bg-secondary/50 rounded-xl border border-sl-border/50 transition-colors hover:border-sl-accent-primary/30">
@@ -575,8 +589,7 @@ export function TutorProfile() {
                   <a href="/login" className="text-sl-accent-primary hover:underline">Log in</a> to message this tutor
                 </p>
               )}
-            </CardContent>
-          </Card>
+            </SectionCard>
         </div>
       </div>
     </div>

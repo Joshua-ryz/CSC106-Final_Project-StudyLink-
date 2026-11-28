@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { SectionCard } from '@/components/ui/section-card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -288,14 +289,11 @@ export function Settings() {
       {activeSection === 'account' && (
         <div className="space-y-4 sm:space-y-6">
           {/* Profile Info */}
-          <Card>
-            <CardHeader className="p-3 sm:p-4 sm:pb-0">
-              <CardTitle className="flex items-center gap-2">
-                <User className="w-5 h-5" />
-                Profile Information
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-3 sm:p-4 pt-0 space-y-3 sm:space-y-4">
+          <SectionCard
+            title="Profile Information"
+            icon={<User className="w-5 h-5" />}
+            className="animate-in slide-up"
+          >
               {/* Profile Photo Upload */}
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
                 <div className="relative flex-shrink-0">
@@ -368,18 +366,14 @@ export function Settings() {
               >
                 Edit Profile
               </Link>
-            </CardContent>
-          </Card>
+          </SectionCard>
 
           {/* Change Password */}
-          <Card>
-            <CardHeader className="p-3 sm:p-4 sm:pb-0">
-              <CardTitle className="flex items-center gap-2">
-                <Lock className="w-5 h-5" />
-                Change Password
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-3 sm:p-4 pt-0">
+          <SectionCard
+            title="Change Password"
+            icon={<Lock className="w-5 h-5" />}
+            className="animate-in slide-up"
+          >
               <form onSubmit={handleSubmitPassword(handlePasswordSubmit)} className="space-y-4" noValidate>
                 <div>
                   <Label htmlFor="currentPassword">Current Password</Label>
@@ -427,18 +421,14 @@ export function Settings() {
                   Update Password
                 </Button>
               </form>
-            </CardContent>
-          </Card>
+          </SectionCard>
 
           {/* Notification Settings */}
-          <Card>
-            <CardHeader className="p-3 sm:p-4 sm:pb-0">
-              <CardTitle className="flex items-center gap-2">
-                <Bell className="w-5 h-5" />
-                Email Notifications
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-3 sm:p-4 pt-0 space-y-3 sm:space-y-4">
+          <SectionCard
+            title="Email Notifications"
+            icon={<Bell className="w-5 h-5" />}
+            className="animate-in slide-up"
+          >
               {[
                 { id: 'sessionRequests', label: 'Session Requests', desc: 'Get notified when students request sessions' },
                 { id: 'sessionUpdates', label: 'Session Updates', desc: 'Get notified when sessions are accepted, declined, or cancelled' },
@@ -453,8 +443,7 @@ export function Settings() {
                   <Checkbox id={notif.id} defaultChecked={notif.id !== 'marketing'} className="flex-shrink-0" />
                 </div>
               ))}
-            </CardContent>
-          </Card>
+            </SectionCard>
         </div>
       )}
 
@@ -462,14 +451,11 @@ export function Settings() {
       {activeSection === 'preferences' && (
         <div className="space-y-4 sm:space-y-6">
           {/* Theme */}
-          <Card>
-            <CardHeader className="p-3 sm:p-4 sm:pb-0">
-              <CardTitle className="flex items-center gap-2">
-                <Moon className="w-5 h-5" />
-                Appearance
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-3 sm:p-4 pt-0">
+          <SectionCard
+            title="Appearance"
+            icon={<Moon className="w-5 h-5" />}
+            className="animate-in slide-up"
+          >
               <p className="text-sl-text-secondary mb-3 sm:mb-4">Choose your preferred color theme</p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                 {[
@@ -514,18 +500,14 @@ export function Settings() {
               <p className="mt-3 text-xs text-sl-text-muted">
                 Current: <span className="capitalize">{theme}</span> ({resolvedTheme} mode)
               </p>
-            </CardContent>
-          </Card>
+          </SectionCard>
 
           {/* Language */}
-          <Card>
-            <CardHeader className="p-3 sm:p-4 sm:pb-0">
-              <CardTitle className="flex items-center gap-2">
-                <Globe className="w-5 h-5" />
-                Language
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-3 sm:p-4 pt-0">
+          <SectionCard
+            title="Language"
+            icon={<Globe className="w-5 h-5" />}
+            className="animate-in slide-up"
+          >
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                   <p className="font-medium text-sl-text-primary">English</p>
@@ -535,8 +517,7 @@ export function Settings() {
                   Change
                 </Button>
               </div>
-            </CardContent>
-          </Card>
+            </SectionCard>
         </div>
       )}
 
@@ -544,14 +525,12 @@ export function Settings() {
       {activeSection === 'danger' && (
         <div className="space-y-4 sm:space-y-6">
           {/* Revoke Sessions */}
-          <Card className="border-sl-warning/30">
-            <CardHeader className="p-3 sm:p-4 sm:pb-0">
-              <CardTitle className="flex items-center gap-2 text-sl-warning">
-                <AlertTriangle className="w-5 h-5" />
-                Revoke All Sessions
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-3 sm:p-4 pt-0 space-y-3 sm:space-y-4">
+          <SectionCard
+            title="Revoke All Sessions"
+            icon={<AlertTriangle className="w-5 h-5" />}
+            className="animate-in slide-up border-sl-warning/30"
+            titleClassName="text-sl-warning"
+          >
               <div>
                 <p className="text-sl-text-secondary">
                   This will log you out of all devices and revoke all active sessions.
@@ -562,30 +541,26 @@ export function Settings() {
                 <AlertTriangle className="w-4 h-4 mr-2" />
                 Revoke All Sessions
               </Button>
-            </CardContent>
-          </Card>
+            </SectionCard>
 
           {/* Delete Account */}
-          <Card className="border-sl-error/30">
-            <CardHeader className="p-3 sm:p-4 sm:pb-0">
-              <CardTitle className="flex items-center gap-2 text-sl-error">
-                <Trash2 className="w-5 h-5" />
-                Delete Account
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-3 sm:p-4 pt-0 space-y-3 sm:space-y-4">
-              <div>
-                <p className="text-sl-text-secondary">
-                  Permanently delete your account and all associated data. This action cannot be undone.
-                  All your sessions, ratings, and profile information will be lost forever.
-                </p>
-              </div>
-              <Button variant="secondary" className="bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30 w-full sm:w-auto min-h-[44px]" onClick={() => setShowDeleteConfirm(true)} loading={deleting}>
-                <Trash2 className="w-4 h-4 mr-2" />
-                Delete My Account
-              </Button>
-            </CardContent>
-          </Card>
+          <SectionCard
+            title="Delete Account"
+            icon={<Trash2 className="w-5 h-5" />}
+            className="animate-in slide-up border-sl-error/30"
+            titleClassName="text-sl-error"
+          >
+            <div>
+              <p className="text-sl-text-secondary">
+                Permanently delete your account and all associated data. This action cannot be undone.
+                All your sessions, ratings, and profile information will be lost forever.
+              </p>
+            </div>
+            <Button variant="secondary" className="bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30 w-full sm:w-auto min-h-[44px]" onClick={() => setShowDeleteConfirm(true)} loading={deleting}>
+              <Trash2 className="w-4 h-4 mr-2" />
+              Delete My Account
+            </Button>
+          </SectionCard>
         </div>
       )}
 

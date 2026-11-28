@@ -16,7 +16,7 @@ import {
   CheckCircle,
   AlertCircle,
 } from 'lucide-react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { SectionCard } from '@/components/ui/section-card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -300,14 +300,12 @@ export function BookSession() {
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 sm:space-y-6" noValidate>
         {/* Tutor Selection */}
-        <Card>
-          <CardHeader className="p-4 sm:p-6 pb-0">
-            <CardTitle className="flex items-center gap-2">
-              <User className="w-5 h-5" />
-              Select Tutor
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-3 sm:p-4 lg:p-6 pt-0">
+        <SectionCard
+          title="Select Tutor"
+          icon={<User className="w-5 h-5" />}
+          className="animate-in slide-up"
+          contentClassName="pt-0"
+        >
             {tutors.length === 0 ? (
               <p className="text-sl-text-secondary text-center py-4">No tutors available</p>
             ) : (
@@ -350,18 +348,15 @@ export function BookSession() {
                 {errors.tutorId.message}
               </p>
             )}
-          </CardContent>
-        </Card>
+        </SectionCard>
 
         {/* Session Details */}
-        <Card>
-          <CardHeader className="p-4 sm:p-6 pb-0">
-            <CardTitle className="flex items-center gap-2">
-              <BookOpen className="w-5 h-5" />
-              Session Details
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-3 sm:p-4 lg:p-6 pt-0 space-y-4">
+        <SectionCard
+          title="Session Details"
+          icon={<BookOpen className="w-5 h-5" />}
+          className="animate-in slide-up"
+          contentClassName="pt-0"
+        >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               <div>
                 <Label htmlFor="subject">Subject</Label>
@@ -443,18 +438,15 @@ export function BookSession() {
                 </label>
               </div>
             </div>
-          </CardContent>
-        </Card>
+          </SectionCard>
 
         {/* Schedule */}
-        <Card>
-          <CardHeader className="p-4 sm:p-6 pb-0">
-            <CardTitle className="flex items-center gap-2">
-              <Calendar className="w-5 h-5" />
-              Date & Time
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-3 sm:p-4 lg:p-6 pt-0 space-y-4">
+        <SectionCard
+          title="Date & Time"
+          icon={<Calendar className="w-5 h-5" />}
+          className="animate-in slide-up"
+          contentClassName="pt-0"
+        >
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
               <div>
                 <Label htmlFor="date">Date</Label>
@@ -523,13 +515,16 @@ export function BookSession() {
                 {errors.duration && <p className="mt-1 text-sm text-sl-error">{errors.duration.message}</p>}
               </div>
             </div>
-          </CardContent>
-        </Card>
+        </SectionCard>
 
         {/* Session Summary */}
         {selectedTutor && watchedDate && watchedStartTime && (
-          <Card className="bg-sl-accent-primary/5 border-sl-accent-primary/20">
-            <CardContent className="p-3 sm:p-4">
+          <SectionCard
+            title="Session Summary"
+            icon={<Clock className="w-5 h-5" />}
+            className="animate-in slide-up bg-sl-accent-primary/5 border-sl-accent-primary/20"
+            contentClassName="pt-0"
+          >
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center flex-shrink-0">
                   <Clock className="w-5 h-5 text-sl-accent-primary" />
@@ -541,8 +536,7 @@ export function BookSession() {
                   </p>
                 </div>
               </div>
-            </CardContent>
-          </Card>
+          </SectionCard>
         )}
 
         {/* Submit */}

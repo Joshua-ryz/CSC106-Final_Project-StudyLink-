@@ -70,6 +70,7 @@ export function BookSession() {
   const [loadingTutors, setLoadingTutors] = useState(true)
   const [showTutorPicker, setShowTutorPicker] = useState(false)
   const [recentTutorIds, setRecentTutorIds] = useState<string[]>([])
+  const [tutorsError, setTutorsError] = useState<string | null>(null)
 
   const {
     register,
@@ -102,17 +103,16 @@ export function BookSession() {
   useEffect(() => {
     const loadTutors = async () => {
       setLoadingTutors(true)
+      setTutorsError(null)
       try {
-        const response = await getTutors({ limit: 100, sortBy: 'rating', sortOrder: 'desc' })
+        // Backend validation allows max limit of 50
+        const response = await getTutors({ limit: 50, sortBy: 'rating', sortOrder: 'desc' })
         setAllTutors(response.data)
       } catch (err) {
         console.error('Failed to load tutors:', err)
-        toast({
-          title: 'Error',
-          description: 'Failed to load tutors. Please refresh the page.',
-          variant: 'error',
-          onClose: () => {},
-        })
+        const errorMessage = err instanceof Error ? err.message : 'Failed to load tutors. Please try again.'
+        setTutorsError(errorMessage)
+        // Don't show toast here - let the sheet handle the error state
       } finally {
         setLoadingTutors(false)
       }
@@ -651,6 +651,25 @@ export function BookSession() {
         initialTutorId={searchParams.get('tutorId') || undefined}
         currentUserId={user?.id}
         recentTutorIds={recentTutorIds}
+        isLoading={loadingTutors}
+        error={tutorsError}
+        onRetry={() => {
+          // Trigger reload by updating a key or calling the load function
+          // For simplicity, we'll just re-run the effect by toggling a state
+          setLoadingTutors(true)
+          setTutorsError(null)
+          getTutors({ limit: 50, sortBy: 'rating', sortOrder: 'desc' })
+            .then(response => {
+              setAllTutors(response.data)
+              setLoadingTutors(false)
+            })
+            .catch(err => {
+              console.error('Failed to load tutors:', err)
+              const errorMessage = err instanceof Error ? err.message : 'Failed to load tutors. Please try again.'
+              setTutorsError(errorMessage)
+              setLoadingTutors(false)
+            })
+        }}
       />
     </div>
   )

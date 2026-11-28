@@ -5,7 +5,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { X, Search, Check, Clock, Star, Users, XCircle } from 'lucide-react'
+import { X, Search, Check, Clock, Star, Users, XCircle, AlertCircle, RefreshCw } from 'lucide-react'
 import { cn, formatCurrency, getInitials } from '@/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,6 +23,9 @@ interface TutorPickerSheetProps {
   initialTutorId?: string // For deep linking
   currentUserId?: string // To exclude logged-in user
   recentTutorIds?: string[] // Recent tutors from session history (up to 5)
+  isLoading?: boolean
+  error?: string | null
+  onRetry?: () => void
 }
 
 export function TutorPickerSheet({
@@ -34,6 +37,9 @@ export function TutorPickerSheet({
   initialTutorId,
   currentUserId,
   recentTutorIds = [],
+  isLoading = false,
+  error = null,
+  onRetry,
 }: TutorPickerSheetProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
@@ -353,6 +359,20 @@ const handleSortChange = useCallback((value: string) => {
                   )}
                 </div>
                 <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide" role="group" aria-label="Subject filters">
+                  {/* All chip */}
+                  <button
+                    key="all"
+                    onClick={() => setSelectedSubjectId(undefined)}
+                    className={cn(
+                      'flex-shrink-0 px-3 py-1.5 rounded-full text-sm font-medium transition-all min-h-[40px]',
+                      !selectedSubjectId
+                        ? 'bg-sl-accent-primary text-white shadow-glow-primary'
+                        : 'bg-sl-bg-secondary text-sl-text-secondary border border-sl-border hover:border-sl-accent-primary/50 hover:text-sl-accent-primary'
+                    )}
+                    aria-pressed={!selectedSubjectId}
+                  >
+                    All
+                  </button>
                   {subjects.map(subject => (
                     <button
                       key={subject}
@@ -372,18 +392,22 @@ const handleSortChange = useCallback((value: string) => {
               </div>
             )}
 
-            {/* Available This Week Toggle */}
+            {/* Available This Week Toggle Chip */}
             <div className="flex items-center gap-2">
-              <label className="flex items-center gap-2 cursor-pointer min-h-[40px]">
-                <input
-                  type="checkbox"
-                  checked={availableOnly}
-                  onChange={e => setAvailableOnly(e.target.checked)}
-                  className="w-4 h-4 rounded border-sl-border text-sl-accent-primary focus:ring-sl-accent-primary"
-                  aria-label="Show only tutors available this week"
-                />
-                <span className="text-sm font-medium text-sl-text-secondary">Available this week</span>
-              </label>
+              <button
+                type="button"
+                onClick={() => setAvailableOnly(!availableOnly)}
+                className={cn(
+                  'flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium transition-all min-h-[40px]',
+                  availableOnly
+                    ? 'bg-sl-accent-primary text-white shadow-glow-primary'
+                    : 'bg-sl-bg-secondary text-sl-text-secondary border border-sl-border hover:border-sl-accent-primary/50 hover:text-sl-accent-primary'
+                )}
+                aria-pressed={availableOnly}
+              >
+                <Check className={cn('w-3 h-3', availableOnly ? 'text-white' : 'text-sl-accent-primary')} />
+                <span>Available this week</span>
+              </button>
             </div>
 
             {/* Sort Dropdown */}
@@ -409,31 +433,59 @@ const handleSortChange = useCallback((value: string) => {
           role="listbox"
           aria-label="Tutor results"
         >
-          {/* Result Count */}
-          <div className="flex items-center justify-between text-sm text-sl-text-secondary">
-            <span>{filteredTutors.length} tutor{filteredTutors.length !== 1 ? 's' : ''} found</span>
-            {(debouncedSearch || selectedSubjectId) && (
-              <Button variant="ghost" size="sm" onClick={handleClearFilters} className="min-h-[40px]">
-                <XCircle className="w-3 h-3 mr-1" />
-                Clear filters
-              </Button>
-            )}
-          </div>
+          {/* Loading State */}
+          {isLoading && (
+            <div className="space-y-3" role="status" aria-label="Loading tutors">
+              {[...Array(5)].map((_, i) => (
+                <TutorSkeleton key={i} />
+              ))}
+            </div>
+          )}
 
-          {/* Empty State */}
-          {filteredTutors.length === 0 && (
-            <div className="flex flex-col items-center justify-center py-12 text-center" role="status">
-              <XCircle className="w-12 h-12 text-sl-text-muted mb-3" />
-              <p className="text-sl-text-secondary mb-2">
-                {debouncedSearch || selectedSubjectId
-                  ? 'No tutors match your filters'
-                  : 'No tutors available at the moment'}
-              </p>
-              {(debouncedSearch || selectedSubjectId) && (
-                <Button variant="ghost" size="sm" onClick={handleClearFilters} className="min-h-[44px]">
+          {/* Error State */}
+          {error && !isLoading && (
+            <div className="flex flex-col items-center justify-center py-12 text-center" role="alert">
+              <AlertCircle className="w-12 h-12 text-sl-error mb-3" />
+              <p className="text-sl-text-secondary mb-3">Couldn't load tutors</p>
+              <p className="text-sm text-sl-text-muted mb-4 max-w-xs">{error}</p>
+              {onRetry && (
+                <Button variant="primary" onClick={onRetry} className="min-h-[44px]">
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Retry
+                </Button>
+              )}
+            </div>
+          )}
+
+          {/* Result Count (only show when not loading/error) */}
+          {!isLoading && !error && (
+            <div className="flex items-center justify-between text-sm text-sl-text-secondary">
+              <span>{filteredTutors.length} tutor{filteredTutors.length !== 1 ? 's' : ''} found</span>
+              {(debouncedSearch || selectedSubjectId || availableOnly) && (
+                <Button variant="ghost" size="sm" onClick={handleClearFilters} className="min-h-[40px]">
+                  <XCircle className="w-3 h-3 mr-1" />
                   Clear filters
                 </Button>
               )}
+            </div>
+          )}
+
+          {/* Empty State - only when not loading, no error, and no filters active */}
+          {!isLoading && !error && filteredTutors.length === 0 && !debouncedSearch.trim() && !selectedSubjectId && !availableOnly && (
+            <div className="flex flex-col items-center justify-center py-12 text-center" role="status">
+              <Users className="w-12 h-12 text-sl-text-muted mb-3" />
+              <p className="text-sl-text-secondary mb-2">No tutors available at the moment</p>
+            </div>
+          )}
+
+          {/* Empty State with filters active */}
+          {!isLoading && !error && filteredTutors.length === 0 && (debouncedSearch.trim() || selectedSubjectId || availableOnly) && (
+            <div className="flex flex-col items-center justify-center py-12 text-center" role="status">
+              <XCircle className="w-12 h-12 text-sl-text-muted mb-3" />
+              <p className="text-sl-text-secondary mb-2">No tutors match your filters</p>
+              <Button variant="ghost" size="sm" onClick={handleClearFilters} className="min-h-[44px]">
+                Clear filters
+              </Button>
             </div>
           )}
 
@@ -473,6 +525,24 @@ const handleSortChange = useCallback((value: string) => {
           {/* Bottom padding for safe area */}
           <div className="h-16 pb-safe" />
         </div>
+      </div>
+    </div>
+  )
+}
+
+// Tutor Skeleton Component (for loading state)
+function TutorSkeleton() {
+  return (
+    <div className="w-full flex items-center gap-3 p-3 rounded-xl border border-sl-border min-h-[44px] animate-pulse">
+      <div className="w-12 h-12 rounded-full bg-sl-bg-secondary flex-shrink-0" />
+      <div className="flex-1 min-w-0 space-y-2">
+        <div className="h-4 w-3/4 bg-sl-bg-secondary rounded" />
+        <div className="h-3 w-1/2 bg-sl-bg-secondary rounded" />
+        <div className="h-3 w-1/3 bg-sl-bg-secondary rounded" />
+      </div>
+      <div className="flex flex-col items-end gap-1.5 text-right flex-shrink-0">
+        <div className="h-5 w-20 bg-sl-bg-secondary rounded" />
+        <div className="h-4 w-24 bg-sl-bg-secondary rounded-full" />
       </div>
     </div>
   )

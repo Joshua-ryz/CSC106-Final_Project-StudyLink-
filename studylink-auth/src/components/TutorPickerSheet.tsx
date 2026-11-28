@@ -3,6 +3,7 @@
  * Bottom sheet on mobile, centered dialog on desktop for selecting a tutor
  * Features: client-side search, subject filters, sorting, recent tutors
  * Visual redesign: gradient avatars, staggered animations, accessibility
+ * Renders via React Portal to document.body for proper fixed positioning
  */
 
 import {
@@ -12,6 +13,7 @@ import {
   useRef,
   useMemo,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { X, Search, Check, Clock, Star, Users, XCircle, AlertCircle, RefreshCw, GripVertical } from 'lucide-react'
 import { cn, formatCurrency, getInitials } from '@/utils'
 import { Button } from '@/components/ui/button'
@@ -283,7 +285,11 @@ export function TutorPickerSheet({
     if (isOpen) {
       previousActiveElement.current = document.activeElement as HTMLElement
       document.body.style.overflow = 'hidden' // Scroll lock
-      setTimeout(() => searchInputRef.current?.focus(), 150)
+      // Only auto-focus on non-touch devices to prevent keyboard push on mobile
+      const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0
+      if (!isTouchDevice) {
+        setTimeout(() => searchInputRef.current?.focus(), 150)
+      }
     } else {
       document.body.style.overflow = ''
       if (previousActiveElement.current) {
@@ -374,7 +380,7 @@ export function TutorPickerSheet({
     ? 'transition-opacity duration-150'
     : 'transition-all duration-300 ease-out'
 
-  return (
+  const sheetContent = (
     <div
       className={cn(
         'fixed inset-0 z-50 flex animate-in',
@@ -517,51 +523,46 @@ export function TutorPickerSheet({
               </div>
             )}
 
-            {/* Sort & Available Toggle */}
-            <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
-              {/* Sort Segmented Control */}
-              <div className="flex items-center gap-2 flex-1 sm:flex-none">
-                <span className="text-sm font-medium text-sl-text-secondary sm:whitespace-nowrap">Sort by:</span>
-                <div className="flex gap-1 bg-sl-bg-secondary rounded-xl p-1 min-h-[40px]" role="radiogroup" aria-label="Sort options">
-                  {[
-                    { value: 'rating', label: 'Top rated' },
-                    { value: 'reviews', label: 'Most reviews' },
-                    { value: 'soonest_available', label: 'Soonest' },
-                  ].map(({ value, label }) => (
-                    <button
-                      key={value}
-                      onClick={() => handleSortChange(value)}
-                      className={cn(
-                        'flex-1 px-3 py-1.5 rounded-lg text-sm font-medium transition-all min-h-[36px]',
-                        sortBy === value
-                          ? 'bg-sl-accent-primary text-white shadow-glow-primary'
-                          : 'text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-input'
-                      )}
-                      role="radio"
-                      aria-checked={sortBy === value}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Available This Week Switch Chip */}
-              <button
-                type="button"
-                onClick={() => setAvailableOnly(!availableOnly)}
-                className={cn(
-                  'flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium transition-all min-h-[40px] flex-shrink-0',
-                  availableOnly
-                    ? 'bg-sl-accent-primary text-white shadow-glow-primary'
-                    : 'bg-sl-bg-secondary text-sl-text-secondary border border-sl-border hover:border-sl-accent-primary/50 hover:text-sl-accent-primary'
-                )}
-                aria-pressed={availableOnly}
-              >
-                <Check className={cn('w-3 h-3', availableOnly ? 'text-white' : 'text-sl-accent-primary')} />
-                <span>Available this week</span>
-              </button>
+            {/* Sort Chips - Horizontal scroll, no label */}
+            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide" role="group" aria-label="Sort options">
+              {[
+                { value: 'rating', label: 'Top rated' },
+                { value: 'reviews', label: 'Most reviews' },
+                { value: 'soonest_available', label: 'Soonest' },
+                { value: 'name', label: 'Name' },
+              ].map(({ value, label }) => (
+                <button
+                  key={value}
+                  onClick={() => handleSortChange(value)}
+                  className={cn(
+                    'flex-shrink-0 px-3 py-1.5 rounded-full text-sm font-medium transition-all min-h-[40px]',
+                    sortBy === value
+                      ? 'bg-sl-accent-primary text-white shadow-glow-primary'
+                      : 'bg-sl-bg-secondary text-sl-text-secondary border border-sl-border hover:border-sl-accent-primary/50 hover:text-sl-accent-primary'
+                  )}
+                  role="radio"
+                  aria-checked={sortBy === value}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
+
+            {/* Available This Week Toggle Chip - Check only when active */}
+            <button
+              type="button"
+              onClick={() => setAvailableOnly(!availableOnly)}
+              className={cn(
+                'flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium transition-all min-h-[40px] flex-shrink-0',
+                availableOnly
+                  ? 'bg-sl-accent-primary text-white shadow-glow-primary'
+                  : 'bg-sl-bg-secondary text-sl-text-secondary border border-sl-border hover:border-sl-accent-primary/50 hover:text-sl-accent-primary'
+              )}
+              aria-pressed={availableOnly}
+            >
+              {availableOnly && <Check className="w-3 h-3 text-white" />}
+              <span>Available this week</span>
+            </button>
 
             {/* Active Filters Indicator */}
             {(debouncedSearch || selectedSubjectId || availableOnly) && (
@@ -682,6 +683,9 @@ export function TutorPickerSheet({
       </div>
     </div>
   )
+
+  // Render via portal to document.body for proper fixed positioning
+  return createPortal(sheetContent, document.body)
 }
 
 // Tutor Skeleton Component (for loading state)
@@ -790,7 +794,7 @@ function TutorResultRow({
       onTouchCancel={handleMouseLeave}
       disabled={!hasAvailability}
       className={cn(
-        'w-full flex items-center gap-3 p-3 rounded-xl border-2 min-h-[64px] touch-manipulation relative overflow-hidden',
+        'w-full flex items-start gap-3 p-3 rounded-xl border-2 min-h-[64px] touch-manipulation relative overflow-hidden',
         'active:scale-[0.98]',
         isSelected
           ? 'border-sl-accent-primary bg-sl-accent-primary/5 shadow-glow-primary'
@@ -818,7 +822,7 @@ function TutorResultRow({
       )}
 
       {/* Avatar with gradient fallback */}
-      <div className="relative flex-shrink-0">
+      <div className="relative flex-shrink-0 mt-0.5">
         <Avatar
           src={tutor.profilePicture || undefined}
           fallback={getInitials(tutor.name)}
@@ -834,7 +838,7 @@ function TutorResultRow({
         )}
       </div>
 
-      {/* Info */}
+      {/* Info - Stacked layout */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <h3 className="font-semibold text-sl-text-primary truncate">
@@ -877,9 +881,9 @@ function TutorResultRow({
         </div>
       </div>
 
-      {/* Rate & Availability */}
+      {/* Rate & Availability - Right aligned column */}
       <div className="flex flex-col items-end gap-1.5 text-right flex-shrink-0">
-        {tutor.hourlyRate && (
+        {tutor.hourlyRate && tutor.hourlyRate > 0 && (
           <span className="font-semibold text-sl-text-primary whitespace-nowrap">
             {formatCurrency(tutor.hourlyRate)}/hr
           </span>
@@ -905,15 +909,6 @@ function TutorResultRow({
           {highlightText(availabilityHint.text, searchQuery)}
         </span>
       </div>
-
-      {/* No availability overlay */}
-      {!hasAvailability && (
-        <div className="absolute inset-0 bg-sl-bg-card/80 flex items-center justify-center pointer-events-none">
-          <span className="text-xs font-medium text-sl-text-muted px-3 py-1 rounded-full bg-sl-bg-secondary border border-sl-border">
-            Not available
-          </span>
-        </div>
-      )}
     </button>
   )
 }

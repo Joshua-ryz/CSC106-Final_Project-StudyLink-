@@ -324,6 +324,11 @@ router.post('/', authenticate, authorize('seeker', 'both'), validateBody(createS
     throw ApiError.notFound('Tutor not found or not available')
   }
 
+  // Prevent self-booking: student cannot book themselves as tutor
+  if (tutorProfile.user_id === userId) {
+    throw ApiError.badRequest('You cannot book a session with yourself')
+  }
+
   // Verify subject is in tutor's subjects
   const subjectRecord = await prisma.subjects.findFirst({
     where: { subject_name: { equals: subject, mode: 'insensitive' } },

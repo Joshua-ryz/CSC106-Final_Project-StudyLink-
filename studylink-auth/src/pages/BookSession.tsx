@@ -1,9 +1,10 @@
 /**
  * Book Session Page
  * Form to book a tutoring session with selected tutor
+ * Mobile-first: compact tutor card + bottom sheet picker
  */
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { Link } from 'react-router-dom'
 import {
@@ -13,22 +14,25 @@ import {
   User,
   ArrowLeft,
   ChevronDown,
-  CheckCircle,
   AlertCircle,
+  Edit,
 } from 'lucide-react'
 import { SectionCard } from '@/components/ui/section-card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { cn, formatDate, formatTime } from '@/utils'
+import { Badge } from '@/components/ui/badge'
+import { Avatar } from '@/components/ui/avatar'
+import { cn, formatDate, formatTime, formatCurrency, getInitials } from '@/utils'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useToast } from '@/components/ui/toaster'
-import { getTutors, getAvailabilitySlots, type Tutor } from '@/services/tutorService'
+import { getAvailabilitySlots, type Tutor } from '@/services/tutorService'
 import { createSession } from '@/services/sessionService'
 import { ApiError } from '@/services/api'
+import { TutorPickerSheet } from '@/components/TutorPickerSheet'
 
 const bookingSchema = z.object({
   tutorId: z.string().min(1, 'Please select a tutor'),
@@ -54,14 +58,13 @@ export function BookSession() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const { toast } = useToast()
-  const [tutors, setTutors] = useState<Tutor[]>([])
   const [selectedTutor, setSelectedTutor] = useState<Tutor | null>(null)
   const [availableDates, setAvailableDates] = useState<string[]>([])
   const [availableSlots, setAvailableSlots] = useState<string[]>([])
   const [tutorAvailability, setTutorAvailability] = useState<{ morning?: boolean; afternoon?: boolean; evening?: boolean } | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [loadingTutors, setLoadingTutors] = useState(true)
   const [loadingSlots, setLoadingSlots] = useState(false)
+  const [showTutorPicker, setShowTutorPicker] = useState(false)
 
   const {
     register,
@@ -88,28 +91,7 @@ export function BookSession() {
   const watchedDate = watch('date')
   const watchedDuration = watch('duration')
   const watchedStartTime = watch('startTime')
-
-  // Load tutors on mount
-  useEffect(() => {
-    const loadTutors = async () => {
-      setLoadingTutors(true)
-      try {
-        const response = await getTutors({ limit: 50, sortBy: 'rating', sortOrder: 'desc' })
-        setTutors(response.data)
-      } catch (err) {
-        console.error('Failed to load tutors:', err)
-        toast({
-          title: 'Error',
-          description: 'Failed to load tutors. Please refresh the page.',
-          variant: 'error',
-          onClose: () => {},
-        })
-      } finally {
-        setLoadingTutors(false)
-      }
-    }
-    loadTutors()
-  }, [toast])
+  const watchedMeetingType = watch('meetingType')
 
   // Generate available dates (next 30 days)
   useEffect(() => {
@@ -123,19 +105,23 @@ export function BookSession() {
     setAvailableDates(dates)
   }, [])
 
-  // Update subject options when tutor changes
-  useEffect(() => {
-    if (watchedTutorId) {
-      const tutor = tutors.find((t) => t.id === watchedTutorId)
-      if (tutor) {
-        setSelectedTutor(tutor)
-        setValue('subject', tutor.subjects[0] || '')
-      }
+  // Reset dependent fields when tutor changes
+  const handleTutorChange = useCallback((tutor: Tutor | null) => {
+    setSelectedTutor(tutor)
+    if (tutor) {
+      setValue('tutorId', tutor.id)
+      // Auto-select first subject if only one, otherwise clear
+      setValue('subject', tutor.subjects.length === 1 ? tutor.subjects[0] : '')
     } else {
-      setSelectedTutor(null)
+      setValue('tutorId', '')
       setValue('subject', '')
     }
-  }, [watchedTutorId, setValue, tutors])
+    // Always reset date and time when tutor changes
+    setValue('date', '')
+    setValue('startTime', '')
+    setAvailableSlots([])
+    setTutorAvailability(null)
+  }, [setValue])
 
   // Load available slots when tutor and date change
   useEffect(() => {
@@ -163,18 +149,15 @@ export function BookSession() {
     loadSlots()
   }, [watchedTutorId, watchedDate, selectedTutor])
 
-  // Pre-select tutor from URL param
+  // Pre-select tutor from URL param (deep linking)
   useEffect(() => {
-    const tutorId = searchParams.get('tutor')
+    const tutorId = searchParams.get('tutorId')
     if (tutorId) {
-      const tutor = tutors.find((t) => t.id === tutorId)
-      if (tutor) {
-        setSelectedTutor(tutor)
-        setValue('tutorId', tutor.id)
-        setValue('subject', tutor.subjects[0] || '')
-      }
+      // We'll open the picker with the initial tutor preselected
+      // The picker will handle the selection
+      setShowTutorPicker(true)
     }
-  }, [searchParams, setValue, tutors])
+  }, [searchParams])
 
   const onSubmit = async (data: BookingFormData) => {
     setIsSubmitting(true)
@@ -221,7 +204,7 @@ export function BookSession() {
           topic: 'topic',
           preferredDate: 'date',
           preferredStartTime: 'startTime',
-          preferredEndTime: 'preferredEndTime', // Not in form, but we can show general error
+          preferredEndTime: 'preferredEndTime',
           sessionMode: 'meetingType',
           locationOrLink: 'locationOrLink',
           details: 'notes',
@@ -230,7 +213,6 @@ export function BookSession() {
         Object.entries(error.errors).forEach(([backendField, messages]) => {
           const formField = fieldMap[backendField]
           if (formField && formField !== 'preferredEndTime' && formField !== 'locationOrLink') {
-            // Set field-specific error for form fields
             setError(formField as keyof BookingFormData, { type: 'server', message: messages[0] })
           }
         })
@@ -239,6 +221,17 @@ export function BookSession() {
         const nonFormErrors = Object.entries(error.errors)
           .filter(([field]) => !fieldMap[field] || fieldMap[field] === 'preferredEndTime' || fieldMap[field] === 'locationOrLink')
           .flatMap(([, messages]) => messages)
+
+        // Check for self-booking error
+        if (nonFormErrors.some(e => e.toLowerCase().includes('yourself') || e.toLowerCase().includes('self'))) {
+          toast({
+            title: 'Cannot Book Yourself',
+            description: 'You cannot book a session with yourself. Please choose a different tutor.',
+            variant: 'error',
+            onClose: () => {},
+          })
+          return
+        }
 
         if (nonFormErrors.length > 0) {
           toast({
@@ -258,6 +251,18 @@ export function BookSession() {
       } else {
         // Generic error fallback
         const errorMessage = error instanceof Error ? error.message : 'Something went wrong. Please try again.'
+
+        // Check for self-booking error in message
+        if (errorMessage.toLowerCase().includes('yourself') || errorMessage.toLowerCase().includes('self')) {
+          toast({
+            title: 'Cannot Book Yourself',
+            description: 'You cannot book a session with yourself. Please choose a different tutor.',
+            variant: 'error',
+            onClose: () => {},
+          })
+          return
+        }
+
         toast({
           title: 'Booking Failed',
           description: errorMessage,
@@ -270,19 +275,7 @@ export function BookSession() {
     }
   }
 
-  
-  if (loadingTutors) {
-    return (
-      <div className="max-w-3xl mx-auto space-y-6 animate-in slide-up">
-        <div className="flex items-center justify-center min-h-[40vh]">
-          <div className="flex flex-col items-center gap-4">
-            <div className="w-8 h-8 border-4 border-sl-accent-primary border-t-transparent rounded-full animate-spin" />
-            <p className="text-sl-text-secondary">Loading tutors...</p>
-          </div>
-        </div>
-      </div>
-    )
-  }
+  const canSubmit = selectedTutor && watchedDate && watchedStartTime && watchedTutorId
 
   return (
     <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6 animate-in slide-up">
@@ -299,55 +292,83 @@ export function BookSession() {
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 sm:space-y-6" noValidate>
-        {/* Tutor Selection */}
+        {/* Tutor Selection - Compact Card */}
         <SectionCard
-          title="Select Tutor"
+          title="Tutor"
           icon={<User className="w-5 h-5" />}
           className="animate-in slide-up"
           contentClassName="pt-0"
         >
-            {tutors.length === 0 ? (
-              <p className="text-sl-text-secondary text-center py-4">No tutors available</p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {tutors.map((tutor) => (
-                  <button
-                    key={tutor.id}
-                    type="button"
-                    onClick={() => {
-                      setValue('tutorId', tutor.id)
-                      setValue('subject', tutor.subjects[0] || '')
-                    }}
-                    className={cn(
-                      'p-3 sm:p-4 text-left rounded-xl border-2 transition-all duration-200 min-h-[44px]',
-                      'hover:border-sl-accent-primary/50 hover:bg-sl-bg-secondary',
-                      watchedTutorId === tutor.id
-                        ? 'border-sl-accent-primary bg-sl-accent-primary/10 shadow-glow-primary'
-                        : 'border-sl-border'
-                    )}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center flex-shrink-0">
-                        <User className="w-5 h-5 text-sl-accent-primary" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-medium text-sl-text-primary truncate">{tutor.name}</p>
-                        <p className="text-sm text-sl-text-secondary truncate">{tutor.subjects[0] || 'General Tutoring'}</p>
-                      </div>
-                    </div>
-                    {watchedTutorId === tutor.id && (
-                      <CheckCircle className="absolute top-3 right-3 w-5 h-5 text-sl-accent-primary" />
-                    )}
-                  </button>
-                ))}
+          {selectedTutor ? (
+            <div className="flex items-center gap-3 p-3 bg-sl-bg-secondary/50 rounded-xl border border-sl-border/50">
+              <Avatar
+                src={selectedTutor.profilePicture || undefined}
+                fallback={getInitials(selectedTutor.name)}
+                size="lg"
+                className="flex-shrink-0"
+              />
+              <div className="flex-1 min-w-0">
+                <p className="font-semibold text-sl-text-primary truncate">{selectedTutor.name}</p>
+                <div className="flex items-center gap-2 mt-1 text-sm text-sl-text-secondary">
+                  <span className="flex items-center gap-1">
+                    <svg className="w-3 h-3 fill-current" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                    {selectedTutor.rating.toFixed(1)}
+                  </span>
+                  <span className="text-sl-text-muted">•</span>
+                  <span className="flex items-center gap-1">
+                    <User className="w-3 h-3" />
+                    {selectedTutor.reviewCount} reviews
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {selectedTutor.subjects.slice(0, 2).map((subject) => (
+                    <Badge key={subject} variant="outline" className="text-xs gap-1">
+                      {subject}
+                    </Badge>
+                  ))}
+                  {selectedTutor.subjects.length > 2 && (
+                    <Badge variant="outline" className="text-xs gap-1 text-sl-text-muted">
+                      +{selectedTutor.subjects.length - 2}
+                    </Badge>
+                  )}
+                </div>
               </div>
-            )}
-            {errors.tutorId && (
-              <p className="mt-2 text-sm text-sl-error flex items-center gap-1">
-                <AlertCircle className="w-4 h-4" />
-                {errors.tutorId.message}
-              </p>
-            )}
+              <div className="flex flex-col items-end gap-2 flex-shrink-0">
+                {selectedTutor.hourlyRate && (
+                  <span className="font-semibold text-sl-text-primary">
+                    {formatCurrency(selectedTutor.hourlyRate)}/hr
+                  </span>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowTutorPicker(true)}
+                  className="min-h-[40px] min-w-[40px] p-2"
+                  aria-label="Change tutor"
+                >
+                  <Edit className="w-4 h-4" />
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              variant="primary"
+              className="w-full min-h-[56px] justify-center gap-2"
+              onClick={() => setShowTutorPicker(true)}
+            >
+              <User className="w-5 h-5" />
+              <span>Choose a Tutor</span>
+              <ChevronDown className="w-4 h-4" />
+            </Button>
+          )}
+          {errors.tutorId && (
+            <p className="mt-2 text-sm text-sl-error flex items-center gap-1">
+              <AlertCircle className="w-4 h-4" />
+              {errors.tutorId.message}
+            </p>
+          )}
         </SectionCard>
 
         {/* Session Details */}
@@ -357,88 +378,88 @@ export function BookSession() {
           className="animate-in slide-up"
           contentClassName="pt-0"
         >
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-              <div>
-                <Label htmlFor="subject">Subject</Label>
-                <select
-                  id="subject"
-                  {...register('subject')}
-                  className="input-field min-h-[44px]"
-                  disabled={!watchedTutorId}
-                >
-                  <option value="">Select subject</option>
-                  {selectedTutor?.subjects.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-                {errors.subject && <p className="mt-1 text-sm text-sl-error">{errors.subject.message}</p>}
-              </div>
-
-              <div>
-                <Label htmlFor="topic">Topic / Focus Area</Label>
-                <Input
-                  id="topic"
-                  placeholder="e.g., Derivatives, Limits, Chain Rule"
-                  {...register('topic')}
-                  className="min-h-[44px]"
-                />
-                {errors.topic && <p className="mt-1 text-sm text-sl-error">{errors.topic.message}</p>}
-              </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+            <div>
+              <Label htmlFor="subject">Subject</Label>
+              <select
+                id="subject"
+                {...register('subject')}
+                className="input-field min-h-[44px]"
+                disabled={!selectedTutor}
+              >
+                <option value="">Select subject</option>
+                {selectedTutor?.subjects.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+              {errors.subject && <p className="mt-1 text-sm text-sl-error">{errors.subject.message}</p>}
             </div>
 
             <div>
-              <Label htmlFor="notes">Notes (Optional)</Label>
-              <Textarea
-                id="notes"
-                placeholder="What would you like to focus on? Any specific problems or materials to review?"
-                {...register('notes')}
-                rows={3}
+              <Label htmlFor="topic">Topic / Focus Area</Label>
+              <Input
+                id="topic"
+                placeholder="e.g., Derivatives, Limits, Chain Rule"
+                {...register('topic')}
                 className="min-h-[44px]"
               />
+              {errors.topic && <p className="mt-1 text-sm text-sl-error">{errors.topic.message}</p>}
             </div>
+          </div>
 
-            <div>
-              <Label>Meeting Type</Label>
-              <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 mt-2">
-                <label className={cn(
-                  'flex-1 flex items-center justify-center gap-2 p-3 sm:p-4 rounded-xl border-2 cursor-pointer transition-all min-h-[44px]',
-                  watch('meetingType') === 'online'
-                    ? 'border-sl-accent-primary bg-sl-accent-primary/10'
-                    : 'border-sl-border hover:border-sl-accent-primary/50'
-                )}>
-                  <input
-                    type="radio"
-                    value="online"
-                    {...register('meetingType')}
-                    className="sr-only"
-                  />
-                  <div className="flex flex-col items-center gap-1">
-                    <span className="text-2xl">💻</span>
-                    <span className="font-medium">Online</span>
-                    <span className="text-xs text-sl-text-muted">Video call</span>
-                  </div>
-                </label>
-                <label className={cn(
-                  'flex-1 flex items-center justify-center gap-2 p-3 sm:p-4 rounded-xl border-2 cursor-pointer transition-all min-h-[44px]',
-                  watch('meetingType') === 'in-person'
-                    ? 'border-sl-accent-primary bg-sl-accent-primary/10'
-                    : 'border-sl-border hover:border-sl-accent-primary/50'
-                )}>
-                  <input
-                    type="radio"
-                    value="in-person"
-                    {...register('meetingType')}
-                    className="sr-only"
-                  />
-                  <div className="flex flex-col items-center gap-1">
-                    <span className="text-2xl">📍</span>
-                    <span className="font-medium">In-Person</span>
-                    <span className="text-xs text-sl-text-muted">Campus meetup</span>
-                  </div>
-                </label>
-              </div>
+          <div>
+            <Label htmlFor="notes">Notes (Optional)</Label>
+            <Textarea
+              id="notes"
+              placeholder="What would you like to focus on? Any specific problems or materials to review?"
+              {...register('notes')}
+              rows={3}
+              className="min-h-[44px]"
+            />
+          </div>
+
+          <div>
+            <Label>Meeting Type</Label>
+            <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 mt-2">
+              <label className={cn(
+                'flex-1 flex items-center justify-center gap-2 p-3 sm:p-4 rounded-xl border-2 cursor-pointer transition-all min-h-[44px]',
+                watchedMeetingType === 'online'
+                  ? 'border-sl-accent-primary bg-sl-accent-primary/10'
+                  : 'border-sl-border hover:border-sl-accent-primary/50'
+              )}>
+                <input
+                  type="radio"
+                  value="online"
+                  {...register('meetingType')}
+                  className="sr-only"
+                />
+                <div className="flex flex-col items-center gap-1">
+                  <span className="text-2xl">💻</span>
+                  <span className="font-medium">Online</span>
+                  <span className="text-xs text-sl-text-muted">Video call</span>
+                </div>
+              </label>
+              <label className={cn(
+                'flex-1 flex items-center justify-center gap-2 p-3 sm:p-4 rounded-xl border-2 cursor-pointer transition-all min-h-[44px]',
+                watchedMeetingType === 'in-person'
+                  ? 'border-sl-accent-primary bg-sl-accent-primary/10'
+                  : 'border-sl-border hover:border-sl-accent-primary/50'
+              )}>
+                <input
+                  type="radio"
+                  value="in-person"
+                  {...register('meetingType')}
+                  className="sr-only"
+                />
+                <div className="flex flex-col items-center gap-1">
+                  <span className="text-2xl">📍</span>
+                  <span className="font-medium">In-Person</span>
+                  <span className="text-xs text-sl-text-muted">Campus meetup</span>
+                </div>
+              </label>
             </div>
-          </SectionCard>
+          </div>
+        </SectionCard>
 
         {/* Schedule */}
         <SectionCard
@@ -447,74 +468,74 @@ export function BookSession() {
           className="animate-in slide-up"
           contentClassName="pt-0"
         >
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-              <div>
-                <Label htmlFor="date">Date</Label>
-                <select
-                  id="date"
-                  {...register('date')}
-                  className="input-field min-h-[44px]"
-                  disabled={!watchedTutorId}
-                >
-                  <option value="">Select date</option>
-                  {availableDates.map((date) => (
-                    <option key={date} value={date}>
-                      {formatDate(date)}
-                    </option>
-                  ))}
-                </select>
-                {errors.date && <p className="mt-1 text-sm text-sl-error">{errors.date.message}</p>}
-              </div>
-
-              <div>
-                <Label htmlFor="startTime">Start Time</Label>
-                <select
-                  id="startTime"
-                  {...register('startTime')}
-                  className="input-field min-h-[44px]"
-                  disabled={!watchedDate || loadingSlots}
-                >
-                  <option value="">Select time</option>
-                  {loadingSlots ? (
-                    <option value="" disabled>Loading...</option>
-                  ) : availableSlots.length === 0 ? (
-                    <option value="" disabled>
-                      {tutorAvailability && Object.values(tutorAvailability).some(v => v)
-                        ? 'No available slots on this day'
-                        : 'This tutor hasn\'t set their availability yet'}
-                    </option>
-                  ) : (
-                    availableSlots.map((time) => (
-                      <option key={time} value={time}>
-                        {formatTime(`2000-01-01T${time}:00`)}
-                      </option>
-                    ))
-                  )}
-                </select>
-                {errors.startTime && <p className="mt-1 text-sm text-sl-error">{errors.startTime.message}</p>}
-                {!loadingSlots && availableSlots.length === 0 && watchedDate && (
-                  <p className="mt-1 text-sm text-sl-text-muted">
-                    {tutorAvailability && Object.values(tutorAvailability).some(v => v)
-                      ? 'All slots are booked for this day, or the tutor is not available on this day.'
-                      : 'Please ask the tutor to set their weekly availability in their profile settings.'}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <Label htmlFor="duration">Duration</Label>
-                <select
-                  id="duration"
-                  {...register('duration')}
-                  className="input-field min-h-[44px]"
-                >
-                  <option value="60">60 minutes</option>
-                  <option value="90">90 minutes</option>
-                  <option value="120">120 minutes</option>
-                </select>
-                {errors.duration && <p className="mt-1 text-sm text-sl-error">{errors.duration.message}</p>}
-              </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+            <div>
+              <Label htmlFor="date">Date</Label>
+              <select
+                id="date"
+                {...register('date')}
+                className="input-field min-h-[44px]"
+                disabled={!selectedTutor}
+              >
+                <option value="">Select date</option>
+                {availableDates.map((date) => (
+                  <option key={date} value={date}>
+                    {formatDate(date)}
+                  </option>
+                ))}
+              </select>
+              {errors.date && <p className="mt-1 text-sm text-sl-error">{errors.date.message}</p>}
             </div>
+
+            <div>
+              <Label htmlFor="startTime">Start Time</Label>
+              <select
+                id="startTime"
+                {...register('startTime')}
+                className="input-field min-h-[44px]"
+                disabled={!watchedDate || loadingSlots || !selectedTutor}
+              >
+                <option value="">Select time</option>
+                {loadingSlots ? (
+                  <option value="" disabled>Loading...</option>
+                ) : availableSlots.length === 0 ? (
+                  <option value="" disabled>
+                    {tutorAvailability && Object.values(tutorAvailability).some(v => v)
+                      ? 'No available slots on this day'
+                      : 'This tutor hasn\'t set their availability yet'}
+                  </option>
+                ) : (
+                  availableSlots.map((time) => (
+                    <option key={time} value={time}>
+                      {formatTime(`2000-01-01T${time}:00`)}
+                    </option>
+                  ))
+                )}
+              </select>
+              {errors.startTime && <p className="mt-1 text-sm text-sl-error">{errors.startTime.message}</p>}
+              {!loadingSlots && availableSlots.length === 0 && watchedDate && selectedTutor && (
+                <p className="mt-1 text-sm text-sl-text-muted">
+                  {tutorAvailability && Object.values(tutorAvailability).some(v => v)
+                    ? 'All slots are booked for this day, or the tutor is not available on this day.'
+                    : 'Please ask the tutor to set their weekly availability in their profile settings.'}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <Label htmlFor="duration">Duration</Label>
+              <select
+                id="duration"
+                {...register('duration')}
+                className="input-field min-h-[44px]"
+              >
+                <option value="60">60 minutes</option>
+                <option value="90">90 minutes</option>
+                <option value="120">120 minutes</option>
+              </select>
+              {errors.duration && <p className="mt-1 text-sm text-sl-error">{errors.duration.message}</p>}
+            </div>
+          </div>
         </SectionCard>
 
         {/* Session Summary */}
@@ -525,17 +546,20 @@ export function BookSession() {
             className="animate-in slide-up bg-sl-accent-primary/5 border-sl-accent-primary/20"
             contentClassName="pt-0"
           >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center flex-shrink-0">
-                  <Clock className="w-5 h-5 text-sl-accent-primary" />
-                </div>
-                <div className="min-w-0">
-                  <p className="font-medium text-sl-text-primary">Session Summary</p>
-                  <p className="text-sm text-sl-text-secondary truncate">
-                    {formatDate(watchedDate)} at {formatTime(`2000-01-01T${watchedStartTime}:00`)} • {watchedDuration} min
-                  </p>
-                </div>
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center flex-shrink-0">
+                <Clock className="w-5 h-5 text-sl-accent-primary" />
               </div>
+              <div className="min-w-0">
+                <p className="font-medium text-sl-text-primary">Session Summary</p>
+                <p className="text-sm text-sl-text-secondary truncate">
+                  {formatDate(watchedDate)} at {formatTime(`2000-01-01T${watchedStartTime}:00`)} • {watchedDuration} min
+                </p>
+                <p className="text-sm text-sl-text-secondary truncate mt-1">
+                  {selectedTutor.name} • {watchedMeetingType === 'online' ? '💻 Online' : '📍 In-Person'}
+                </p>
+              </div>
+            </div>
           </SectionCard>
         )}
 
@@ -552,13 +576,23 @@ export function BookSession() {
             variant="primary"
             loading={isSubmitting}
             className="flex-1 min-h-[44px]"
-            disabled={!selectedTutor || !watchedDate || !watchedStartTime}
+            disabled={!canSubmit}
           >
             Request Session
             <ChevronDown className="w-4 h-4 ml-2" />
           </Button>
         </div>
       </form>
+
+      {/* Tutor Picker Sheet */}
+      <TutorPickerSheet
+        isOpen={showTutorPicker}
+        onClose={() => setShowTutorPicker(false)}
+        onSelect={handleTutorChange}
+        selectedTutorId={selectedTutor?.id}
+        initialTutorId={searchParams.get('tutorId') || undefined}
+        initialSubjectId={searchParams.get('subjectId') || undefined}
+      />
     </div>
   )
 }

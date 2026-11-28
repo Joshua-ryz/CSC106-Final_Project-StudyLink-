@@ -17,6 +17,7 @@ const router = Router()
 // Validation schemas
 const tutorQuerySchema = z.object({
   subject: z.string().optional(),
+  subjectId: z.string().optional(), // Filter by subject ID for exact matching
   college: z.string().optional(),
   yearLevel: z.string().optional(),
   minRating: z.coerce.number().min(1).max(5).optional(),
@@ -25,7 +26,8 @@ const tutorQuerySchema = z.object({
   search: z.string().max(100).optional(),
   // Accept comma-separated expertise levels (e.g., "beginner,intermediate")
   expertise: z.string().optional(),
-  sortBy: z.enum(['rating', 'reviews', 'newest', 'price_low', 'price_high']).optional().default('rating'),
+  availableOnly: z.coerce.boolean().optional(), // Only tutors with availability this week
+  sortBy: z.enum(['rating', 'reviews', 'newest', 'price_low', 'price_high', 'soonest_available']).optional().default('rating'),
   page: z.coerce.number().min(1).optional().default(1),
   limit: z.coerce.number().min(1).max(50).optional().default(20),
 })
@@ -138,6 +140,7 @@ function convertTutorToFrontend(tutor: any, availability: any[], ratingSummary?:
 router.get('/', optionalAuth, validateQuery(tutorQuerySchema), asyncHandler(async (req, res) => {
   const {
     subject,
+    subjectId,
     college,
     yearLevel,
     minRating,
@@ -145,6 +148,7 @@ router.get('/', optionalAuth, validateQuery(tutorQuerySchema), asyncHandler(asyn
     sessionMode,
     search,
     expertise,
+    availableOnly,
     sortBy,
     page,
     limit,
@@ -170,12 +174,26 @@ router.get('/', optionalAuth, validateQuery(tutorQuerySchema), asyncHandler(asyn
     }
   }
 
-  // Add subject filter
+  // Add subject filter (by name)
   if (subject) {
     where.tutor_subjects = {
       some: {
         subjects: {
           subject_name: { contains: subject, mode: 'insensitive' },
+          is_active: true,
+        },
+      },
+    }
+  }
+
+  // Add subject filter (by ID - exact match)
+  if (subjectId) {
+    // Handle both string and array from query params
+    const subjectIdStr = Array.isArray(subjectId) ? String(subjectId[0]) : String(subjectId)
+    where.tutor_subjects = {
+      some: {
+        subjects: {
+          subject_id: parseInt(subjectIdStr, 10),
           is_active: true,
         },
       },
@@ -248,8 +266,43 @@ router.get('/', optionalAuth, validateQuery(tutorQuerySchema), asyncHandler(asyn
     ]
   }
 
+  // Add availableOnly filter - tutors with availability this week
+  if (availableOnly) {
+    // Get current day of week
+    const today = new Date()
+    const dayOfWeek = today.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase() // MON, TUE, etc.
+
+    // Subquery: tutors who have availability on any day this week
+    // We'll check if the tutor's user has any active availability
+    const tutorsWithAvailability = await prisma.user_availability.findMany({
+      where: {
+        is_active: true,
+        users: {
+          tutor_profiles: { is_visible: true }
+        }
+      },
+      select: { user_id: true },
+      distinct: ['user_id'],
+    })
+
+    const availableUserIds = tutorsWithAvailability.map(a => a.user_id)
+
+    if (availableUserIds.length > 0) {
+      where.users = {
+        ...where.users,
+        user_id: { in: availableUserIds },
+      }
+    } else {
+      // No tutors have availability - return empty results
+      where.users = {
+        ...where.users,
+        user_id: -1,
+      }
+    }
+  }
+
   // Build orderBy - map frontend sortBy to backend fields
-  // Frontend expects: 'rating' | 'rate' | 'reviews' | 'name'
+  // Frontend expects: 'rating' | 'rate' | 'reviews' | 'name' | 'soonest_available' | 'price_low' | 'price_high'
   let orderBy: any = { created_at: 'desc' }
   switch (sortBy) {
     case 'rating':
@@ -257,7 +310,11 @@ router.get('/', optionalAuth, validateQuery(tutorQuerySchema), asyncHandler(asyn
       orderBy = { created_at: 'desc' } // placeholder, will re-sort after
       break
     case 'rate':
+    case 'price_low':
       // Sort by hourly rate - not in schema yet, use created_at
+      orderBy = { created_at: 'desc' }
+      break
+    case 'price_high':
       orderBy = { created_at: 'desc' }
       break
     case 'reviews':
@@ -267,6 +324,10 @@ router.get('/', optionalAuth, validateQuery(tutorQuerySchema), asyncHandler(asyn
     case 'name':
       // Sort by name
       orderBy = { users: { user_profiles: { first_name: 'asc' } } }
+      break
+    case 'soonest_available':
+      // Sort by soonest availability - will handle after fetching
+      orderBy = { created_at: 'desc' }
       break
     default:
       orderBy = { created_at: 'desc' }
@@ -366,8 +427,51 @@ router.get('/', optionalAuth, validateQuery(tutorQuerySchema), asyncHandler(asyn
     tutorList.sort((a, b) => b.rating - a.rating)
   } else if (sortBy === 'reviews') {
     tutorList.sort((a, b) => b.reviewCount - a.reviewCount)
-  } else if (sortBy === 'rate') {
+  } else if (sortBy === 'rate' || sortBy === 'price_low') {
     tutorList.sort((a, b) => (a.hourlyRate || 0) - (b.hourlyRate || 0))
+  } else if (sortBy === 'price_high') {
+    tutorList.sort((a, b) => (b.hourlyRate || 0) - (a.hourlyRate || 0))
+  } else if (sortBy === 'soonest_available') {
+    // Sort by soonest availability - tutors with availability today first, then by day/time
+    const todayIndex = new Date().getDay() // 0 = Sunday, 1 = Monday, etc.
+    const dayOrder = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+    const slotOrder = { morning: 0, afternoon: 1, evening: 2 }
+
+    tutorList.sort((a, b) => {
+      const getSoonestSlot = (tutor: any): number => {
+        const avail = tutor.availability || {}
+        let bestDay = Infinity
+        let bestSlot = Infinity
+
+        for (let i = 0; i < 7; i++) {
+          const dayIndex = (todayIndex + i) % 7
+          const day = dayOrder[dayIndex]
+          const slots = avail[day]
+          if (slots) {
+            for (const [slot, available] of Object.entries(slots)) {
+              if (available) {
+                if (bestDay === Infinity || i < bestDay || (i === bestDay && slotOrder[slot as keyof typeof slotOrder] < bestSlot)) {
+                  bestDay = i
+                  bestSlot = slotOrder[slot as keyof typeof slotOrder]
+                }
+              }
+            }
+          }
+        }
+
+        if (bestDay === Infinity) return Infinity
+        return bestDay * 10 + bestSlot
+      }
+
+      const aSoonest = getSoonestSlot(a)
+      const bSoonest = getSoonestSlot(b)
+
+      // Tutors with no availability go to the end
+      if (aSoonest === Infinity && bSoonest === Infinity) return 0
+      if (aSoonest === Infinity) return 1
+      if (bSoonest === Infinity) return -1
+      return aSoonest - bSoonest
+    })
   }
 
   res.json({
@@ -571,6 +675,121 @@ router.get('/subjects/list', asyncHandler(async (_req, res) => {
   })
 
   res.json({ subjects: subjectResult.map(r => r.subject_name) })
+}))
+
+/**
+ * GET /api/tutors/recent
+ * Get tutors the current user has booked before (from session history)
+ * Requires authentication
+ * Response shape: { data: Tutor[] } (up to 5, most recent first, no duplicates)
+ */
+router.get('/recent', authenticate, asyncHandler(async (req, res) => {
+  const userId = parseInt(req.user!.id, 10)
+
+  // Get completed/accepted sessions for this student to find tutors they've booked
+  const requests = await prisma.tutoring_requests.findMany({
+    where: {
+      student_id: userId,
+      status: { in: ['Accepted', 'Completed'] },
+    },
+    include: {
+      tutor_profiles: {
+        include: {
+          users: {
+            select: {
+              user_id: true,
+              email: true,
+              user_profiles: {
+                select: {
+                  first_name: true,
+                  last_name: true,
+                  program: true,
+                  year_level: true,
+                  college_id: true,
+                  profile_picture: true,
+                  colleges: { select: { college_code: true, college_name: true } },
+                },
+              },
+            },
+          },
+          tutor_subjects: {
+            include: { subjects: { select: { subject_id: true, subject_name: true, is_custom: true } } },
+          },
+        },
+      },
+      subjects: { select: { subject_name: true } },
+    },
+    orderBy: { updated_at: 'desc' },
+    take: 50,
+  })
+
+  // Deduplicate by tutor_profile_id, keeping most recent
+  const tutorMap = new Map<number, any>()
+  for (const request of requests) {
+    const tutorProfileId = request.tutor_profiles?.tutor_profile_id
+    if (tutorProfileId && !tutorMap.has(tutorProfileId)) {
+      tutorMap.set(tutorProfileId, request)
+    }
+  }
+
+  // Take up to 5 most recent unique tutors
+  const recentRequests = Array.from(tutorMap.values()).slice(0, 5)
+
+  // Get tutor profile IDs for additional data
+  const tutorProfileIds = recentRequests.map(r => r.tutor_profiles?.tutor_profile_id).filter(Boolean) as number[]
+
+  // Get rating summaries
+  let ratingSummaries: any[] = []
+  if (tutorProfileIds.length > 0) {
+    ratingSummaries = await prisma.$queryRaw(
+      Prisma.sql`SELECT * FROM tutor_rating_summary WHERE tutor_profile_id IN (${Prisma.join(tutorProfileIds)})`
+    ) as any[]
+  }
+  const ratingMap: Record<number, any> = {}
+  for (const rs of ratingSummaries) {
+    ratingMap[Number(rs.tutor_profile_id)] = rs
+  }
+
+  // Get completed session counts
+  const sessionsCountResult = await prisma.tutoring_requests.groupBy({
+    by: ['tutor_profile_id'],
+    where: {
+      tutor_profile_id: { in: tutorProfileIds },
+      status: 'Completed',
+    },
+    _count: { tutor_profile_id: true },
+  })
+  const sessionsCountMap: Record<number, number> = {}
+  for (const sc of sessionsCountResult) {
+    sessionsCountMap[sc.tutor_profile_id] = sc._count.tutor_profile_id
+  }
+
+  // Get availability for these tutors
+  const tutorUserIds = recentRequests.map(r => r.tutor_profiles?.users?.user_id).filter(Boolean) as number[]
+  const availabilities = await prisma.user_availability.findMany({
+    where: { user_id: { in: tutorUserIds }, is_active: true },
+    include: { time_blocks: { select: { block_name: true } } },
+    orderBy: [{ day_of_week: 'asc' }, { time_blocks: { block_name: 'asc' } }],
+  })
+  const availabilityMap: Record<number, any[]> = {}
+  for (const avail of availabilities) {
+    if (!availabilityMap[avail.user_id]) availabilityMap[avail.user_id] = []
+    availabilityMap[avail.user_id].push(avail)
+  }
+
+  // Convert to frontend format
+  const recentTutors = recentRequests.map(request => {
+    const tutor = request.tutor_profiles!
+    return convertTutorToFrontend(
+      tutor,
+      availabilityMap[tutor.users.user_id] || [],
+      ratingMap[tutor.tutor_profile_id],
+      sessionsCountMap[tutor.tutor_profile_id] || 0,
+      tutor.users.user_profiles?.profile_picture ?? null
+    )
+  })
+
+  res.json({ data: recentTutors })
 }))
 
 /**

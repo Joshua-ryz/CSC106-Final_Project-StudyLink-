@@ -51,13 +51,15 @@ export interface TimeSlot {
 
 export interface TutorFilters {
   subject?: string
+  subjectId?: string
   expertise?: ('beginner' | 'intermediate' | 'advanced')[]
   minRating?: number
   maxRate?: number
   availability?: 'morning' | 'afternoon' | 'evening'
   search?: string
-  sortBy?: 'rating' | 'rate' | 'reviews' | 'name'
+  sortBy?: 'rating' | 'rate' | 'reviews' | 'name' | 'soonest_available' | 'price_low' | 'price_high'
   sortOrder?: 'asc' | 'desc'
+  availableOnly?: boolean
   page?: number
   limit?: number
 }
@@ -110,6 +112,7 @@ export async function getTutors(filters: TutorFilters = {}): Promise<PaginatedRe
   try {
     const params: Record<string, string> = {}
     if (filters.subject) params.subject = filters.subject
+    if (filters.subjectId) params.subjectId = filters.subjectId
     if (filters.expertise && filters.expertise.length > 0) params.expertise = filters.expertise.join(',')
     if (filters.minRating !== undefined) params.minRating = String(filters.minRating)
     if (filters.maxRate !== undefined) params.maxRate = String(filters.maxRate)
@@ -117,6 +120,7 @@ export async function getTutors(filters: TutorFilters = {}): Promise<PaginatedRe
     if (filters.search) params.search = filters.search
     if (filters.sortBy) params.sortBy = filters.sortBy
     if (filters.sortOrder) params.sortOrder = filters.sortOrder
+    if (filters.availableOnly) params.availableOnly = String(filters.availableOnly)
     if (filters.page) params.page = String(filters.page)
     if (filters.limit) params.limit = String(filters.limit)
 
@@ -175,5 +179,21 @@ export async function getAvailabilitySlots(tutorId: string, date: string): Promi
       throw new Error(error.message)
     }
     throw new Error('Failed to fetch availability. Please try again.')
+  }
+}
+
+/**
+ * Get tutors the current user has recently booked sessions with
+ * GET /api/tutors/recent
+ */
+export async function getRecentTutors(): Promise<Tutor[]> {
+  try {
+    const response = await api.get<{ data: Tutor[] }>('/tutors/recent')
+    return response.data
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw new Error(error.message)
+    }
+    throw new Error('Failed to fetch recent tutors. Please try again.')
   }
 }

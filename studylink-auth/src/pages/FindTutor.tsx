@@ -805,14 +805,21 @@ export function FindTutor() {
                     {/* Bio */}
                     <p className="mt-4 text-sm text-sl-text-secondary line-clamp-2 flex-1">{tutor.bio || tutor.about || 'No bio available'}</p>
 
-                    {/* Action Button */}
-                    <Link
-                      to={`/tutor/${tutor.id}`}
-                      className="mt-4 w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 text-base font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card"
-                    >
-                      View Profile
-                      <ChevronDown className="w-4 h-4" />
-                    </Link>
+                    {/* Action Buttons */}
+                    <div className="mt-4 flex gap-2">
+                      <Link
+                        to={`/book-session?tutorId=${tutor.id}`}
+                        className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 text-base font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card"
+                      >
+                        Book Session
+                      </Link>
+                      <Link
+                        to={`/tutor/${tutor.id}`}
+                        className="inline-flex items-center justify-center gap-2 px-4 py-3 text-base font-semibold rounded-xl bg-sl-bg-secondary text-sl-text-primary border border-sl-border hover:bg-sl-bg-input hover:border-sl-accent-primary/50 hover:text-sl-accent-primary active:scale-[0.98] transition-all duration-200"
+                      >
+                        View Profile
+                      </Link>
+                    </div>
                   </CardContent>
                 </Card>
               ))}

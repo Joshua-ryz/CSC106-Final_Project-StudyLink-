@@ -559,7 +559,7 @@ export function TutorProfile() {
 
               {/* Request Session Button */}
               <Link
-                to={`/book-session?tutor=${tutor.id}`}
+                to={`/book-session?tutorId=${tutor.id}`}
                 className="w-full inline-flex items-center justify-center gap-2 px-6 py-4 text-base font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card group"
               >
                 <span>Request Session</span>

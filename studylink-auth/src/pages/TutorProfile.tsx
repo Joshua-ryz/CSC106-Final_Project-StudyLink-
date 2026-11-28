@@ -323,35 +323,41 @@ export function TutorProfile() {
             <CardContent className="pt-0">
               {tutor.subjects.length > 0 ? (
                 <div className="space-y-3">
-                  {tutor.subjects.map((subject, index) => (
-                    <div
-                      key={subject}
-                      className={cn(
-                        'flex items-center justify-between p-4 rounded-xl border transition-all duration-200 animate-in slide-up',
-                        'bg-sl-bg-secondary/30 border-sl-border/50 hover:border-sl-accent-primary/30 hover:bg-sl-bg-secondary/50 hover:shadow-[0_0_20px_rgba(119,117,245,0.05)] hover:-translate-x-1',
-                        index % 2 === 0 ? '' : 'bg-sl-bg-secondary/20'
-                      )}
-                      style={{ animationDelay: `${150 + index * 30}ms` }}
-                    >
-                      <div className="flex items-center gap-4">
-                        <div className={cn(
-                          'w-11 h-11 rounded-xl flex items-center justify-center text-xl font-medium',
-                          expertiseColor.bg,
-                          expertiseColor.text,
-                          expertiseColor.border
-                        )}>
-                          {expertiseColor.icon}
+                  {tutor.subjects.map((subject, index) => {
+                    // Get per-subject expertise from expertiseLevels
+                    const subjectExpertise = tutor.expertiseLevels?.[subject] || tutor.expertise
+                    const colors = expertiseColors[subjectExpertise] || expertiseColors.intermediate
+
+                    return (
+                      <div
+                        key={subject}
+                        className={cn(
+                          'flex items-center justify-between p-4 rounded-xl border transition-all duration-200 animate-in slide-up',
+                          'bg-sl-bg-secondary/30 border-sl-border/50 hover:border-sl-accent-primary/30 hover:bg-sl-bg-secondary/50 hover:shadow-[0_0_20px_rgba(119,117,245,0.05)] hover:-translate-x-1',
+                          index % 2 === 0 ? '' : 'bg-sl-bg-secondary/20'
+                        )}
+                        style={{ animationDelay: `${150 + index * 30}ms` }}
+                      >
+                        <div className="flex items-center gap-4">
+                          <div className={cn(
+                            'w-11 h-11 rounded-xl flex items-center justify-center text-xl font-medium',
+                            colors.bg,
+                            colors.text,
+                            colors.border
+                          )}>
+                            {colors.icon}
+                          </div>
+                          <div>
+                            <p className="font-semibold text-sl-text-primary text-lg">{subject}</p>
+                            <Badge variant="outline" className={cn('capitalize text-xs px-2 py-0.5', colors.text, colors.border)}>
+                              {expertiseLabels[subjectExpertise] || subjectExpertise}
+                            </Badge>
+                          </div>
                         </div>
-                        <div>
-                          <p className="font-semibold text-sl-text-primary text-lg">{subject}</p>
-                          <Badge variant="outline" className={cn('capitalize text-xs px-2 py-0.5', expertiseColor.text, expertiseColor.border)}>
-                            {expertiseLabels[tutor.expertise] || tutor.expertise}
-                          </Badge>
-                        </div>
+                        <Sparkles className="w-5 h-5 text-sl-accent-primary/50" />
                       </div>
-                      <Sparkles className="w-5 h-5 text-sl-accent-primary/50" />
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               ) : (
                 <div className="text-center py-8">

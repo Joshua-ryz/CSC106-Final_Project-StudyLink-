@@ -24,11 +24,19 @@ import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { cn, getInitials } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
-import { useForm } from 'react-hook-form'
+import { useForm, useFieldArray, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useToast } from '@/components/ui/toaster'
 import { getProfile, updateProfile, updateTutorProfile, type UserProfile, type UpdateProfileRequest, type UpdateTutorProfileRequest } from '@/services/profileService'
+import { ExpertiseSelector } from '@/components/ExpertiseSelector'
+
+// Color coding for expertise levels
+const expertiseColors: Record<string, { bg: string; text: string; border: string; icon: string }> = {
+  beginner: { bg: 'bg-emerald-500/15', text: 'text-emerald-400', border: 'border-emerald-500/30', icon: '🌱' },
+  intermediate: { bg: 'bg-amber-500/15', text: 'text-amber-400', border: 'border-amber-500/30', icon: '⚡' },
+  advanced: { bg: 'bg-rose-500/15', text: 'text-rose-400', border: 'border-rose-500/30', icon: '🔥' },
+}
 
 const profileSchema = z.object({
   fullName: z.string().min(2, 'Full name must be at least 2 characters').max(100),
@@ -36,6 +44,7 @@ const profileSchema = z.object({
   bio: z.string().max(500, 'Bio must be less than 500 characters').optional(),
   subjects: z.string().optional(),
   expertise: z.enum(['beginner', 'intermediate', 'advanced']).optional(),
+  expertiseLevels: z.record(z.enum(['beginner', 'intermediate', 'advanced'])).optional(),
 })
 
 type ProfileFormData = z.infer<typeof profileSchema>
@@ -68,6 +77,7 @@ export function Profile() {
       bio: '',
       subjects: '',
       expertise: 'intermediate',
+      expertiseLevels: { beginner: false, intermediate: false, advanced: false },
     },
   })
 
@@ -87,6 +97,7 @@ export function Profile() {
           bio: profile.tutorProfile?.bio || profile.bio || '',
           subjects: profile.tutorProfile?.subjects.join(', ') || '',
           expertise: profile.tutorProfile?.expertise || 'intermediate',
+          expertiseLevels: profile.tutorProfile?.expertiseLevels || { beginner: false, intermediate: false, advanced: false },
         })
       } catch (err) {
         console.error('Failed to load profile:', err)
@@ -124,6 +135,7 @@ export function Profile() {
         const tutorUpdate: UpdateTutorProfileRequest = {
           subjects: (data.subjects || '').split(',').map(s => s.trim()).filter(Boolean),
           expertise: data.expertise as 'beginner' | 'intermediate' | 'advanced',
+          expertiseLevels: data.expertiseLevels,
           bio: data.bio,
         }
         await updateTutorProfile(tutorUpdate)
@@ -156,6 +168,7 @@ export function Profile() {
         bio: profileData.tutorProfile?.bio || profileData.bio || '',
         subjects: profileData.tutorProfile?.subjects.join(', ') || '',
         expertise: profileData.tutorProfile?.expertise || 'intermediate',
+        expertiseLevels: profileData.tutorProfile?.expertiseLevels || { beginner: false, intermediate: false, advanced: false },
       })
     }
     setIsEditing(false)
@@ -385,17 +398,15 @@ export function Profile() {
                   </div>
 
                   <div>
-                    <Label htmlFor="expertise">Expertise Level</Label>
-                    <select
-                      id="expertise"
-                      {...register('expertise')}
+                    <Label htmlFor="expertiseLevels">Expertise Levels per Subject</Label>
+                    <p className="mt-1 text-xs text-sl-text-muted mb-2">Select expertise levels for each subject you teach</p>
+                    <ExpertiseSelector
+                      value={watch('expertiseLevels') || { beginner: false, intermediate: false, advanced: false }}
+                      onChange={(expertise) => setValue('expertiseLevels', expertise)}
                       disabled={!isEditing || saving}
-                      className={cn('input-field', !isEditing && 'bg-sl-bg-secondary', 'min-h-[44px]')}
-                    >
-                      {expertiseOptions.map((opt) => (
-                        <option key={opt.value} value={opt.value}>{opt.label}</option>
-                      ))}
-                    </select>
+                      ariaLabel="Select expertise levels per subject"
+                    />
+                    {errors.expertiseLevels && <p className="mt-1 text-sm text-sl-error">{errors.expertiseLevels.message}</p>}
                   </div>
                 </div>
               </div>
@@ -408,7 +419,7 @@ export function Profile() {
                   <BookOpen className="w-5 h-5" />
                   Tutor Profile
                 </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 text-sm">
+                <div className="space-y-3 sm:space-y-4 text-sm">
                   <div>
                     <p className="text-sl-text-muted">Bio</p>
                     <p className="text-sl-text-primary">{profileData.tutorProfile.bio || 'Not set'}</p>
@@ -418,8 +429,28 @@ export function Profile() {
                     <p className="text-sl-text-primary">{profileData.tutorProfile.subjects.join(', ') || 'Not set'}</p>
                   </div>
                   <div>
-                    <p className="text-sl-text-muted">Expertise</p>
-                    <p className="text-sl-text-primary capitalize">{profileData.tutorProfile.expertise || 'Not set'}</p>
+                    <p className="text-sl-text-muted">Expertise Levels</p>
+                    <div className="flex flex-wrap gap-2 mt-1">
+                      {profileData.tutorProfile.subjects.map((subject) => {
+                        const subjectExpertise = profileData.tutorProfile.expertiseLevels?.[subject] || profileData.tutorProfile.expertise
+                        const colors = expertiseColors[subjectExpertise] || expertiseColors.intermediate
+                        return (
+                          <span
+                            key={subject}
+                            className={cn(
+                              'inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-full',
+                              colors.bg,
+                              colors.text,
+                              colors.border
+                            )}
+                          >
+                            {colors.icon}
+                            <span className="capitalize">{subjectExpertise}</span>
+                            <span className="text-[10px] opacity-70">{subject}</span>
+                          </span>
+                        )
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>

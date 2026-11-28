@@ -13,7 +13,6 @@ import {
   AlertCircle,
   Award,
   X,
-  GraduationCap,
   Tag,
   Filter,
   RefreshCw,
@@ -32,11 +31,35 @@ import {
 } from '@/components/ui/select'
 import { getTutors, getSubjects, type Tutor, type TutorFilters } from '@/services/tutorService'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { ExpertiseSelector } from '@/components/ExpertiseSelector'
+import { cn } from '@/utils'
 
 const expertiseLabels: Record<string, string> = {
   beginner: 'Beginner',
   intermediate: 'Intermediate',
   advanced: 'Advanced',
+}
+
+// Color coding for expertise levels
+const expertiseColors: Record<string, { bg: string; text: string; border: string; icon: string }> = {
+  beginner: {
+    bg: 'bg-emerald-500/15',
+    text: 'text-emerald-400',
+    border: 'border-emerald-500/30',
+    icon: '🌱',
+  },
+  intermediate: {
+    bg: 'bg-amber-500/15',
+    text: 'text-amber-400',
+    border: 'border-amber-500/30',
+    icon: '⚡',
+  },
+  advanced: {
+    bg: 'bg-rose-500/15',
+    text: 'text-rose-400',
+    border: 'border-rose-500/30',
+    icon: '🔥',
+  },
 }
 
 const MAX_RATE_ALL = 'all'
@@ -78,8 +101,8 @@ function FilterBar({
   setSearchQuery: (value: string) => void
   selectedSubject: string
   setSelectedSubject: (value: string) => void
-  selectedExpertise: string
-  setSelectedExpertise: (value: string) => void
+  selectedExpertise: ('beginner' | 'intermediate' | 'advanced')[]
+  setSelectedExpertise: (value: ('beginner' | 'intermediate' | 'advanced')[]) => void
   sortBy: 'rating' | 'rate' | 'reviews' | 'name'
   setSortBy: (value: 'rating' | 'rate' | 'reviews' | 'name') => void
   minRating: number
@@ -93,7 +116,7 @@ function FilterBar({
   setLoadingSubjects: (value: boolean) => void
   setSubjects: React.Dispatch<React.SetStateAction<string[]>>
   setPagination: React.Dispatch<React.SetStateAction<{ page: number; limit: number; total: number; totalPages: number }>>
-  handleSearch: (e: React.FormEvent) => void
+  handleSearch: (e: React.FormEvent<HTMLFormElement>) => void
 }) {
   return (
     <ErrorBoundary
@@ -175,28 +198,25 @@ function FilterBar({
               </SelectContent>
             </Select>
 
-            {/* Level Filter */}
-            <Select
-              onValueChange={(value) => {
-                setSelectedExpertise(value)
-                setPagination(prev => ({ ...prev, page: 1 }))
-              }}
-              defaultValue={selectedExpertise}
-            >
-              <SelectTrigger
-                leadingIcon={<GraduationCap className="w-4 h-4" />}
-                highlight={selectedExpertise !== 'All Levels'}
-                placeholder="All Levels"
+            {/* Level Filter - Multi-select */}
+            <div className="relative">
+              <ExpertiseSelector
+                value={{
+                  beginner: selectedExpertise.includes('beginner'),
+                  intermediate: selectedExpertise.includes('intermediate'),
+                  advanced: selectedExpertise.includes('advanced'),
+                }}
+                onChange={(expertise: { beginner: boolean; intermediate: boolean; advanced: boolean }) => {
+                  const newLevels = Object.entries(expertise)
+                    .filter(([, v]) => v)
+                    .map(([k]) => k as 'beginner' | 'intermediate' | 'advanced')
+                  setSelectedExpertise(newLevels)
+                  setPagination(prev => ({ ...prev, page: 1 }))
+                }}
+                ariaLabel="Select expertise levels to filter by"
+                disabled={loadingSubjects}
               />
-              <SelectContent>
-                <SelectLabel>Expertise Level</SelectLabel>
-                <SelectItem value="All Levels">All Levels</SelectItem>
-                <SelectSeparator />
-                <SelectItem value="beginner">Beginner</SelectItem>
-                <SelectItem value="intermediate">Intermediate</SelectItem>
-                <SelectItem value="advanced">Advanced</SelectItem>
-              </SelectContent>
-            </Select>
+            </div>
 
             {/* Sort Filter */}
             <Select
@@ -327,7 +347,7 @@ export function FindTutor() {
   // Filter state
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedSubject, setSelectedSubject] = useState('All Subjects')
-  const [selectedExpertise, setSelectedExpertise] = useState('All Levels')
+  const [selectedExpertise, setSelectedExpertise] = useState<('beginner' | 'intermediate' | 'advanced')[]>([])
   const [sortBy, setSortBy] = useState<'rating' | 'rate' | 'reviews' | 'name'>('rating')
   const [sortOrder, _setSortOrder] = useState<'asc' | 'desc'>('desc')
   const [minRating, setMinRating] = useState(0)
@@ -339,7 +359,7 @@ export function FindTutor() {
     return (
       searchQuery ||
       selectedSubject !== 'All Subjects' ||
-      selectedExpertise !== 'All Levels' ||
+      selectedExpertise.length > 0 ||
       sortBy !== 'rating' ||
       minRating > 0 ||
       maxRate !== null
@@ -369,12 +389,12 @@ export function FindTutor() {
         },
       })
     }
-    if (selectedExpertise !== 'All Levels') {
+    if (selectedExpertise.length > 0) {
       chips.push({
         key: 'expertise',
-        label: `Level: ${expertiseLabels[selectedExpertise] || selectedExpertise}`,
+        label: `Level: ${selectedExpertise.map(e => expertiseLabels[e]).join(', ')}`,
         onRemove: () => {
-          setSelectedExpertise('All Levels')
+          setSelectedExpertise([])
           setPagination(prev => ({ ...prev, page: 1 }))
         },
       })
@@ -421,7 +441,7 @@ export function FindTutor() {
   const clearAllFilters = () => {
     setSearchQuery('')
     setSelectedSubject('All Subjects')
-    setSelectedExpertise('All Levels')
+    setSelectedExpertise([])
     setSortBy('rating')
     setMinRating(0)
     setMaxRate(null)
@@ -443,7 +463,7 @@ export function FindTutor() {
 
       if (searchQuery) filters.search = searchQuery
       if (selectedSubject !== 'All Subjects') filters.subject = selectedSubject
-      if (selectedExpertise !== 'All Levels') filters.expertise = selectedExpertise as 'beginner' | 'intermediate' | 'advanced'
+      if (selectedExpertise.length > 0) filters.expertise = selectedExpertise
       if (minRating > 0) filters.minRating = minRating
       if (maxRate !== null) filters.maxRate = maxRate
 
@@ -710,11 +730,34 @@ export function FindTutor() {
                       </div>
                     </div>
 
-                    {/* Expertise */}
-                    <div className="flex items-center justify-between mt-4 pt-4 border-t border-sl-border">
-                      <div className="flex items-center gap-2 text-sm text-sl-text-secondary">
-                        <BookOpen className="w-4 h-4" />
-                        <span className="capitalize">{expertiseLabels[tutor.expertise] || tutor.expertise}</span>
+                    {/* Expertise - Per Subject */}
+                    <div className="mt-4 pt-4 border-t border-sl-border">
+                      <p className="text-xs text-sl-text-muted mb-2">Expertise:</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {tutor.subjects?.slice(0, 4).map((subject) => {
+                          const subjectExpertise = tutor.expertiseLevels?.[subject] || tutor.expertise
+                          const colors = expertiseColors[subjectExpertise] || expertiseColors.intermediate
+                          return (
+                            <span
+                              key={subject}
+                              className={cn(
+                                'inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-full',
+                                colors.bg,
+                                colors.text,
+                                colors.border
+                              )}
+                            >
+                              {colors.icon}
+                              <span className="capitalize">{subjectExpertise}</span>
+                              <span className="text-[10px] opacity-70">{subject}</span>
+                            </span>
+                          )
+                        })}
+                        {(tutor.subjects?.length ?? 0) > 4 && (
+                          <span className="px-2 py-1 text-xs bg-sl-bg-input border border-sl-border rounded-full text-sl-text-muted">
+                            +{(tutor.subjects?.length ?? 0) - 4} more
+                          </span>
+                        )}
                       </div>
                     </div>
 

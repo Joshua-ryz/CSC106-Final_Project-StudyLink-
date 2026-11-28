@@ -23,7 +23,8 @@ const tutorQuerySchema = z.object({
   maxRate: z.coerce.number().min(0).optional(),
   sessionMode: z.enum(['Online', 'In_person', 'Both']).optional(),
   search: z.string().max(100).optional(),
-  expertise: z.enum(['beginner', 'intermediate', 'advanced']).optional(),
+  // Accept comma-separated expertise levels (e.g., "beginner,intermediate")
+  expertise: z.string().optional(),
   sortBy: z.enum(['rating', 'reviews', 'newest', 'price_low', 'price_high']).optional().default('rating'),
   page: z.coerce.number().min(1).optional().default(1),
   limit: z.coerce.number().min(1).max(50).optional().default(20),
@@ -45,10 +46,34 @@ const dayOfWeekMap: Record<string, string> = {
  * Convert tutor data to frontend format
  */
 function convertTutorToFrontend(tutor: any, availability: any[], ratingSummary?: any, sessionsCount?: number, profilePicture?: string | null) {
-  // Parse subjects from tutor_subjects
-  const subjects = tutor.tutor_subjects
-    ? tutor.tutor_subjects.map((ts: any) => ts.subjects.subject_name).filter(Boolean)
+  // Parse subjects from tutor_subjects with per-subject expertise
+  const subjectsData = tutor.tutor_subjects
+    ? tutor.tutor_subjects.map((ts: any) => ({
+        subject: ts.subjects.subject_name,
+        teachesBeginner: ts.teaches_beginner,
+        teachesIntermediate: ts.teaches_intermediate,
+        teachesAdvanced: ts.teaches_advanced,
+        expertiseNotes: ts.expertise_notes,
+      })).filter((s: any) => s.subject)
     : []
+
+  const subjects = subjectsData.map((s: any) => s.subject)
+
+  // Build per-subject expertise levels object for frontend
+  // Format: { "Subject Name": "beginner" | "intermediate" | "advanced" }
+  // For display, we'll use the highest level the tutor teaches for that subject
+  const expertiseLevels: Record<string, 'beginner' | 'intermediate' | 'advanced'> = {}
+  subjectsData.forEach((s: any) => {
+    if (s.teachesAdvanced) expertiseLevels[s.subject] = 'advanced'
+    else if (s.teachesIntermediate) expertiseLevels[s.subject] = 'intermediate'
+    else if (s.teachesBeginner) expertiseLevels[s.subject] = 'beginner'
+  })
+
+  // Determine overall expertise for backward compatibility (highest across all subjects)
+  let overallExpertise: 'beginner' | 'intermediate' | 'advanced' = 'intermediate'
+  if (subjectsData.some((s: any) => s.teachesAdvanced)) overallExpertise = 'advanced'
+  else if (subjectsData.some((s: any) => s.teachesIntermediate)) overallExpertise = 'intermediate'
+  else if (subjectsData.some((s: any) => s.teachesBeginner)) overallExpertise = 'beginner'
 
   // Session modes - placeholder since not in schema
   const sessionModes = ['Online', 'In_person']
@@ -89,8 +114,8 @@ function convertTutorToFrontend(tutor: any, availability: any[], ratingSummary?:
     course: tutor.users.user_profiles?.program || '',
     role: 'tutor' as 'tutor' | 'both',
     subjects,
-    expertise: 'intermediate' as 'beginner' | 'intermediate' | 'advanced', // Default since not in schema
-    expertiseLevels: {}, // Not in current schema
+    expertise: overallExpertise,
+    expertiseLevels,
     availability: formattedAvailability,
     about: tutor.description,
     bio: tutor.description,
@@ -158,17 +183,30 @@ router.get('/', optionalAuth, validateQuery(tutorQuerySchema), asyncHandler(asyn
   }
 
   // Add expertise filter (filter by per-subject expertise levels)
+  // Accept comma-separated values (e.g., "beginner,intermediate") for multi-level filtering
+  // Uses OR logic: tutor teaches ANY of the selected levels
   if (expertise) {
-    const expertiseField = `teaches_${expertise}` as 'teaches_beginner' | 'teaches_intermediate' | 'teaches_advanced'
-    if (where.tutor_subjects) {
-      // Combine with existing subject filter
-      where.tutor_subjects.some[expertiseField] = true
-    } else {
-      where.tutor_subjects = {
-        some: {
-          [expertiseField]: true,
-          subjects: { is_active: true },
-        },
+    // Handle both string and array from query params (Express can parse repeated params as arrays)
+    const expertiseStr = Array.isArray(expertise) ? String(expertise[0]) : String(expertise)
+    const expertiseLevels = expertiseStr.split(',').map((e: string) => e.trim()).filter(Boolean) as ('beginner' | 'intermediate' | 'advanced')[]
+    if (expertiseLevels.length > 0) {
+      const expertiseConditions = expertiseLevels.map(level => ({
+        [ `teaches_${level}` ]: true,
+        subjects: { is_active: true },
+      }))
+      if (where.tutor_subjects) {
+        // Combine with existing subject filter using OR
+        where.tutor_subjects = {
+          some: {
+            OR: expertiseConditions,
+          },
+        }
+      } else {
+        where.tutor_subjects = {
+          some: {
+            OR: expertiseConditions,
+          },
+        }
       }
     }
   }
@@ -442,6 +480,29 @@ router.get('/:id', validateParams(tutorParamsSchema), asyncHandler(async (req, r
     college = `${tutor.users.user_profiles.colleges.college_code} - ${tutor.users.user_profiles.colleges.college_name}`
   }
 
+  // Build per-subject expertise data
+  const subjectsData = tutor.tutor_subjects.map((ts: any) => ({
+    subject: ts.subjects.subject_name,
+    teachesBeginner: ts.teaches_beginner,
+    teachesIntermediate: ts.teaches_intermediate,
+    teachesAdvanced: ts.teaches_advanced,
+    expertiseNotes: ts.expertise_notes,
+  })).filter((s: any) => s.subject)
+
+  const subjects = subjectsData.map((s: any) => s.subject)
+
+  const expertiseLevels: Record<string, 'beginner' | 'intermediate' | 'advanced'> = {}
+  subjectsData.forEach((s: any) => {
+    if (s.teachesAdvanced) expertiseLevels[s.subject] = 'advanced'
+    else if (s.teachesIntermediate) expertiseLevels[s.subject] = 'intermediate'
+    else if (s.teachesBeginner) expertiseLevels[s.subject] = 'beginner'
+  })
+
+  let overallExpertise: 'beginner' | 'intermediate' | 'advanced' = 'intermediate'
+  if (subjectsData.some((s: any) => s.teachesAdvanced)) overallExpertise = 'advanced'
+  else if (subjectsData.some((s: any) => s.teachesIntermediate)) overallExpertise = 'intermediate'
+  else if (subjectsData.some((s: any) => s.teachesBeginner)) overallExpertise = 'beginner'
+
   res.json({
     tutor: {
       // Base Tutor fields
@@ -451,9 +512,9 @@ router.get('/:id', validateParams(tutorParamsSchema), asyncHandler(async (req, r
       email: tutor.users.email,
       course: tutor.users.user_profiles?.program || '',
       role: 'tutor' as 'tutor' | 'both',
-      subjects: tutor.tutor_subjects.map(ts => ts.subjects.subject_name),
-      expertise: 'intermediate' as 'beginner' | 'intermediate' | 'advanced',
-      expertiseLevels: {},
+      subjects,
+      expertise: overallExpertise,
+      expertiseLevels,
       availability: formattedAvailability,
       about: tutor.description,
       bio: tutor.description,

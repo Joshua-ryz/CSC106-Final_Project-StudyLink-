@@ -19,8 +19,8 @@ export interface Tutor {
   course: string
   role: 'tutor' | 'both'
   subjects: string[]
-  expertise: 'beginner' | 'intermediate' | 'advanced'
-  expertiseLevels: Record<string, 'beginner' | 'intermediate' | 'advanced'>
+  expertise: 'beginner' | 'intermediate' | 'advanced' // Overall expertise (highest across subjects)
+  expertiseLevels: Record<string, 'beginner' | 'intermediate' | 'advanced'> // Per-subject expertise
   availability: Availability
   about: string | null
   bio: string | null
@@ -51,7 +51,7 @@ export interface TimeSlot {
 
 export interface TutorFilters {
   subject?: string
-  expertise?: 'beginner' | 'intermediate' | 'advanced'
+  expertise?: ('beginner' | 'intermediate' | 'advanced')[]
   minRating?: number
   maxRate?: number
   availability?: 'morning' | 'afternoon' | 'evening'
@@ -110,7 +110,7 @@ export async function getTutors(filters: TutorFilters = {}): Promise<PaginatedRe
   try {
     const params: Record<string, string> = {}
     if (filters.subject) params.subject = filters.subject
-    if (filters.expertise) params.expertise = filters.expertise
+    if (filters.expertise && filters.expertise.length > 0) params.expertise = filters.expertise.join(',')
     if (filters.minRating !== undefined) params.minRating = String(filters.minRating)
     if (filters.maxRate !== undefined) params.maxRate = String(filters.maxRate)
     if (filters.availability) params.availability = filters.availability

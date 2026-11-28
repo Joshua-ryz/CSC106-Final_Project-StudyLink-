@@ -4,6 +4,7 @@
  * Features: client-side search, subject filters, sorting, recent tutors
  * Visual redesign: gradient avatars, staggered animations, accessibility
  * Renders via React Portal to document.body for proper fixed positioning
+ * Fixed: touch scrolling, compact filters, proper card layout, user exclusion
  */
 
 import {
@@ -14,7 +15,7 @@ import {
   useMemo,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { X, Search, Check, Clock, Star, Users, XCircle, AlertCircle, RefreshCw, GripVertical } from 'lucide-react'
+import { X, Search, Check, Clock, Star, Users, XCircle, AlertCircle, RefreshCw, GripVertical, ChevronDown } from 'lucide-react'
 import { cn, formatCurrency, getInitials } from '@/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -55,14 +56,17 @@ export function TutorPickerSheet({
   const [sortBy, setSortBy] = useState<'rating' | 'reviews' | 'name' | 'soonest_available'>('rating')
   const [availableOnly, setAvailableOnly] = useState(false)
   const [mounted, setMounted] = useState(false)
+  const [sortMenuOpen, setSortMenuOpen] = useState(false)
 
   const sheetRef = useRef<HTMLDivElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const resultsRef = useRef<HTMLDivElement>(null)
+  const sortButtonRef = useRef<HTMLDivElement>(null)
   const previousActiveElement = useRef<HTMLElement | null>(null)
 
   const handleSortChange = useCallback((value: string) => {
     setSortBy(value as 'rating' | 'reviews' | 'name' | 'soonest_available')
+    setSortMenuOpen(false)
   }, [])
 
   // Debounce search query (300ms)
@@ -332,6 +336,18 @@ export function TutorPickerSheet({
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [isOpen, onClose])
 
+  // Close sort menu on outside click
+  useEffect(() => {
+    if (!sortMenuOpen) return
+    const handleClickOutside = (e: MouseEvent) => {
+      if (sortButtonRef.current && !sortButtonRef.current.contains(e.target as Node)) {
+        setSortMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [sortMenuOpen])
+
   // Clear all filters
   const handleClearFilters = () => {
     setSearchQuery('')
@@ -380,6 +396,13 @@ export function TutorPickerSheet({
     ? 'transition-opacity duration-150'
     : 'transition-all duration-300 ease-out'
 
+  const sortLabel = {
+    rating: 'Top rated',
+    reviews: 'Most reviews',
+    soonest_available: 'Soonest',
+    name: 'Name',
+  }[sortBy]
+
   const sheetContent = (
     <div
       className={cn(
@@ -405,15 +428,15 @@ export function TutorPickerSheet({
       <div
         ref={sheetRef}
         className={cn(
-          'relative w-full bg-sl-bg-card rounded-t-[24px] sm:rounded-[24px] shadow-2xl animate-in',
+          'relative w-full bg-sl-bg-card rounded-t-[24px] sm:rounded-[24px] shadow-2xl animate-in flex flex-col',
           isMobile
-            ? 'max-w-full max-h-[85vh] slide-up'
+            ? 'max-w-full max-h-[85dvh] slide-up'
             : 'max-w-[560px] max-h-[80vh] m-4 fade-in scale-in',
           transitionClass
         )}
         onClick={e => e.stopPropagation()}
       >
-        {/* Drag Handle (mobile only) */}
+        {/* Drag Handle (mobile only) - also serves as swipe-down-to-close trigger */}
         {isMobile && (
           <div className="flex items-center justify-center pt-3 pb-2">
             <div
@@ -423,32 +446,32 @@ export function TutorPickerSheet({
           </div>
         )}
 
-        {/* Sticky Header */}
+        {/* Sticky Header - Title + Search */}
         <div
           className={cn(
-            'sticky top-0 z-10 flex items-center justify-between px-4 py-3 border-b border-sl-border bg-sl-bg-card/95 backdrop-blur-sm',
+            'sticky top-0 z-10 flex flex-col gap-3 px-4 py-3 border-b border-sl-border bg-sl-bg-card/95 backdrop-blur-sm',
             'rounded-t-[24px]'
           )}
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <h2 id="tutor-picker-title" className="text-lg sm:text-xl font-bold text-sl-text-primary truncate">
-              Choose a Tutor
-            </h2>
-            <span className="flex-shrink-0 px-2 py-0.5 text-xs font-medium text-sl-text-secondary bg-sl-bg-secondary rounded-full">
-              {filteredTutors.length} tutor{filteredTutors.length !== 1 ? 's' : ''}
-            </span>
+          {/* Title row */}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3 min-w-0">
+              <h2 id="tutor-picker-title" className="text-lg sm:text-xl font-bold text-sl-text-primary truncate">
+                Choose a Tutor
+              </h2>
+              <span className="flex-shrink-0 px-2 py-0.5 text-xs font-medium text-sl-text-secondary bg-sl-bg-secondary rounded-full">
+                {filteredTutors.length} tutor{filteredTutors.length !== 1 ? 's' : ''}
+              </span>
+            </div>
+            <button
+              onClick={onClose}
+              className="flex items-center justify-center p-2 rounded-xl text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors min-h-[44px] min-w-[44px]"
+              aria-label="Close tutor picker"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
-          <button
-            onClick={onClose}
-            className="flex items-center justify-center p-2 rounded-xl text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors min-h-[44px] min-w-[44px]"
-            aria-label="Close tutor picker"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
 
-        {/* Sticky Search & Filters */}
-        <div className="sticky top-0 z-10 px-4 pb-4 border-b border-sl-border bg-sl-bg-card/95 backdrop-blur-sm space-y-4 pt-4">
           {/* Search Input */}
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-sl-text-muted" aria-hidden="true" />
@@ -472,126 +495,139 @@ export function TutorPickerSheet({
               </button>
             )}
           </div>
+        </div>
 
-          {/* Filters */}
-          <div className="space-y-3">
-            {/* Subject Filter Chips */}
+        {/* Compact Filters - Single row that can scroll horizontally */}
+        <div className="sticky top-0 z-10 px-4 pb-3 border-b border-sl-border bg-sl-bg-card/95 backdrop-blur-sm">
+          <div className="flex flex-col gap-2">
+            {/* Subject chips - single horizontal scroll row, no label */}
             {subjects.length > 0 && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-sl-text-secondary">Subjects</span>
-                  {selectedSubjectId && (
-                    <button
-                      onClick={() => setSelectedSubjectId(undefined)}
-                      className="text-xs text-sl-accent-primary hover:underline"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-                <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide" role="group" aria-label="Subject filters">
-                  {/* All chip */}
-                  <button
-                    key="all"
-                    onClick={() => setSelectedSubjectId(undefined)}
-                    className={cn(
-                      'flex-shrink-0 px-3 py-1.5 rounded-full text-sm font-medium transition-all min-h-[40px]',
-                      !selectedSubjectId
-                        ? 'bg-sl-accent-primary text-white shadow-glow-primary'
-                        : 'bg-sl-bg-secondary text-sl-text-secondary border border-sl-border hover:border-sl-accent-primary/50 hover:text-sl-accent-primary'
-                    )}
-                    aria-pressed={!selectedSubjectId}
-                  >
-                    All
-                  </button>
-                  {subjects.map(subject => (
-                    <button
-                      key={subject}
-                      onClick={() => setSelectedSubjectId(selectedSubjectId === subject ? undefined : subject)}
-                      className={cn(
-                        'flex-shrink-0 px-3 py-1.5 rounded-full text-sm font-medium transition-all min-h-[40px]',
-                        selectedSubjectId === subject
-                          ? 'bg-sl-accent-primary text-white shadow-glow-primary'
-                          : 'bg-sl-bg-secondary text-sl-text-secondary border border-sl-border hover:border-sl-accent-primary/50 hover:text-sl-accent-primary'
-                      )}
-                      aria-pressed={selectedSubjectId === subject}
-                    >
-                      {subject}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Sort Chips - Horizontal scroll, no label */}
-            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide" role="group" aria-label="Sort options">
-              {[
-                { value: 'rating', label: 'Top rated' },
-                { value: 'reviews', label: 'Most reviews' },
-                { value: 'soonest_available', label: 'Soonest' },
-                { value: 'name', label: 'Name' },
-              ].map(({ value, label }) => (
+              <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide" role="group" aria-label="Subject filters">
                 <button
-                  key={value}
-                  onClick={() => handleSortChange(value)}
+                  key="all"
+                  onClick={() => setSelectedSubjectId(undefined)}
                   className={cn(
                     'flex-shrink-0 px-3 py-1.5 rounded-full text-sm font-medium transition-all min-h-[40px]',
-                    sortBy === value
+                    !selectedSubjectId
                       ? 'bg-sl-accent-primary text-white shadow-glow-primary'
                       : 'bg-sl-bg-secondary text-sl-text-secondary border border-sl-border hover:border-sl-accent-primary/50 hover:text-sl-accent-primary'
                   )}
-                  role="radio"
-                  aria-checked={sortBy === value}
+                  aria-pressed={!selectedSubjectId}
                 >
-                  {label}
+                  All
                 </button>
-              ))}
-            </div>
-
-            {/* Available This Week Toggle Chip - Check only when active */}
-            <button
-              type="button"
-              onClick={() => setAvailableOnly(!availableOnly)}
-              className={cn(
-                'flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium transition-all min-h-[40px] flex-shrink-0',
-                availableOnly
-                  ? 'bg-sl-accent-primary text-white shadow-glow-primary'
-                  : 'bg-sl-bg-secondary text-sl-text-secondary border border-sl-border hover:border-sl-accent-primary/50 hover:text-sl-accent-primary'
-              )}
-              aria-pressed={availableOnly}
-            >
-              {availableOnly && <Check className="w-3 h-3 text-white" />}
-              <span>Available this week</span>
-            </button>
-
-            {/* Active Filters Indicator */}
-            {(debouncedSearch || selectedSubjectId || availableOnly) && (
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-sl-text-secondary">Filters active</span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleClearFilters}
-                  className="min-h-[40px] text-sl-accent-primary hover:bg-sl-accent-primary/10"
-                >
-                  <XCircle className="w-3 h-3 mr-1" />
-                  Clear
-                </Button>
+                {subjects.map(subject => (
+                  <button
+                    key={subject}
+                    onClick={() => setSelectedSubjectId(selectedSubjectId === subject ? undefined : subject)}
+                    className={cn(
+                      'flex-shrink-0 px-3 py-1.5 rounded-full text-sm font-medium transition-all min-h-[40px]',
+                      selectedSubjectId === subject
+                        ? 'bg-sl-accent-primary text-white shadow-glow-primary'
+                        : 'bg-sl-bg-secondary text-sl-text-secondary border border-sl-border hover:border-sl-accent-primary/50 hover:text-sl-accent-primary'
+                    )}
+                    aria-pressed={selectedSubjectId === subject}
+                  >
+                    {subject}
+                  </button>
+                ))}
               </div>
             )}
+
+            {/* Sort dropdown + Available toggle - single row */}
+            <div className="flex items-center gap-2">
+              {/* Sort Dropdown */}
+              <div className="relative" ref={sortButtonRef}>
+                <button
+                  type="button"
+                  onClick={() => setSortMenuOpen(!sortMenuOpen)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all min-h-[40px] bg-sl-bg-secondary text-sl-text-secondary border border-sl-border hover:border-sl-accent-primary/50 hover:text-sl-accent-primary"
+                  aria-haspopup="listbox"
+                  aria-expanded={sortMenuOpen}
+                  aria-label="Sort options"
+                >
+                  <span>Sort:</span>
+                  <span className="font-medium">{sortLabel}</span>
+                  <ChevronDown className={cn('w-3.5 h-3.5 text-sl-text-muted transition-transform', sortMenuOpen && 'rotate-180')} />
+                </button>
+
+                {sortMenuOpen && (
+                  <div className="absolute right-0 top-full mt-1.5 z-20 w-40 bg-sl-bg-card border border-sl-border rounded-xl shadow-xl overflow-hidden animate-in fade-in">
+                    {[
+                      { value: 'rating', label: 'Top rated' },
+                      { value: 'reviews', label: 'Most reviews' },
+                      { value: 'soonest_available', label: 'Soonest' },
+                      { value: 'name', label: 'Name' },
+                    ].map(({ value, label }) => (
+                      <button
+                        key={value}
+                        onClick={() => handleSortChange(value)}
+                        className={cn(
+                          'w-full px-3 py-2 text-sm text-left transition-colors',
+                          sortBy === value
+                            ? 'bg-sl-accent-primary/10 text-sl-accent-primary font-medium'
+                            : 'text-sl-text-secondary hover:bg-sl-bg-secondary'
+                        )}
+                        role="option"
+                        aria-selected={sortBy === value}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Available This Week Toggle Chip - Check only when active */}
+              <button
+                type="button"
+                onClick={() => setAvailableOnly(!availableOnly)}
+                className={cn(
+                  'flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium transition-all min-h-[40px] flex-shrink-0',
+                  availableOnly
+                    ? 'bg-sl-accent-primary text-white shadow-glow-primary'
+                    : 'bg-sl-bg-secondary text-sl-text-secondary border border-sl-border hover:border-sl-accent-primary/50 hover:text-sl-accent-primary'
+                )}
+                aria-pressed={availableOnly}
+              >
+                {availableOnly && <Check className="w-3 h-3 text-white" />}
+                <span className="hidden sm:inline">Available this week</span>
+                <span className="sm:hidden">Available</span>
+              </button>
+            </div>
           </div>
+
+          {/* Active Filters Indicator - only shows when filters active */}
+          {(debouncedSearch || selectedSubjectId || availableOnly) && (
+            <div className="flex items-center justify-between text-sm mt-2 pt-2 border-t border-sl-border">
+              <span className="text-sl-text-secondary">Filters active</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleClearFilters}
+                className="min-h-[40px] text-sl-accent-primary hover:bg-sl-accent-primary/10"
+              >
+                <XCircle className="w-3 h-3 mr-1" />
+                Clear
+              </Button>
+            </div>
+          )}
         </div>
 
-        {/* Results List */}
+        {/* Results List - flex-1 with min-h-0 for proper flex scrolling */}
         <div
           ref={resultsRef}
-          className="flex-1 overflow-y-auto px-4 py-4 space-y-3"
+          className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-2"
           role="listbox"
           aria-label="Tutor results"
+          style={{
+            WebkitOverflowScrolling: 'touch',
+            overscrollBehavior: 'contain',
+          }}
         >
           {/* Loading State */}
           {isLoading && (
-            <div className="space-y-3" role="status" aria-label="Loading tutors">
+            <div className="space-y-2" role="status" aria-label="Loading tutors">
               {[...Array(5)].map((_, i) => (
                 <TutorSkeleton key={i} index={i} />
               ))}
@@ -637,7 +673,7 @@ export function TutorPickerSheet({
           {/* Recent Tutors Section */}
           {recentTutors.length > 0 && !debouncedSearch.trim() && !selectedSubjectId && (
             <>
-              <div className="flex items-center gap-2 px-2 py-2 text-xs font-semibold text-sl-text-muted uppercase tracking-wider">
+              <div className="flex items-center gap-2 px-2 py-1 text-xs font-semibold text-sl-text-muted uppercase tracking-wider">
                 <GripVertical className="w-4 h-4" aria-hidden="true" />
                 <span>Recent</span>
               </div>
@@ -656,7 +692,7 @@ export function TutorPickerSheet({
                   index={index}
                 />
               ))}
-              <div className="h-2" />
+              <div className="h-1" />
             </>
           )}
 
@@ -677,8 +713,8 @@ export function TutorPickerSheet({
             />
           ))}
 
-          {/* Bottom padding for safe area */}
-          <div className="h-16 pb-16" />
+          {/* Bottom padding for safe area - includes env(safe-area-inset-bottom) */}
+          <div className="h-16 pb-[max(16px,env(safe-area-inset-bottom))]" />
         </div>
       </div>
     </div>
@@ -718,7 +754,7 @@ function TutorSkeleton({ index = 0 }: { index?: number }) {
   )
 }
 
-// Tutor Result Row Component
+// Tutor Result Row Component - Fixed stacked layout
 interface TutorResultRowProps {
   tutor: Tutor
   isSelected: boolean
@@ -838,7 +874,7 @@ function TutorResultRow({
         )}
       </div>
 
-      {/* Info - Stacked layout */}
+      {/* Info - Stacked layout: avatar left, then name, rating/badge, subject chips, availability line */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <h3 className="font-semibold text-sl-text-primary truncate">
@@ -866,7 +902,7 @@ function TutorResultRow({
           )}
         </div>
 
-        {/* Subject Chips */}
+        {/* Subject Chips - single row, max 2 + "+N" */}
         <div className="flex flex-wrap gap-1.5 mt-2">
           {tutor.subjects.slice(0, 2).map((subject) => (
             <Badge key={subject} variant="outline" className="text-xs gap-1">
@@ -879,35 +915,39 @@ function TutorResultRow({
             </Badge>
           )}
         </div>
+
+        {/* Availability line at bottom - replaces pill */}
+        <div className="mt-2">
+          <span
+            className={cn(
+              'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium',
+              availabilityVariants[availabilityHint.variant]
+            )}
+          >
+            {availabilityHint.variant === 'success' && (
+              <span className="w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
+            )}
+            {availabilityHint.variant === 'info' && (
+              <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            {availabilityHint.variant === 'default' && (
+              <span className="w-2 h-2 rounded-full bg-sl-accent-primary" aria-hidden="true" />
+            )}
+            {availabilityHint.variant === 'muted' && (
+              <span className="w-2 h-2 rounded-full bg-sl-text-secondary" aria-hidden="true" />
+            )}
+            {highlightText(availabilityHint.text, searchQuery)}
+          </span>
+        </div>
       </div>
 
-      {/* Rate & Availability - Right aligned column */}
+      {/* Rate - Right aligned, only shows when > 0 */}
       <div className="flex flex-col items-end gap-1.5 text-right flex-shrink-0">
         {tutor.hourlyRate && tutor.hourlyRate > 0 && (
           <span className="font-semibold text-sl-text-primary whitespace-nowrap">
             {formatCurrency(tutor.hourlyRate)}/hr
           </span>
         )}
-        <span
-          className={cn(
-            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium',
-            availabilityVariants[availabilityHint.variant]
-          )}
-        >
-          {availabilityHint.variant === 'success' && (
-            <span className="w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
-          )}
-          {availabilityHint.variant === 'info' && (
-            <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-          )}
-          {availabilityHint.variant === 'default' && (
-            <span className="w-2 h-2 rounded-full bg-sl-accent-primary" aria-hidden="true" />
-          )}
-          {availabilityHint.variant === 'muted' && (
-            <span className="w-2 h-2 rounded-full bg-sl-text-secondary" aria-hidden="true" />
-          )}
-          {highlightText(availabilityHint.text, searchQuery)}
-        </span>
       </div>
     </button>
   )

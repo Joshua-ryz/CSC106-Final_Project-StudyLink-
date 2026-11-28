@@ -1,49 +1,49 @@
 /**
  * TutorPickerSheet Component
  * Bottom sheet on mobile, centered dialog on desktop for selecting a tutor
- * Features: search, subject filters, availability toggle, sorting, recent tutors
+ * Features: client-side search, subject filters, sorting
  */
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { X, Search, Filter, Check, Clock, Star, Users, XCircle } from 'lucide-react'
+import { X, Search, Check, Clock, Star, Users, XCircle } from 'lucide-react'
 import { cn, formatCurrency, getInitials } from '@/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Avatar } from '@/components/ui/avatar'
-import { getTutors, getSubjects, getRecentTutors, type Tutor, type TutorFilters, type Availability } from '@/services/tutorService'
+import { Select, SelectTrigger, SelectContent, SelectItem } from '@/components/ui/select'
+import { type Tutor, type Availability, type TimeSlot } from '@/services/tutorService'
 
 interface TutorPickerSheetProps {
   isOpen: boolean
   onClose: () => void
   onSelect: (tutor: Tutor) => void
+  tutors: Tutor[]
   selectedTutorId?: string
   initialTutorId?: string // For deep linking
-  initialSubjectId?: string // For deep linking
+  currentUserId?: string // To exclude logged-in user
+  recentTutorIds?: string[] // Recent tutors from session history (up to 5)
 }
 
 export function TutorPickerSheet({
   isOpen,
   onClose,
   onSelect,
+  tutors: allTutors,
   selectedTutorId,
   initialTutorId,
-  initialSubjectId,
+  currentUserId,
+  recentTutorIds = [],
 }: TutorPickerSheetProps) {
-  const [tutors, setTutors] = useState<Tutor[]>([])
-  const [recentTutors, setRecentTutors] = useState<Tutor[]>([])
-  const [subjects, setSubjects] = useState<string[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string | undefined>(initialSubjectId)
-  const [availableOnly, setAvailableOnly] = useState(false)
-  const [sortBy, setSortBy] = useState<TutorFilters['sortBy']>('rating')
-  const [isLoading, setIsLoading] = useState(false)
-  const [isLoadingMore, setIsLoadingMore] = useState(false)
-  const [page, setPage] = useState(1)
-  const [hasMore, setHasMore] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string | undefined>(undefined)
+  const [sortBy, setSortBy] = useState<'rating' | 'reviews' | 'name' | 'soonest_available'>('rating')
+const [availableOnly, setAvailableOnly] = useState(false)
+const handleSortChange = useCallback((value: string) => {
+    setSortBy(value as 'rating' | 'reviews' | 'name' | 'soonest_available')
+  }, [])
+  
   const sheetRef = useRef<HTMLDivElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const resultsRef = useRef<HTMLDivElement>(null)
@@ -52,87 +52,9 @@ export function TutorPickerSheet({
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(searchQuery)
-      setPage(1)
     }, 300)
     return () => clearTimeout(timer)
   }, [searchQuery])
-
-  // Load subjects on mount
-  useEffect(() => {
-    const loadSubjects = async () => {
-      try {
-        const subjectsList = await getSubjects()
-        setSubjects(subjectsList)
-      } catch (err) {
-        console.error('Failed to load subjects:', err)
-      }
-    }
-    loadSubjects()
-  }, [])
-
-  // Load recent tutors on mount
-  useEffect(() => {
-    const loadRecentTutors = async () => {
-      try {
-        const recent = await getRecentTutors()
-        setRecentTutors(recent)
-      } catch (err) {
-        console.error('Failed to load recent tutors:', err)
-      }
-    }
-    loadRecentTutors()
-  }, [])
-
-  // Fetch tutors when filters change
-  const fetchTutors = useCallback(async (pageNum: number, append = false) => {
-    if (pageNum === 1) {
-      setIsLoading(true)
-    } else {
-      setIsLoadingMore(true)
-    }
-    setError(null)
-
-    try {
-      const filters: TutorFilters = {
-        search: debouncedSearch || undefined,
-        subjectId: selectedSubjectId,
-        availableOnly,
-        sortBy: sortBy || 'rating',
-        sortOrder: 'desc',
-        page: pageNum,
-        limit: 20,
-      }
-
-      const response = await getTutors(filters)
-      if (append) {
-        setTutors(prev => [...prev, ...response.data])
-      } else {
-        setTutors(response.data)
-      }
-      setHasMore(pageNum < response.pagination.totalPages)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load tutors')
-    } finally {
-      setIsLoading(false)
-      setIsLoadingMore(false)
-    }
-  }, [debouncedSearch, selectedSubjectId, availableOnly, sortBy])
-
-  // Fetch on filter changes
-  useEffect(() => {
-    fetchTutors(1, false)
-  }, [fetchTutors])
-
-  // Handle initial tutor selection from deep link
-  useEffect(() => {
-    if (initialTutorId && tutors.length > 0) {
-      const tutor = tutors.find(t => t.id === initialTutorId)
-      if (tutor) {
-        onSelect(tutor)
-        onClose()
-      }
-    }
-  }, [initialTutorId, tutors, onSelect, onClose])
 
   // Focus search input when sheet opens
   useEffect(() => {
@@ -141,31 +63,169 @@ export function TutorPickerSheet({
     }
   }, [isOpen])
 
-  // Load more tutors
-  const handleLoadMore = () => {
-    if (!isLoadingMore && hasMore) {
-      fetchTutors(page + 1, true)
-      setPage(prev => prev + 1)
-    }
-  }
+  // Extract unique subjects from tutors
+  const subjects = useMemo(() => {
+    const subjectSet = new Set<string>()
+    allTutors.forEach(tutor => {
+      tutor.subjects.forEach(s => subjectSet.add(s))
+    })
+    return Array.from(subjectSet).sort()
+  }, [allTutors])
 
-  // Clear all filters
-  const handleClearFilters = () => {
-    setSearchQuery('')
-    setSelectedSubjectId(undefined)
-    setAvailableOnly(false)
-    setSortBy('rating')
-    setPage(1)
-  }
+  // Filter and sort tutors client-side
+  const filteredTutors = useMemo(() => {
+    let result = [...allTutors]
+
+    // Exclude current user if they're a tutor
+    if (currentUserId) {
+      result = result.filter(t => t.userId !== currentUserId)
+    }
+
+    // Search filter (name, subject, topic)
+    if (debouncedSearch.trim()) {
+      const query = debouncedSearch.toLowerCase().trim()
+      result = result.filter(tutor =>
+        tutor.name.toLowerCase().includes(query) ||
+        tutor.subjects.some(s => s.toLowerCase().includes(query)) ||
+        (tutor.bio?.toLowerCase().includes(query) ?? false)
+      )
+    }
+
+    // Subject filter
+    if (selectedSubjectId) {
+      result = result.filter(tutor => tutor.subjects.includes(selectedSubjectId))
+    }
+
+    // Available this week filter
+    if (availableOnly) {
+      result = result.filter(tutor => hasAvailability(tutor))
+    }
+
+    // Sort
+    switch (sortBy) {
+      case 'rating':
+        result.sort((a, b) => b.rating - a.rating)
+        break
+      case 'reviews':
+        result.sort((a, b) => b.reviewCount - a.reviewCount)
+        break
+      case 'soonest_available':
+        // Sort by soonest availability
+        const todayIndex = new Date().getDay()
+        const dayOrder: (keyof Availability)[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+        const slotOrder: Record<keyof TimeSlot, number> = { morning: 0, afternoon: 1, evening: 2 }
+        result.sort((a, b) => {
+          const getSoonestSlot = (tutor: Tutor): number => {
+            const avail = tutor.availability || {}
+            let bestDay = Infinity
+            let bestSlot = Infinity
+
+            for (let i = 0; i < 7; i++) {
+              const dayIndex = (todayIndex + i) % 7
+              const day = dayOrder[dayIndex]
+              const slots = avail[day]
+              if (slots) {
+                for (const [slot, available] of Object.entries(slots)) {
+                  if (available) {
+                    const slotKey = slot as keyof TimeSlot
+                    if (bestDay === Infinity || i < bestDay || (i === bestDay && slotOrder[slotKey] < bestSlot)) {
+                      bestDay = i
+                      bestSlot = slotOrder[slotKey]
+                    }
+                  }
+                }
+              }
+            }
+
+            if (bestDay === Infinity) return Infinity
+            return bestDay * 10 + bestSlot
+          }
+
+          const aSoonest = getSoonestSlot(a)
+          const bSoonest = getSoonestSlot(b)
+
+          if (aSoonest === Infinity && bSoonest === Infinity) return 0
+          if (aSoonest === Infinity) return 1
+          if (bSoonest === Infinity) return -1
+          return aSoonest - bSoonest
+        })
+        break
+      case 'name':
+        result.sort((a, b) => a.name.localeCompare(b.name))
+        break
+    }
+
+    return result
+  }, [allTutors, debouncedSearch, selectedSubjectId, sortBy, currentUserId, availableOnly])
+
+  // Extract recent tutors (not filtered by search/subject, but sorted by sortBy)
+  const recentTutors = useMemo(() => {
+    if (recentTutorIds.length === 0) return []
+    const recent = allTutors.filter(t => recentTutorIds.includes(t.id))
+    // Sort recent tutors by the same sort criteria
+    switch (sortBy) {
+      case 'rating':
+        recent.sort((a, b) => b.rating - a.rating)
+        break
+      case 'reviews':
+        recent.sort((a, b) => b.reviewCount - a.reviewCount)
+        break
+      case 'soonest_available':
+        // Sort by soonest availability
+        const todayIndex = new Date().getDay()
+        const dayOrder: (keyof Availability)[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+        const slotOrder: Record<keyof TimeSlot, number> = { morning: 0, afternoon: 1, evening: 2 }
+        recent.sort((a, b) => {
+          const getSoonestSlot = (tutor: Tutor): number => {
+            const avail = tutor.availability || {}
+            let bestDay = Infinity
+            let bestSlot = Infinity
+
+            for (let i = 0; i < 7; i++) {
+              const dayIndex = (todayIndex + i) % 7
+              const day = dayOrder[dayIndex]
+              const slots = avail[day]
+              if (slots) {
+                for (const [slot, available] of Object.entries(slots)) {
+                  if (available) {
+                    const slotKey = slot as keyof TimeSlot
+                    if (bestDay === Infinity || i < bestDay || (i === bestDay && slotOrder[slotKey] < bestSlot)) {
+                      bestDay = i
+                      bestSlot = slotOrder[slotKey]
+                    }
+                  }
+                }
+              }
+            }
+
+            if (bestDay === Infinity) return Infinity
+            return bestDay * 10 + bestSlot
+          }
+
+          const aSoonest = getSoonestSlot(a)
+          const bSoonest = getSoonestSlot(b)
+
+          if (aSoonest === Infinity && bSoonest === Infinity) return 0
+          if (aSoonest === Infinity) return 1
+          if (bSoonest === Infinity) return -1
+          return aSoonest - bSoonest
+        })
+        break
+      case 'name':
+        recent.sort((a, b) => a.name.localeCompare(b.name))
+        break
+    }
+    return recent
+  }, [allTutors, recentTutorIds, sortBy])
 
   // Check if a tutor has availability
-  const hasAvailability = (tutor: Tutor) => {
+  const hasAvailability = useCallback((tutor: Tutor) => {
     const avail = tutor.availability
     return Object.values(avail).some(day => day && Object.values(day).some(v => v))
-  }
+  }, [])
 
   // Get availability hint text
-  const getAvailabilityHint = (tutor: Tutor) => {
+  const getAvailabilityHint = useCallback((tutor: Tutor) => {
     if (!hasAvailability(tutor)) {
       return { text: 'No availability set', variant: 'muted' as const }
     }
@@ -195,17 +255,25 @@ export function TutorPickerSheet({
     }
 
     return { text: 'Available this week', variant: 'default' as const }
+  }, [hasAvailability])
+
+  // Handle initial tutor selection from deep link
+  useEffect(() => {
+    if (initialTutorId && filteredTutors.length > 0) {
+      const tutor = filteredTutors.find(t => t.id === initialTutorId)
+      if (tutor) {
+        onSelect(tutor)
+        onClose()
+      }
+    }
+  }, [initialTutorId, filteredTutors, onSelect, onClose])
+
+  // Clear all filters
+  const handleClearFilters = () => {
+    setSearchQuery('')
+    setSelectedSubjectId(undefined)
+    setSortBy('rating')
   }
-
-  // Get unique tutors for recent (avoid duplicates with main list)
-  const uniqueRecentTutors = useMemo(() => {
-    return recentTutors.filter(t => !tutors.some(t2 => t2.id === t.id))
-  }, [recentTutors, tutors])
-
-  // Combine recent tutors with regular tutors for display
-  const displayTutors = useMemo(() => {
-    return [...uniqueRecentTutors, ...tutors]
-  }, [uniqueRecentTutors, tutors])
 
   if (!isOpen) return null
 
@@ -269,80 +337,67 @@ export function TutorPickerSheet({
             />
           </div>
 
-          {/* Subject Filter Chips */}
-          {subjects.length > 0 && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-sl-text-secondary">Subjects</span>
-                {selectedSubjectId && (
-                  <button
-                    onClick={() => setSelectedSubjectId(undefined)}
-                    className="text-xs text-sl-accent-primary hover:underline"
-                  >
-                    Clear
-                  </button>
-                )}
+          {/* Subject Filter Chips & Sort */}
+          <div className="space-y-3">
+            {subjects.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium text-sl-text-secondary">Subjects</span>
+                  {selectedSubjectId && (
+                    <button
+                      onClick={() => setSelectedSubjectId(undefined)}
+                      className="text-xs text-sl-accent-primary hover:underline"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide" role="group" aria-label="Subject filters">
+                  {subjects.map(subject => (
+                    <button
+                      key={subject}
+                      onClick={() => setSelectedSubjectId(selectedSubjectId === subject ? undefined : subject)}
+                      className={cn(
+                        'flex-shrink-0 px-3 py-1.5 rounded-full text-sm font-medium transition-all min-h-[40px]',
+                        selectedSubjectId === subject
+                          ? 'bg-sl-accent-primary text-white shadow-glow-primary'
+                          : 'bg-sl-bg-secondary text-sl-text-secondary border border-sl-border hover:border-sl-accent-primary/50 hover:text-sl-accent-primary'
+                      )}
+                      aria-pressed={selectedSubjectId === subject}
+                    >
+                      {subject}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide" role="group" aria-label="Subject filters">
-                {subjects.map(subject => (
-                  <button
-                    key={subject}
-                    onClick={() => setSelectedSubjectId(selectedSubjectId === subject ? undefined : subject)}
-                    className={cn(
-                      'flex-shrink-0 px-3 py-1.5 rounded-full text-sm font-medium transition-all min-h-[40px]',
-                      selectedSubjectId === subject
-                        ? 'bg-sl-accent-primary text-white shadow-glow-primary'
-                        : 'bg-sl-bg-secondary text-sl-text-secondary border border-sl-border hover:border-sl-accent-primary/50 hover:text-sl-accent-primary'
-                    )}
-                    aria-pressed={selectedSubjectId === subject}
-                  >
-                    {subject}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+            )}
 
-          {/* Availability Toggle & Sort */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
             {/* Available This Week Toggle */}
-            <label className={cn(
-              'flex items-center gap-2 px-3 py-2 rounded-xl border transition-all min-h-[44px] cursor-pointer',
-              availableOnly
-                ? 'bg-sl-success/10 border-sl-success text-sl-success'
-                : 'bg-sl-bg-secondary border-sl-border text-sl-text-secondary hover:border-sl-accent-primary/50'
-            )}>
-              <input
-                type="checkbox"
-                checked={availableOnly}
-                onChange={e => setAvailableOnly(e.target.checked)}
-                className="sr-only"
-              />
-              <span className="flex items-center gap-1.5">
-                <Filter className="w-4 h-4" />
-                <span className="text-sm font-medium">Available this week</span>
-              </span>
-            </label>
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-2 cursor-pointer min-h-[40px]">
+                <input
+                  type="checkbox"
+                  checked={availableOnly}
+                  onChange={e => setAvailableOnly(e.target.checked)}
+                  className="w-4 h-4 rounded border-sl-border text-sl-accent-primary focus:ring-sl-accent-primary"
+                  aria-label="Show only tutors available this week"
+                />
+                <span className="text-sm font-medium text-sl-text-secondary">Available this week</span>
+              </label>
+            </div>
 
             {/* Sort Dropdown */}
-            <div className="flex-1 sm:w-auto">
-              <label htmlFor="sort-select" className="sr-only">Sort by</label>
-              <select
-                id="sort-select"
-                value={sortBy}
-                onChange={e => setSortBy(e.target.value as TutorFilters['sortBy'])}
-                className={cn(
-                  'input-field w-full sm:w-[180px] min-h-[44px] appearance-none',
-                  'bg-sl-bg-secondary border-sl-border'
-                )}
-              >
-                <option value="rating">Top rated</option>
-                <option value="reviews">Most reviews</option>
-                <option value="soonest_available">Soonest available</option>
-                <option value="price_low">Price: Low to High</option>
-                <option value="price_high">Price: High to Low</option>
-                <option value="name">Name (A-Z)</option>
-              </select>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium text-sl-text-secondary">Sort by:</span>
+              <Select defaultValue={sortBy} onValueChange={handleSortChange}>
+                <SelectTrigger className="w-[160px] min-h-[40px]" placeholder="Sort by rating" />
+                <SelectContent>
+                  <SelectItem value="rating">Top rated</SelectItem>
+                  <SelectItem value="reviews">Most reviews</SelectItem>
+                  <SelectItem value="soonest_available">Soonest available</SelectItem>
+                  <SelectItem value="name">Name (A-Z)</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
         </div>
@@ -354,68 +409,27 @@ export function TutorPickerSheet({
           role="listbox"
           aria-label="Tutor results"
         >
-          {/* Loading Skeletons */}
-          {isLoading && (
-            <>
-              {[...Array(5)].map((_, i) => (
-                <div key={i} className="animate-pulse" role="option" aria-disabled="true">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-xl bg-sl-bg-secondary" />
-                    <div className="flex-1 space-y-2">
-                      <div className="h-4 w-3/4 bg-sl-bg-secondary rounded" />
-                      <div className="h-3 w-1/2 bg-sl-bg-secondary rounded" />
-                      <div className="h-3 w-1/3 bg-sl-bg-secondary rounded" />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </>
-          )}
-
-          {/* Error State */}
-          {error && !isLoading && (
-            <div className="flex flex-col items-center justify-center py-12 text-center" role="alert">
-              <XCircle className="w-12 h-12 text-sl-error mb-3" />
-              <p className="text-sl-text-secondary mb-2">{error}</p>
-              <Button variant="ghost" size="sm" onClick={() => fetchTutors(1, false)} className="min-h-[44px]">
-                Try Again
+          {/* Result Count */}
+          <div className="flex items-center justify-between text-sm text-sl-text-secondary">
+            <span>{filteredTutors.length} tutor{filteredTutors.length !== 1 ? 's' : ''} found</span>
+            {(debouncedSearch || selectedSubjectId) && (
+              <Button variant="ghost" size="sm" onClick={handleClearFilters} className="min-h-[40px]">
+                <XCircle className="w-3 h-3 mr-1" />
+                Clear filters
               </Button>
-            </div>
-          )}
+            )}
+          </div>
 
-          {/* Recent Tutors Section */}
-          {uniqueRecentTutors.length > 0 && !isLoading && (
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 text-xs font-medium text-sl-text-muted uppercase tracking-wide px-1">
-                <Clock className="w-4 h-4" />
-                Recent Tutors
-              </div>
-              {uniqueRecentTutors.map(tutor => (
-                <TutorResultRow
-                  key={tutor.id}
-                  tutor={tutor}
-                  isSelected={selectedTutorId === tutor.id}
-                  onSelect={onSelect}
-                  onClose={onClose}
-                  availabilityHint={getAvailabilityHint(tutor)}
-                  hasAvailability={hasAvailability(tutor)}
-                  showRecentBadge
-                />
-              ))}
-              <div className="h-px bg-sl-border my-2" />
-            </div>
-          )}
-
-          {/* Main Tutors List */}
-          {!isLoading && displayTutors.length === 0 && (
+          {/* Empty State */}
+          {filteredTutors.length === 0 && (
             <div className="flex flex-col items-center justify-center py-12 text-center" role="status">
               <XCircle className="w-12 h-12 text-sl-text-muted mb-3" />
               <p className="text-sl-text-secondary mb-2">
-                {debouncedSearch || selectedSubjectId || availableOnly
+                {debouncedSearch || selectedSubjectId
                   ? 'No tutors match your filters'
                   : 'No tutors available at the moment'}
               </p>
-              {(debouncedSearch || selectedSubjectId || availableOnly) && (
+              {(debouncedSearch || selectedSubjectId) && (
                 <Button variant="ghost" size="sm" onClick={handleClearFilters} className="min-h-[44px]">
                   Clear filters
                 </Button>
@@ -423,43 +437,38 @@ export function TutorPickerSheet({
             </div>
           )}
 
-          {!isLoading && displayTutors.filter(t => !uniqueRecentTutors.some(r => r.id === t.id)).length > 0 && (
+          {/* Recent Tutors Section */}
+          {recentTutors.length > 0 && !debouncedSearch.trim() && !selectedSubjectId && (
             <>
-              {uniqueRecentTutors.length === 0 && (
-                <div className="flex items-center gap-2 text-xs font-medium text-sl-text-muted uppercase tracking-wide px-1 mb-2">
-                  <Users className="w-4 h-4" />
-                  All Tutors
-                </div>
-              )}
-              {displayTutors
-                .filter(t => !uniqueRecentTutors.some(r => r.id === t.id))
-                .map(tutor => (
-                  <TutorResultRow
-                    key={tutor.id}
-                    tutor={tutor}
-                    isSelected={selectedTutorId === tutor.id}
-                    onSelect={onSelect}
-                    onClose={onClose}
-                    availabilityHint={getAvailabilityHint(tutor)}
-                    hasAvailability={hasAvailability(tutor)}
-                  />
-                ))}
+              <div className="flex items-center gap-2 px-2 py-1 text-xs font-semibold text-sl-text-muted uppercase tracking-wider">
+                Recent
+              </div>
+              {recentTutors.map(tutor => (
+                <TutorResultRow
+                  key={`recent-${tutor.id}`}
+                  tutor={tutor}
+                  isSelected={selectedTutorId === tutor.id}
+                  onSelect={onSelect}
+                  onClose={onClose}
+                  availabilityHint={getAvailabilityHint(tutor)}
+                  hasAvailability={hasAvailability(tutor)}
+                />
+              ))}
             </>
           )}
 
-          {/* Load More Button */}
-          {hasMore && !isLoading && displayTutors.length > 0 && (
-            <div className="pt-4">
-              <Button
-                variant="outline"
-                className="w-full min-h-[48px]"
-                onClick={handleLoadMore}
-                loading={isLoadingMore}
-              >
-                Load More Tutors
-              </Button>
-            </div>
-          )}
+          {/* Tutors List */}
+          {filteredTutors.map(tutor => (
+            <TutorResultRow
+              key={tutor.id}
+              tutor={tutor}
+              isSelected={selectedTutorId === tutor.id}
+              onSelect={onSelect}
+              onClose={onClose}
+              availabilityHint={getAvailabilityHint(tutor)}
+              hasAvailability={hasAvailability(tutor)}
+            />
+          ))}
 
           {/* Bottom padding for safe area */}
           <div className="h-16 pb-safe" />
@@ -477,7 +486,6 @@ interface TutorResultRowProps {
   onClose: () => void
   availabilityHint: { text: string; variant: 'success' | 'info' | 'default' | 'muted' }
   hasAvailability: boolean
-  showRecentBadge?: boolean
 }
 
 function TutorResultRow({
@@ -487,7 +495,6 @@ function TutorResultRow({
   onClose,
   availabilityHint,
   hasAvailability,
-  showRecentBadge,
 }: TutorResultRowProps) {
   const handleClick = () => {
     if (!hasAvailability) return
@@ -534,12 +541,6 @@ function TutorResultRow({
           {isSelected && (
             <Check className="w-4 h-4 text-sl-accent-primary flex-shrink-0" />
           )}
-          {showRecentBadge && (
-            <Badge variant="secondary" className="gap-1 text-xs">
-              <Clock className="w-3 h-3" />
-              Recent
-            </Badge>
-          )}
         </div>
 
         <div className="flex items-center gap-2 mt-1 text-sm text-sl-text-secondary">
@@ -550,7 +551,7 @@ function TutorResultRow({
           <span className="text-sl-text-muted">•</span>
           <span className="flex items-center gap-1">
             <Users className="w-3 h-3" />
-            {tutor.reviewCount} reviews
+            {tutor.reviewCount} review{tutor.reviewCount !== 1 ? 's' : ''}
           </span>
         </div>
 

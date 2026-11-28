@@ -29,10 +29,11 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useToast } from '@/components/ui/toaster'
-import { getAvailabilitySlots, type Tutor } from '@/services/tutorService'
+import { getTutors, getAvailabilitySlots, getRecentTutors, type Tutor } from '@/services/tutorService'
 import { createSession } from '@/services/sessionService'
 import { ApiError } from '@/services/api'
 import { TutorPickerSheet } from '@/components/TutorPickerSheet'
+import { useAuth } from '@/hooks/useAuth'
 
 const bookingSchema = z.object({
   tutorId: z.string().min(1, 'Please select a tutor'),
@@ -57,14 +58,18 @@ type BookingFormData = z.infer<typeof bookingSchema>
 export function BookSession() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const { user } = useAuth()
   const { toast } = useToast()
+  const [allTutors, setAllTutors] = useState<Tutor[]>([])
   const [selectedTutor, setSelectedTutor] = useState<Tutor | null>(null)
   const [availableDates, setAvailableDates] = useState<string[]>([])
   const [availableSlots, setAvailableSlots] = useState<string[]>([])
   const [tutorAvailability, setTutorAvailability] = useState<{ morning?: boolean; afternoon?: boolean; evening?: boolean } | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [loadingSlots, setLoadingSlots] = useState(false)
+  const [loadingTutors, setLoadingTutors] = useState(true)
   const [showTutorPicker, setShowTutorPicker] = useState(false)
+  const [recentTutorIds, setRecentTutorIds] = useState<string[]>([])
 
   const {
     register,
@@ -92,6 +97,42 @@ export function BookSession() {
   const watchedDuration = watch('duration')
   const watchedStartTime = watch('startTime')
   const watchedMeetingType = watch('meetingType')
+
+  // Load all tutors on mount
+  useEffect(() => {
+    const loadTutors = async () => {
+      setLoadingTutors(true)
+      try {
+        const response = await getTutors({ limit: 100, sortBy: 'rating', sortOrder: 'desc' })
+        setAllTutors(response.data)
+      } catch (err) {
+        console.error('Failed to load tutors:', err)
+        toast({
+          title: 'Error',
+          description: 'Failed to load tutors. Please refresh the page.',
+          variant: 'error',
+          onClose: () => {},
+        })
+      } finally {
+        setLoadingTutors(false)
+      }
+    }
+    loadTutors()
+
+    // Load recent tutors (requires authentication)
+    const loadRecentTutors = async () => {
+      try {
+        const recent = await getRecentTutors()
+        setRecentTutorIds(recent.map(t => t.id))
+      } catch (err) {
+        // Silently fail - recent tutors is a nice-to-have feature
+        console.debug('Could not load recent tutors:', err)
+      }
+    }
+    if (user) {
+      loadRecentTutors()
+    }
+  }, [toast, user])
 
   // Generate available dates (next 30 days)
   useEffect(() => {
@@ -121,6 +162,7 @@ export function BookSession() {
     setValue('startTime', '')
     setAvailableSlots([])
     setTutorAvailability(null)
+    setShowTutorPicker(false)
   }, [setValue])
 
   // Load available slots when tutor and date change
@@ -152,12 +194,13 @@ export function BookSession() {
   // Pre-select tutor from URL param (deep linking)
   useEffect(() => {
     const tutorId = searchParams.get('tutorId')
-    if (tutorId) {
-      // We'll open the picker with the initial tutor preselected
-      // The picker will handle the selection
-      setShowTutorPicker(true)
+    if (tutorId && allTutors.length > 0) {
+      const tutor = allTutors.find(t => t.id === tutorId)
+      if (tutor) {
+        handleTutorChange(tutor)
+      }
     }
-  }, [searchParams])
+  }, [searchParams, allTutors, handleTutorChange])
 
   const onSubmit = async (data: BookingFormData) => {
     setIsSubmitting(true)
@@ -277,6 +320,20 @@ export function BookSession() {
 
   const canSubmit = selectedTutor && watchedDate && watchedStartTime && watchedTutorId
 
+  // Loading state
+  if (loadingTutors) {
+    return (
+      <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6 animate-in slide-up">
+        <div className="flex items-center justify-center min-h-[40vh]">
+          <div className="flex flex-col items-center gap-4">
+            <div className="w-8 h-8 border-4 border-sl-accent-primary border-t-transparent rounded-full animate-spin" />
+            <p className="text-sl-text-secondary">Loading tutors...</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6 animate-in slide-up">
       {/* Header */}
@@ -317,7 +374,7 @@ export function BookSession() {
                   <span className="text-sl-text-muted">•</span>
                   <span className="flex items-center gap-1">
                     <User className="w-3 h-3" />
-                    {selectedTutor.reviewCount} reviews
+                    {selectedTutor.reviewCount} review{selectedTutor.reviewCount !== 1 ? 's' : ''}
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5 mt-2">
@@ -589,9 +646,11 @@ export function BookSession() {
         isOpen={showTutorPicker}
         onClose={() => setShowTutorPicker(false)}
         onSelect={handleTutorChange}
+        tutors={allTutors}
         selectedTutorId={selectedTutor?.id}
         initialTutorId={searchParams.get('tutorId') || undefined}
-        initialSubjectId={searchParams.get('subjectId') || undefined}
+        currentUserId={user?.id}
+        recentTutorIds={recentTutorIds}
       />
     </div>
   )

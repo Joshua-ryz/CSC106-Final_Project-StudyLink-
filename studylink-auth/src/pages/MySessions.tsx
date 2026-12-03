@@ -23,7 +23,9 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { cn, formatDate, formatTime } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
+import { useToast } from '@/components/ui/toaster'
 import { getSessions, updateSession, type Session, type SessionStatus } from '@/services/sessionService'
+import { updateRequest } from '@/services/requestService'
 import { ReviewBottomSheet } from '@/components/ReviewBottomSheet'
 
 type Tab = 'upcoming' | 'past' | 'cancelled'
@@ -57,6 +59,7 @@ const getStatusIcon = (status: SessionStatus) => {
 
 export function MySessions() {
   const { user } = useAuth()
+  const { toast } = useToast()
   const userRole = user?.role || 'seeker'
   const [activeTab, setActiveTab] = useState<Tab>('upcoming')
   const [searchQuery, setSearchQuery] = useState('')
@@ -83,6 +86,10 @@ export function MySessions() {
     open: false,
     session: null,
   })
+
+  // Tutor request action states
+  const [acceptingSessionId, setAcceptingSessionId] = useState<string | null>(null)
+  const [decliningSessionId, setDecliningSessionId] = useState<string | null>(null)
 
   // Determine role filter based on user role and active tab
   const getRoleFilter = (): 'student' | 'tutor' | 'all' => {
@@ -166,6 +173,57 @@ export function MySessions() {
   const handleMarkDoneClick = useCallback((session: Session) => {
     setMarkDoneDialog({ open: true, session, loading: false })
   }, [])
+
+  // Handle Accept Request (for tutors on pending sessions)
+  const handleAcceptSession = useCallback(async (sessionId: string) => {
+    setAcceptingSessionId(sessionId)
+    try {
+      const updated = await updateRequest(sessionId, { status: 'Accepted' })
+      setSessions(prev => prev.map(s => s.id === sessionId ? (updated as unknown as Session) : s))
+      toast({
+        title: 'Request Accepted',
+        description: 'Session has been confirmed. The student has been notified.',
+        variant: 'success',
+        onClose: () => {},
+      })
+    } catch (err) {
+      toast({
+        title: 'Error',
+        description: err instanceof Error ? err.message : 'Failed to accept request',
+        variant: 'error',
+        onClose: () => {},
+      })
+    } finally {
+      setAcceptingSessionId(null)
+    }
+  }, [toast])
+
+  // Handle Decline Request (for tutors on pending sessions)
+  const handleDeclineSession = useCallback(async (sessionId: string) => {
+    setDecliningSessionId(sessionId)
+    try {
+      const updated = await updateRequest(sessionId, {
+        status: 'Rejected',
+        rejectionReason: 'Unable to accommodate at this time'
+      })
+      setSessions(prev => prev.map(s => s.id === sessionId ? (updated as unknown as Session) : s))
+      toast({
+        title: 'Request Declined',
+        description: 'The student has been notified.',
+        variant: 'warning',
+        onClose: () => {},
+      })
+    } catch (err) {
+      toast({
+        title: 'Error',
+        description: err instanceof Error ? err.message : 'Failed to decline request',
+        variant: 'error',
+        onClose: () => {},
+      })
+    } finally {
+      setDecliningSessionId(null)
+    }
+  }, [toast])
 
   useEffect(() => {
     loadSessions()
@@ -442,7 +500,43 @@ export function MySessions() {
                         </Button>
                       )}
 
-                      {session.status === 'PENDING' && (
+                      {session.status === 'PENDING' && session.isTutor && (
+                        <div className="flex gap-2">
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            className="flex-1 min-h-[44px]"
+                            onClick={() => handleAcceptSession(session.id)}
+                            disabled={acceptingSessionId === session.id}
+                          >
+                            {acceptingSessionId === session.id ? (
+                              <>
+                                <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                                Accepting...
+                              </>
+                            ) : (
+                              'Accept'
+                            )}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            className="flex-1 min-h-[44px] bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30"
+                            onClick={() => handleDeclineSession(session.id)}
+                            disabled={decliningSessionId === session.id}
+                          >
+                            {decliningSessionId === session.id ? (
+                              <>
+                                <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                                Declining...
+                              </>
+                            ) : (
+                              'Decline'
+                            )}
+                          </Button>
+                        </div>
+                      )}
+                      {session.status === 'PENDING' && session.isStudent && (
                         <Button variant="secondary" size="sm" className="w-full min-h-[44px]">
                           View Request
                         </Button>

@@ -12,12 +12,13 @@ export function cn(...inputs: ClassValue[]) {
 /**
  * Format date for display
  */
-export function formatDate(date: Date | string): string {
+export function formatDate(date: Date | string, options?: Intl.DateTimeFormatOptions): string {
   const d = new Date(date)
   return d.toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
+    ...options,
   })
 }
 

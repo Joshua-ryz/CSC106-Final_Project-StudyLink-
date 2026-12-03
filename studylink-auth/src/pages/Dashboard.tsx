@@ -27,9 +27,10 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/hooks/useAuth'
 import { cn, formatDate, formatTime } from '@/utils'
 import { getSessions, updateSession, type Session } from '@/services/sessionService'
-import { getRequests, getRequestStats, type TutorRequest as TutorRequestType } from '@/services/requestService'
+import { getRequests, getRequestStats, updateRequest, type TutorRequest as TutorRequestType } from '@/services/requestService'
 import { getStats } from '@/services/profileService'
 import { ApiError } from '@/services/api'
+import { useToast } from '@/components/ui/toaster'
 
 interface StatCard {
   title: string
@@ -49,6 +50,7 @@ interface SectionState<T> {
 
 export function Dashboard() {
   const { user } = useAuth()
+  const { toast } = useToast()
   const userRole = user?.role || 'seeker'
   const isProduction = import.meta.env.PROD
 
@@ -63,6 +65,10 @@ export function Dashboard() {
     session: null,
     loading: false,
   })
+
+  // Tutor request action states
+  const [acceptingRequestId, setAcceptingRequestId] = useState<string | null>(null)
+  const [decliningRequestId, setDecliningRequestId] = useState<string | null>(null)
 
   // Timeout refs for retries
   const statsRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -80,6 +86,64 @@ export function Dashboard() {
   const hasPastDueSessions = (sessions: Session[]): boolean => {
     return sessions.some(s => s.isTutor && s.status === 'ACCEPTED' && isSessionPastDue(s))
   }
+
+  // Handle Accept Request
+  const handleAcceptRequest = useCallback(async (requestId: string) => {
+    setAcceptingRequestId(requestId)
+    try {
+      const updated = await updateRequest(requestId, { status: 'Accepted' })
+      setTutorRequestsState(prev => ({
+        ...prev,
+        data: prev.data?.map(r => r.id === requestId ? updated : r) ?? []
+      }))
+      toast({
+        title: 'Request Accepted',
+        description: 'Session has been confirmed. The student has been notified.',
+        variant: 'success',
+        onClose: () => {},
+      })
+    } catch (err) {
+      toast({
+        title: 'Error',
+        description: err instanceof Error ? err.message : 'Failed to accept request',
+        variant: 'error',
+        onClose: () => {},
+      })
+    } finally {
+      setAcceptingRequestId(null)
+    }
+  }, [toast])
+
+  // Handle Decline Request
+  const handleDeclineRequest = useCallback(async (requestId: string) => {
+    setDecliningRequestId(requestId)
+    try {
+      // For simplicity, using a generic reason - could be enhanced with a modal like TutorRequests page
+      const updated = await updateRequest(requestId, {
+        status: 'Rejected',
+        rejectionReason: 'Unable to accommodate at this time'
+      })
+      setTutorRequestsState(prev => ({
+        ...prev,
+        data: prev.data?.map(r => r.id === requestId ? updated : r) ?? []
+      }))
+      toast({
+        title: 'Request Declined',
+        description: 'The student has been notified.',
+        variant: 'warning',
+        onClose: () => {},
+      })
+    } catch (err) {
+      toast({
+        title: 'Error',
+        description: err instanceof Error ? err.message : 'Failed to decline request',
+        variant: 'error',
+        onClose: () => {},
+      })
+    } finally {
+      setDecliningRequestId(null)
+    }
+  }, [toast])
 
   // Handle "Mark as Done" confirmation
   const handleMarkDoneConfirm = useCallback(async () => {
@@ -640,8 +704,38 @@ export function Dashboard() {
                                   )}
                                 </div>
                                 <div className="flex gap-2">
-                                  <Button size="sm" variant="primary" className="flex-1">Accept</Button>
-                                  <Button size="sm" variant="secondary" className="flex-1">Decline</Button>
+                                  <Button
+                                    size="sm"
+                                    variant="primary"
+                                    className="flex-1"
+                                    onClick={() => handleAcceptRequest(request.id)}
+                                    disabled={acceptingRequestId === request.id}
+                                  >
+                                    {acceptingRequestId === request.id ? (
+                                      <>
+                                        <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                                        Accepting...
+                                      </>
+                                    ) : (
+                                      'Accept'
+                                    )}
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    className="flex-1 bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30"
+                                    onClick={() => handleDeclineRequest(request.id)}
+                                    disabled={decliningRequestId === request.id}
+                                  >
+                                    {decliningRequestId === request.id ? (
+                                      <>
+                                        <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                                        Declining...
+                                      </>
+                                    ) : (
+                                      'Decline'
+                                    )}
+                                  </Button>
                                 </div>
                               </div>
                             </div>

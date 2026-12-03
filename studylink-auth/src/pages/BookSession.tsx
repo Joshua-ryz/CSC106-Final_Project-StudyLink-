@@ -27,6 +27,10 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Avatar } from '@/components/ui/avatar'
+import { FormSelect, SelectItem } from '@/components/ui/form-select'
+import { DateStrip } from '@/components/ui/date-strip'
+import { TimeSlotGrid } from '@/components/ui/time-slot-grid'
+import { ToggleGroup, type SegmentedControlItem } from '@/components/ui/segmented-control'
 import { cn, formatDate, formatTime, formatCurrency, getInitials } from '@/utils'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -37,6 +41,12 @@ import { createSession } from '@/services/sessionService'
 import { ApiError } from '@/services/api'
 import { TutorPickerSheet } from '@/components/TutorPickerSheet'
 import { useAuth } from '@/hooks/useAuth'
+
+const durationItems = [
+  { value: '60', label: '60 min', subLabel: '1 hour' },
+  { value: '90', label: '90 min', subLabel: '1.5 hours' },
+  { value: '120', label: '120 min', subLabel: '2 hours' },
+] as const
 
 const bookingSchema = z.object({
   tutorId: z.string().min(1, 'Please select a tutor'),
@@ -97,6 +107,7 @@ export function BookSession() {
   })
 
   const watchedTutorId = watch('tutorId')
+  const watchedSubject = watch('subject')
   const watchedDate = watch('date')
   const watchedDuration = watch('duration')
   const watchedStartTime = watch('startTime')
@@ -491,17 +502,18 @@ export function BookSession() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <div>
               <Label htmlFor="subject">Subject</Label>
-              <select
-                id="subject"
-                {...register('subject')}
-                className="input-field min-h-[44px]"
+              <FormSelect
+                value={watchedSubject}
+                onValueChange={(value: string) => setValue('subject', value)}
+                placeholder="Select subject"
                 disabled={!selectedTutor}
+                className="min-h-[44px]"
               >
-                <option value="">Select subject</option>
+                <SelectItem value="">Select subject</SelectItem>
                 {selectedTutor?.subjects.map((s) => (
-                  <option key={s} value={s}>{s}</option>
+                  <SelectItem key={s} value={s}>{s}</SelectItem>
                 ))}
-              </select>
+              </FormSelect>
               {errors.subject && <p className="mt-1 text-sm text-sl-error">{errors.subject.message}</p>}
             </div>
 
@@ -578,50 +590,28 @@ export function BookSession() {
           className="animate-in slide-up"
           contentClassName="pt-0"
         >
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+            <div className="sm:col-span-2">
               <Label htmlFor="date">Date</Label>
-              <select
-                id="date"
-                {...register('date')}
-                className="input-field min-h-[44px]"
+              <DateStrip
+                value={watchedDate}
+                onChange={(date) => setValue('date', date)}
                 disabled={!selectedTutor}
-              >
-                <option value="">Select date</option>
-                {availableDates.map((date) => (
-                  <option key={date} value={date}>
-                    {formatDate(date)}
-                  </option>
-                ))}
-              </select>
+                minDate={new Date()}
+                maxDate={availableDates.length > 0 ? new Date(availableDates[availableDates.length - 1]) : undefined}
+              />
               {errors.date && <p className="mt-1 text-sm text-sl-error">{errors.date.message}</p>}
             </div>
 
-            <div>
+            <div className="sm:col-span-2">
               <Label htmlFor="startTime">Start Time</Label>
-              <select
-                id="startTime"
-                {...register('startTime')}
-                className="input-field min-h-[44px]"
+              <TimeSlotGrid
+                value={watchedStartTime}
+                onChange={(time) => setValue('startTime', time)}
+                availableSlots={availableSlots}
+                selectedDate={watchedDate}
                 disabled={!watchedDate || loadingSlots || !selectedTutor}
-              >
-                <option value="">Select time</option>
-                {loadingSlots ? (
-                  <option value="" disabled>Loading...</option>
-                ) : availableSlots.length === 0 ? (
-                  <option value="" disabled>
-                    {tutorAvailability && Object.values(tutorAvailability).some(v => v)
-                      ? 'No available slots on this day'
-                      : 'This tutor hasn\'t set their availability yet'}
-                  </option>
-                ) : (
-                  availableSlots.map((time) => (
-                    <option key={time} value={time}>
-                      {formatTime(`2000-01-01T${time}:00`)}
-                    </option>
-                  ))
-                )}
-              </select>
+              />
               {errors.startTime && <p className="mt-1 text-sm text-sl-error">{errors.startTime.message}</p>}
               {!loadingSlots && availableSlots.length === 0 && watchedDate && selectedTutor && (
                 <p className="mt-1 text-sm text-sl-text-muted">
@@ -634,15 +624,12 @@ export function BookSession() {
 
             <div>
               <Label htmlFor="duration">Duration</Label>
-              <select
-                id="duration"
-                {...register('duration')}
-                className="input-field min-h-[44px]"
-              >
-                <option value="60">60 minutes</option>
-                <option value="90">90 minutes</option>
-                <option value="120">120 minutes</option>
-              </select>
+              <ToggleGroup
+                value={watchedDuration}
+                onValueChange={(v: string) => setValue('duration', v as '60' | '90' | '120')}
+                items={durationItems as unknown as SegmentedControlItem[]}
+                className="w-full"
+              />
               {errors.duration && <p className="mt-1 text-sm text-sl-error">{errors.duration.message}</p>}
             </div>
           </div>
@@ -663,7 +650,14 @@ export function BookSession() {
               <div className="min-w-0">
                 <p className="font-medium text-sl-text-primary">Session Summary</p>
                 <p className="text-sm text-sl-text-secondary truncate">
-                  {formatDate(watchedDate)} at {formatTime(`2000-01-01T${watchedStartTime}:00`)} • {watchedDuration} min
+                  {(() => {
+                    const startMinutes = parseInt(watchedStartTime.split(':')[0]) * 60 + parseInt(watchedStartTime.split(':')[1])
+                    const endMinutes = startMinutes + parseInt(watchedDuration)
+                    const endHours = Math.floor(endMinutes / 60)
+                    const endMins = endMinutes % 60
+                    const endTime = `${endHours.toString().padStart(2, '0')}:${endMins.toString().padStart(2, '0')}`
+                    return `${formatDate(watchedDate, { weekday: 'short', month: 'short', day: 'numeric' })} · ${formatTime(`2000-01-01T${watchedStartTime}:00`)} – ${formatTime(`2000-01-01T${endTime}:00`)} (${watchedDuration} min)`
+                  })()}
                 </p>
                 <p className="text-sm text-sl-text-secondary truncate mt-1">
                   {selectedTutor.name} • {watchedMeetingType === 'online' ? '💻 Online' : '📍 In-Person'}

@@ -15,13 +15,15 @@ import {
   BookOpen,
   Users,
   User,
+  AlertCircle,
+  Loader2,
 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { cn, formatDate, formatTime } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
-import { getSessions, type Session, type SessionStatus } from '@/services/sessionService'
+import { getSessions, updateSession, type Session, type SessionStatus } from '@/services/sessionService'
 
 type Tab = 'upcoming' | 'past' | 'cancelled'
 
@@ -54,6 +56,7 @@ const getStatusIcon = (status: SessionStatus) => {
 
 export function MySessions() {
   const { user } = useAuth()
+  const userRole = user?.role || 'seeker'
   const [activeTab, setActiveTab] = useState<Tab>('upcoming')
   const [searchQuery, setSearchQuery] = useState('')
   const [filterStatus, setFilterStatus] = useState<SessionStatus | 'all'>('all')
@@ -67,11 +70,30 @@ export function MySessions() {
     totalPages: 0,
   })
 
+  // Mark as Done confirmation dialog state
+  const [markDoneDialog, setMarkDoneDialog] = useState<{ open: boolean; session: Session | null; loading: boolean }>({
+    open: false,
+    session: null,
+    loading: false,
+  })
+
   // Determine role filter based on user role and active tab
   const getRoleFilter = (): 'student' | 'tutor' | 'all' => {
     if (user?.role === 'seeker') return 'student'
     if (user?.role === 'tutor') return 'tutor'
     return 'all'
+  }
+
+  // Helper: Check if session start time has passed (for "Mark as Done" eligibility)
+  const isSessionPastDue = (session: Session): boolean => {
+    const sessionStart = new Date(session.scheduledAt)
+    const now = new Date()
+    return now >= sessionStart
+  }
+
+  // Helper: Check if tutor has any past-due ACCEPTED sessions
+  const hasPastDueSessions = (sessions: Session[]): boolean => {
+    return sessions.some(s => s.isTutor && s.status === 'ACCEPTED' && isSessionPastDue(s))
   }
 
   // Load sessions
@@ -110,6 +132,27 @@ export function MySessions() {
       setLoading(false)
     }
   }, [activeTab, pagination.page, pagination.limit, user?.role])
+
+  // Handle "Mark as Done" confirmation
+  const handleMarkDoneConfirm = useCallback(async () => {
+    if (!markDoneDialog.session) return
+    setMarkDoneDialog(prev => ({ ...prev, loading: true }))
+    try {
+      await updateSession(markDoneDialog.session.id, { status: 'COMPLETED' })
+      // Refresh sessions
+      await loadSessions()
+      setMarkDoneDialog({ open: false, session: null, loading: false })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to mark session as done'
+      alert(message)
+      setMarkDoneDialog(prev => ({ ...prev, loading: false }))
+    }
+  }, [markDoneDialog.session, loadSessions])
+
+  // Open Mark as Done dialog
+  const handleMarkDoneClick = useCallback((session: Session) => {
+    setMarkDoneDialog({ open: true, session, loading: false })
+  }, [])
 
   useEffect(() => {
     loadSessions()
@@ -181,7 +224,8 @@ export function MySessions() {
   }
 
   return (
-    <div className="space-y-6 animate-in slide-up">
+    <>
+      <div className="space-y-6 animate-in slide-up">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -198,6 +242,23 @@ export function MySessions() {
           Book New Session
         </Link>
       </div>
+
+      {/* Needs Your Action Alert for Tutors */}
+      {(userRole === 'tutor' || userRole === 'both') && hasPastDueSessions(sessions) && (
+        <Card className="border-sl-warning/50 bg-sl-warning/5 animate-in slide-up">
+          <CardContent className="p-4">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-sl-warning flex-shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p className="font-medium text-sl-text-primary">Sessions need your action</p>
+                <p className="text-sm text-sl-text-secondary mt-1">
+                  You have accepted sessions that have passed their start time. Mark them as completed so students can leave reviews.
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Tabs */}
       <Card>
@@ -351,13 +412,21 @@ export function MySessions() {
 
                     {/* Actions */}
                     <div className="flex flex-col gap-2 w-full">
-                      {session.status === 'ACCEPTED' && (
-                        <Link
-                          to={`/session/${session.id}`}
-                          className="w-full inline-flex items-center justify-center px-4 py-3 text-sm font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card min-h-[44px]"
+                      {session.status === 'ACCEPTED' && session.isTutor && isSessionPastDue(session) && (
+                        <Button
+                          onClick={() => handleMarkDoneClick(session)}
+                          disabled={markDoneDialog.loading}
+                          className="w-full min-h-[44px]"
                         >
-                          Join Session
-                        </Link>
+                          {markDoneDialog.loading && markDoneDialog.session?.id === session.id ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                              Marking as Done...
+                            </>
+                          ) : (
+                            'Mark as Done'
+                          )}
+                        </Button>
                       )}
 
                       {session.status === 'PENDING' && (
@@ -414,5 +483,34 @@ export function MySessions() {
         </CardContent>
       </Card>
     </div>
+
+    {/* Mark as Done Confirmation Dialog */}
+    {markDoneDialog.open && markDoneDialog.session && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 animate-in fade-in" role="dialog" aria-modal="true" aria-labelledby="mark-done-title">
+        <div className="w-full max-w-md bg-sl-bg-card rounded-2xl shadow-xl p-6 animate-in slide-up">
+          <h3 id="mark-done-title" className="text-lg font-semibold text-sl-text-primary mb-2">Mark Session as Completed</h3>
+          <p className="text-sl-text-secondary text-sm mb-6">
+            Are you sure you want to mark <strong>{markDoneDialog.session.subject}</strong> as completed?
+            The student will be notified and can leave a review.
+          </p>
+          <div className="flex gap-3 justify-end">
+            <Button variant="secondary" onClick={() => setMarkDoneDialog({ open: false, session: null, loading: false })} disabled={markDoneDialog.loading} className="min-w-[100px]">
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={handleMarkDoneConfirm} disabled={markDoneDialog.loading} className="min-w-[100px]">
+              {markDoneDialog.loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                  Confirm
+                </>
+              ) : (
+                'Yes, Mark as Done'
+              )}
+            </Button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   )
 }

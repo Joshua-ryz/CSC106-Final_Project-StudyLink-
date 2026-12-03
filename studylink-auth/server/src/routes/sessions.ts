@@ -514,6 +514,18 @@ router.patch('/:id', authenticate, validateParams(sessionParamsSchema), validate
       updateData.responded_at = new Date()
     }
     if (data.status === 'Completed') {
+      // Validate: tutor can only mark complete if current time >= session start time
+      if (isTutor) {
+        // Construct session start datetime from preferred_date and preferred_start_time
+        // preferred_date is Date only, preferred_start_time is Time stored with dummy date
+        const sessionDate = request.preferred_date.toISOString().split('T')[0] // YYYY-MM-DD
+        const sessionTime = request.preferred_start_time.toTimeString().slice(0, 5) // HH:MM
+        const sessionStart = new Date(`${sessionDate}T${sessionTime}Z`) // Treat as UTC
+        const now = new Date()
+        if (now < sessionStart) {
+          throw ApiError.badRequest('Cannot mark session as completed before the scheduled start time')
+        }
+      }
       updateData.completed_at = new Date()
     }
     if (data.status === 'Cancelled') {
@@ -554,6 +566,29 @@ router.patch('/:id', authenticate, validateParams(sessionParamsSchema), validate
           },
         })
       }
+    } else if (data.status === 'Completed') {
+      // Notify student that tutor marked session as completed
+      await prisma.notifications.create({
+        data: {
+          user_id: request.student_id,
+          notification_type: 'Request',
+          title: 'Session Completed',
+          body: `Your session for ${request.subjects?.subject_name} has been marked as completed by the tutor. You can now leave a review.`,
+          request_id: request.request_id,
+        },
+      })
+    }
+
+    // Create request_status_history row for status changes
+    if (data.status && data.status !== request.status) {
+      await prisma.request_status_history.create({
+        data: {
+          request_id: request.request_id,
+          old_status: request.status,
+          new_status: data.status,
+          changed_by: userId,
+        },
+      })
     }
 
     // Update with timestamps

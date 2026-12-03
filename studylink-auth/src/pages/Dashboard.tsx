@@ -20,12 +20,13 @@ import {
   RefreshCw,
   AlertTriangle,
   Loader2,
+  AlertCircle,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/hooks/useAuth'
 import { cn, formatDate, formatTime } from '@/utils'
-import { getSessions, type Session } from '@/services/sessionService'
+import { getSessions, updateSession, type Session } from '@/services/sessionService'
 import { getRequests, getRequestStats, type TutorRequest as TutorRequestType } from '@/services/requestService'
 import { getStats } from '@/services/profileService'
 import { ApiError } from '@/services/api'
@@ -56,10 +57,52 @@ export function Dashboard() {
   const [upcomingSessionsState, setUpcomingSessionsState] = useState<SectionState<Session[]>>({ data: null, loading: true, error: null, retryCount: 0 })
   const [tutorRequestsState, setTutorRequestsState] = useState<SectionState<TutorRequestType[]>>({ data: null, loading: true, error: null, retryCount: 0 })
 
+  // Mark as Done confirmation dialog state
+  const [markDoneDialog, setMarkDoneDialog] = useState<{ open: boolean; session: Session | null; loading: boolean }>({
+    open: false,
+    session: null,
+    loading: false,
+  })
+
   // Timeout refs for retries
   const statsRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sessionsRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const requestsRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // Helper: Check if session start time has passed (for "Mark as Done" eligibility)
+  const isSessionPastDue = (session: Session): boolean => {
+    const sessionStart = new Date(session.scheduledAt)
+    const now = new Date()
+    return now >= sessionStart
+  }
+
+  // Helper: Check if tutor has any past-due ACCEPTED sessions
+  const hasPastDueSessions = (sessions: Session[]): boolean => {
+    return sessions.some(s => s.isTutor && s.status === 'ACCEPTED' && isSessionPastDue(s))
+  }
+
+  // Handle "Mark as Done" confirmation
+  const handleMarkDoneConfirm = useCallback(async () => {
+    if (!markDoneDialog.session) return
+    setMarkDoneDialog(prev => ({ ...prev, loading: true }))
+    try {
+      await updateSession(markDoneDialog.session.id, { status: 'COMPLETED' })
+      // Refresh upcoming sessions
+      await loadUpcomingSessions()
+      // Also refresh stats if needed
+      await loadStats()
+      setMarkDoneDialog({ open: false, session: null, loading: false })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to mark session as done'
+      alert(message)
+      setMarkDoneDialog(prev => ({ ...prev, loading: false }))
+    }
+  }, [markDoneDialog.session])
+
+  // Open Mark as Done dialog
+  const handleMarkDoneClick = useCallback((session: Session) => {
+    setMarkDoneDialog({ open: true, session, loading: false })
+  }, [])
 
   // Error message helper
   const getErrorMessage = useCallback((err: unknown): string => {
@@ -375,7 +418,8 @@ export function Dashboard() {
   }
 
   return (
-    <div className="space-y-6 animate-in slide-up">
+    <>
+      <div className="space-y-6 animate-in slide-up">
       {/* Welcome Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -433,6 +477,23 @@ export function Dashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Upcoming Sessions */}
         <div className="lg:col-span-2 space-y-6">
+          {/* Needs Your Action Alert for Tutors */}
+          {(userRole === 'tutor' || userRole === 'both') && upcomingSessionsState.data && hasPastDueSessions(upcomingSessionsState.data) && (
+            <Card className="border-sl-warning/50 bg-sl-warning/5 animate-in slide-up">
+              <CardContent className="p-4">
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="w-5 h-5 text-sl-warning flex-shrink-0 mt-0.5" />
+                  <div className="flex-1">
+                    <p className="font-medium text-sl-text-primary">Sessions need your action</p>
+                    <p className="text-sm text-sl-text-secondary mt-1">
+                      You have accepted sessions that have passed their start time. Mark them as completed so students can leave reviews.
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-semibold text-sl-text-primary">Upcoming Sessions</h2>
             <Link to="/my-sessions" className="text-sm text-sl-accent-primary hover:underline flex items-center gap-1">
@@ -497,13 +558,21 @@ export function Dashboard() {
                                 </div>
                               )}
                             </div>
-                            {session.status === 'ACCEPTED' && (
-                              <Link
-                                to={`/session/${session.id}`}
-                                className="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card"
+                            {session.status === 'ACCEPTED' && session.isTutor && isSessionPastDue(session) && (
+                              <Button
+                                onClick={() => handleMarkDoneClick(session)}
+                                disabled={markDoneDialog.loading}
+                                className="w-full min-h-[44px]"
                               >
-                                Join Session
-                              </Link>
+                                {markDoneDialog.loading && markDoneDialog.session?.id === session.id ? (
+                                  <>
+                                    <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                                    Marking as Done...
+                                  </>
+                                ) : (
+                                  'Mark as Done'
+                                )}
+                              </Button>
                             )}
                           </div>
                         </div>
@@ -620,5 +689,34 @@ export function Dashboard() {
         </div>
       </div>
     </div>
+
+    {/* Mark as Done Confirmation Dialog */}
+    {markDoneDialog.open && markDoneDialog.session && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 animate-in fade-in" role="dialog" aria-modal="true" aria-labelledby="mark-done-title">
+        <div className="w-full max-w-md bg-sl-bg-card rounded-2xl shadow-xl p-6 animate-in slide-up">
+          <h3 id="mark-done-title" className="text-lg font-semibold text-sl-text-primary mb-2">Mark Session as Completed</h3>
+          <p className="text-sl-text-secondary text-sm mb-6">
+            Are you sure you want to mark <strong>{markDoneDialog.session.subject}</strong> as completed?
+            The student will be notified and can leave a review.
+          </p>
+          <div className="flex gap-3 justify-end">
+            <Button variant="secondary" onClick={() => setMarkDoneDialog({ open: false, session: null, loading: false })} disabled={markDoneDialog.loading} className="min-w-[100px]">
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={handleMarkDoneConfirm} disabled={markDoneDialog.loading} className="min-w-[100px]">
+              {markDoneDialog.loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                  Confirm
+                </>
+              ) : (
+                'Yes, Mark as Done'
+              )}
+            </Button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   )
 }

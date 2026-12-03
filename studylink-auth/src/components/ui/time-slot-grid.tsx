@@ -40,7 +40,7 @@ export function TimeSlotGrid({ value, onChange, availableSlots, selectedDate, di
 
   const isSlotAvailable = (slot: string) => {
     if (!selectedDate) return false
-    return availableSlots.includes(`${selectedDate}T${slot}:00`)
+    return availableSlots.includes(slot)
   }
 
   const isSlotInPast = (slot: string) => {

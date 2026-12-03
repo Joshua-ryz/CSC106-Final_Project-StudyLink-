@@ -198,25 +198,25 @@ export function Dashboard() {
           ]
         } else if (userRole === 'tutor') {
           const tutorStats = profileStats.tutor || {
-            totalSessions: 0, pendingRequests: 0, acceptedSessions: 0, completedSessions: 0, avgRating: 0, totalReviews: 0
+            totalSessions: 0, pendingRequests: 0, acceptedSessions: 0, completedSessions: 0, avgRating: 0, totalReviews: 0, hasRatings: false
           }
           const requestStats = await getRequestStats()
           newStats = [
             { title: 'Pending Requests', value: requestStats.pendingRequests, icon: <BookOpen className="w-6 h-6" />, color: 'bg-sl-warning/20 text-sl-warning' },
             { title: 'Upcoming Sessions', value: tutorStats.acceptedSessions, icon: <Calendar className="w-6 h-6" />, color: 'bg-sl-accent-primary/20 text-sl-accent-primary' },
-            { title: 'Students Helped', value: tutorStats.completedSessions, icon: <Users className="w-6 h-6" />, color: 'bg-sl-success/20 text-sl-success' },
-            { title: 'Average Rating', value: tutorStats.avgRating.toFixed(1), icon: <Star className="w-6 h-6" />, color: 'bg-sl-accent-secondary/20 text-sl-accent-secondary' },
+            { title: 'Sessions Completed', value: tutorStats.completedSessions, icon: <CheckCircle className="w-6 h-6" />, color: 'bg-sl-success/20 text-sl-success' },
+            { title: 'Average Rating', value: tutorStats.hasRatings ? tutorStats.avgRating.toFixed(1) : 'No ratings yet', icon: <Star className="w-6 h-6" />, color: 'bg-sl-accent-secondary/20 text-sl-accent-secondary' },
           ]
         } else {
           // Both role
           const studentStats = profileStats.student || { totalSessions: 0, upcomingSessions: 0, completedSessions: 0, pendingRequests: 0 }
-          const tutorStats = profileStats.tutor || { totalSessions: 0, pendingRequests: 0, acceptedSessions: 0, completedSessions: 0, avgRating: 0, totalReviews: 0 }
+          const tutorStats = profileStats.tutor || { totalSessions: 0, pendingRequests: 0, acceptedSessions: 0, completedSessions: 0, avgRating: 0, totalReviews: 0, hasRatings: false }
           const requestStats = await getRequestStats()
           newStats = [
             { title: 'Upcoming Sessions', value: (studentStats.upcomingSessions ?? 0) + (tutorStats.acceptedSessions ?? 0), icon: <Calendar className="w-6 h-6" />, color: 'bg-sl-accent-primary/20 text-sl-accent-primary' },
             { title: 'Pending Requests', value: requestStats.pendingRequests, icon: <BookOpen className="w-6 h-6" />, color: 'bg-sl-warning/20 text-sl-warning' },
             { title: 'Sessions Completed', value: (studentStats.completedSessions ?? 0) + (tutorStats.completedSessions ?? 0), icon: <CheckCircle className="w-6 h-6" />, color: 'bg-sl-success/20 text-sl-success' },
-            { title: 'Average Rating', value: tutorStats.avgRating.toFixed(1), icon: <Star className="w-6 h-6" />, color: 'bg-sl-accent-secondary/20 text-sl-accent-secondary' },
+            { title: 'Average Rating', value: tutorStats.hasRatings ? tutorStats.avgRating.toFixed(1) : 'No ratings yet', icon: <Star className="w-6 h-6" />, color: 'bg-sl-accent-secondary/20 text-sl-accent-secondary' },
           ]
         }
 

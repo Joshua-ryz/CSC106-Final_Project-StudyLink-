@@ -43,7 +43,7 @@ const updateSessionSchema = z.object({
 
 const rateSessionSchema = z.object({
   score: z.number().int().min(1).max(5),
-  comment: z.string().max(1000).optional(),
+  comment: z.string().max(500).optional(),
 })
 
 const sessionQuerySchema = z.object({
@@ -743,7 +743,11 @@ router.post('/:id/rate', authenticate, authorize('seeker', 'both'), validatePara
 
   const request = await prisma.tutoring_requests.findUnique({
     where: { request_id: parseInt(id, 10) },
-    include: { reviews: { select: { review_id: true } } },
+    include: {
+      reviews: { select: { review_id: true } },
+      tutor_profiles: { select: { user_id: true } },
+      subjects: { select: { subject_name: true } },
+    },
   })
 
   if (!request) {
@@ -760,36 +764,57 @@ router.post('/:id/rate', authenticate, authorize('seeker', 'both'), validatePara
     throw ApiError.badRequest('Can only rate completed sessions')
   }
 
-  // Check if already rated
+  // Check if already rated (idempotency)
   if (request.reviews) {
     throw ApiError.conflict('Session already rated')
   }
 
-  // Create review
-  const review = await prisma.reviews.create({
-    data: {
-      request_id: request.request_id,
-      student_id: userId,
-      tutor_profile_id: request.tutor_profile_id,
-      rating: score,
-      comment,
-    },
-    select: {
-      review_id: true,
-      request_id: true,
-      rating: true,
-      comment: true,
-      created_at: true,
-    },
+  // Create review and notification in a transaction
+  const result = await prisma.$transaction(async (tx) => {
+    // Create review
+    const review = await tx.reviews.create({
+      data: {
+        request_id: request.request_id,
+        student_id: userId,
+        tutor_profile_id: request.tutor_profile_id,
+        rating: score,
+        comment,
+      },
+      select: {
+        review_id: true,
+        request_id: true,
+        rating: true,
+        comment: true,
+        created_at: true,
+      },
+    })
+
+    // Get tutor user_id from tutor_profile
+    const tutorUserId = request.tutor_profiles?.user_id
+
+    // Create notification for tutor
+    if (tutorUserId) {
+      await tx.notifications.create({
+        data: {
+          user_id: tutorUserId,
+          notification_type: 'Review',
+          title: 'New Review Received',
+          body: `You received a ${score}-star review for ${request.subjects?.subject_name || 'your session'}`,
+          request_id: request.request_id,
+        },
+      })
+    }
+
+    return review
   })
 
   res.status(201).json({
     rating: {
-      id: String(review.review_id),
-      sessionId: String(review.request_id),
-      score: review.rating,
-      comment: review.comment,
-      createdAt: review.created_at,
+      id: String(result.review_id),
+      sessionId: String(result.request_id),
+      score: result.rating,
+      comment: result.comment,
+      createdAt: result.created_at,
     },
     message: 'Rating submitted successfully',
   })

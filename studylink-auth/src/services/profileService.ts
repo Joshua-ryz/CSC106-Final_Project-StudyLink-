@@ -115,6 +115,7 @@ export interface ProfileStats {
     totalEarnings: number
     avgRating: number
     totalReviews: number
+    hasRatings: boolean
   }
 }
 

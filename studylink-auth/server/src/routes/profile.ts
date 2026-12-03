@@ -711,11 +711,38 @@ router.get('/stats/summary', authenticate, asyncHandler(async (req, res) => {
 
     const stats: any = {}
 
+    // Fetch tutor profile if user is tutor
+    let tutorProfile = null
+    if (user.is_tutor) {
+      tutorProfile = await prisma.tutorProfile.findUnique({
+        where: { user_id: userId },
+        select: { tutor_profile_id: true },
+      })
+    }
+
+    // Combined completed sessions count (student + tutor)
+    let completedSessionsStudent = 0
+    let completedSessionsTutor = 0
+    let completedSessionsTotal = 0
+
+    if (user.is_tutee) {
+      completedSessionsStudent = await prisma.tutoring_requests.count({
+        where: { student_id: userId, status: 'Completed' },
+      })
+    }
+
+    if (user.is_tutor && tutorProfile) {
+      completedSessionsTutor = await prisma.tutoring_requests.count({
+        where: { tutor_profile_id: tutorProfile.tutor_profile_id, status: 'Completed' },
+      })
+    }
+
+    completedSessionsTotal = completedSessionsStudent + completedSessionsTutor
+
     if (user.is_tutee) {
       const [
         totalSessions,
         upcomingSessions,
-        completedSessions,
         pendingRequests,
       ] = await Promise.all([
         prisma.tutoring_requests.count({ where: { student_id: userId } }),
@@ -726,64 +753,63 @@ router.get('/stats/summary', authenticate, asyncHandler(async (req, res) => {
             preferred_date: { gte: new Date() },
           },
         }),
-        prisma.tutoring_requests.count({ where: { student_id: userId, status: 'Completed' } }),
         prisma.tutoring_requests.count({ where: { student_id: userId, status: 'Pending' } }),
       ])
 
       stats.student = {
         totalSessions,
         upcomingSessions,
-        completedSessions,
+        completedSessions: completedSessionsTotal, // Combined completed sessions
         pendingRequests,
       }
     }
 
-    if (user.is_tutor) {
-      // Get tutor profile ID
-      const tutorProfile = await prisma.tutorProfile.findUnique({
-        where: { user_id: userId },
-        select: { tutor_profile_id: true },
-      })
+    if (user.is_tutor && tutorProfile) {
+      const [
+        totalSessions,
+        pendingRequests,
+        acceptedSessions,
+        // Use the already fetched completedSessionsTutor
+        avgRatingResult,
+      ] = await Promise.all([
+        prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id } }),
+        prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id, status: 'Pending' } }),
+        prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id, status: 'Accepted' } }),
+        // Filter out hidden reviews
+        prisma.reviews.aggregate({
+          where: {
+            tutor_profile_id: tutorProfile.tutor_profile_id,
+            is_hidden: false,
+          },
+          _avg: { rating: true },
+          _count: { rating: true },
+        }),
+      ])
 
-      if (tutorProfile) {
-        const [
-          totalSessions,
-          pendingRequests,
-          acceptedSessions,
-          completedSessions,
-          avgRating,
-        ] = await Promise.all([
-          prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id } }),
-          prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id, status: 'Pending' } }),
-          prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id, status: 'Accepted' } }),
-          prisma.tutoring_requests.count({ where: { tutor_profile_id: tutorProfile.tutor_profile_id, status: 'Completed' } }),
-          prisma.reviews.aggregate({
-            where: { tutor_profile_id: tutorProfile.tutor_profile_id },
-            _avg: { rating: true },
-            _count: { rating: true },
-          }),
-        ])
+      const avgRating = avgRatingResult._avg.rating
+      const totalReviews = avgRatingResult._count.rating
 
-        stats.tutor = {
-          totalSessions,
-          pendingRequests,
-          acceptedSessions,
-          completedSessions,
-          totalEarnings: 0,
-          avgRating: avgRating._avg.rating || 0,
-          totalReviews: avgRating._count.rating || 0,
-        }
-      } else {
-        console.warn(`[DashboardStats] User ${userId} is tutor but has no tutor profile`)
-        stats.tutor = {
-          totalSessions: 0,
-          pendingRequests: 0,
-          acceptedSessions: 0,
-          completedSessions: 0,
-          totalEarnings: 0,
-          avgRating: 0,
-          totalReviews: 0,
-        }
+      stats.tutor = {
+        totalSessions,
+        pendingRequests,
+        acceptedSessions,
+        completedSessions: completedSessionsTotal, // Combined completed sessions
+        totalEarnings: 0,
+        avgRating: avgRating || 0,
+        totalReviews,
+        hasRatings: totalReviews > 0,
+      }
+    } else if (user.is_tutor) {
+      console.warn(`[DashboardStats] User ${userId} is tutor but has no tutor profile`)
+      stats.tutor = {
+        totalSessions: 0,
+        pendingRequests: 0,
+        acceptedSessions: 0,
+        completedSessions: completedSessionsTotal,
+        totalEarnings: 0,
+        avgRating: 0,
+        totalReviews: 0,
+        hasRatings: false,
       }
     }
 

@@ -24,6 +24,7 @@ import { Badge } from '@/components/ui/badge'
 import { cn, formatDate, formatTime } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { getSessions, updateSession, type Session, type SessionStatus } from '@/services/sessionService'
+import { ReviewBottomSheet } from '@/components/ReviewBottomSheet'
 
 type Tab = 'upcoming' | 'past' | 'cancelled'
 
@@ -75,6 +76,12 @@ export function MySessions() {
     open: false,
     session: null,
     loading: false,
+  })
+
+  // Review bottom sheet state
+  const [reviewDialog, setReviewDialog] = useState<{ open: boolean; session: Session | null }>({
+    open: false,
+    session: null,
   })
 
   // Determine role filter based on user role and active tab
@@ -132,6 +139,12 @@ export function MySessions() {
       setLoading(false)
     }
   }, [activeTab, pagination.page, pagination.limit, user?.role])
+
+  // Handle review submission success
+  const handleReviewSuccess = useCallback(() => {
+    loadSessions()
+    setReviewDialog({ open: false, session: null })
+  }, [loadSessions])
 
   // Handle "Mark as Done" confirmation
   const handleMarkDoneConfirm = useCallback(async () => {
@@ -435,20 +448,20 @@ export function MySessions() {
                         </Button>
                       )}
 
-                      {session.status === 'COMPLETED' && !session.rating && (
-                        <Link
-                          to={`/rate-session/${session.id}`}
-                          className="w-full inline-flex items-center justify-center gap-1 px-4 py-3 text-sm font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card min-h-[44px]"
+                      {session.status === 'COMPLETED' && !session.rating && session.isStudent && (
+                        <Button
+                          onClick={() => setReviewDialog({ open: true, session })}
+                          className="w-full min-h-[44px] bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200"
                         >
-                          <Star className="w-4 h-4 fill-current" />
-                          Rate
-                        </Link>
+                          <Star className="w-4 h-4 fill-current mr-2" />
+                          Rate Session
+                        </Button>
                       )}
 
                       {session.status === 'COMPLETED' && session.rating && (
                         <div className="w-full flex items-center justify-center gap-1 text-yellow-500 py-2">
                           <Star className="w-4 h-4 fill-current" />
-                          <span className="font-medium">{session.rating.score}</span>
+                          <span className="font-medium">Reviewed ★{session.rating.score}</span>
                         </div>
                       )}
                     </div>
@@ -511,6 +524,14 @@ export function MySessions() {
         </div>
       </div>
     )}
+
+    {/* Review Bottom Sheet */}
+    <ReviewBottomSheet
+      session={reviewDialog.session}
+      isOpen={reviewDialog.open}
+      onClose={() => setReviewDialog({ open: false, session: null })}
+      onSuccess={handleReviewSuccess}
+    />
     </>
   )
 }

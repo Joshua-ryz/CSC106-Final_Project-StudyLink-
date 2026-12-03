@@ -362,7 +362,7 @@ router.get('/slots/:tutorId', asyncHandler(async (req, res) => {
 
   const bookedSlots = sessions.map((s) => s.preferred_start_time.toTimeString().slice(0, 5))
 
-  // Generate available slots based on availability
+  // Generate available slots based on availability (30-minute increments to match frontend)
   const availableSlots: string[] = []
   const timeSlotMap: Record<string, { start: string; end: string }> = {
     morning: { start: '08:00', end: '12:00' },
@@ -373,11 +373,13 @@ router.get('/slots/:tutorId', asyncHandler(async (req, res) => {
   Object.entries(dayAvailability).forEach(([slot, isAvailable]) => {
     if (isAvailable && timeSlotMap[slot]) {
       const { start, end } = timeSlotMap[slot]
-      // Generate hourly slots
-      const startHour = parseInt(start.split(':')[0])
-      const endHour = parseInt(end.split(':')[0])
-      for (let h = startHour; h < endHour; h++) {
-        const timeStr = `${h.toString().padStart(2, '0')}:00`
+      // Generate 30-minute slots
+      const startMinutes = parseInt(start.split(':')[0]) * 60 + parseInt(start.split(':')[1])
+      const endMinutes = parseInt(end.split(':')[0]) * 60 + parseInt(end.split(':')[1])
+      for (let m = startMinutes; m < endMinutes; m += 30) {
+        const hours = Math.floor(m / 60)
+        const minutes = m % 60
+        const timeStr = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`
         if (!bookedSlots.includes(timeStr)) {
           availableSlots.push(timeStr)
         }

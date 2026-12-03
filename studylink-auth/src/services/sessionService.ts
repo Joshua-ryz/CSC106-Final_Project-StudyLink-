@@ -174,7 +174,13 @@ export async function createSession(data: CreateSessionRequest): Promise<Session
  */
 export async function updateSession(id: string, data: UpdateSessionRequest): Promise<Session> {
   try {
-    const response = await api.patch<{ session: Session }>(`/sessions/${id}`, data)
+    // Convert frontend status (uppercase) to backend status (capitalized)
+    const payload: UpdateSessionRequest = { ...data }
+    if (payload.status) {
+      payload.status = STATUS_TO_BACKEND[payload.status] as UpdateSessionRequest['status']
+    }
+
+    const response = await api.patch<{ session: Session }>(`/sessions/${id}`, payload)
     return response.session
   } catch (error) {
     if (error instanceof ApiError) {

@@ -27,6 +27,7 @@ import { useToast } from '@/components/ui/toaster'
 import { getSessions, updateSession, type Session, type SessionStatus } from '@/services/sessionService'
 import { updateRequest } from '@/services/requestService'
 import { ReviewBottomSheet } from '@/components/ReviewBottomSheet'
+import { CancellationBottomSheet } from '@/components/CancellationBottomSheet'
 
 type Tab = 'upcoming' | 'past' | 'cancelled'
 
@@ -85,6 +86,13 @@ export function MySessions() {
   const [reviewDialog, setReviewDialog] = useState<{ open: boolean; session: Session | null }>({
     open: false,
     session: null,
+  })
+
+  // Cancellation bottom sheet state
+  const [cancelDialog, setCancelDialog] = useState<{ open: boolean; session: Session | null; type: 'pending' | 'accepted' }>({
+    open: false,
+    session: null,
+    type: 'pending',
   })
 
   // Tutor request action states
@@ -224,6 +232,17 @@ export function MySessions() {
       setDecliningSessionId(null)
     }
   }, [toast])
+
+  // Open Cancellation dialog
+  const handleCancelClick = useCallback((session: Session, type: 'pending' | 'accepted') => {
+    setCancelDialog({ open: true, session, type })
+  }, [])
+
+  // Handle cancellation success
+  const handleCancelSuccess = useCallback(async () => {
+    await loadSessions()
+    setCancelDialog({ open: false, session: null, type: 'pending' })
+  }, [loadSessions])
 
   useEffect(() => {
     loadSessions()
@@ -537,8 +556,29 @@ export function MySessions() {
                         </div>
                       )}
                       {session.status === 'PENDING' && session.isStudent && (
-                        <Button variant="secondary" size="sm" className="w-full min-h-[44px]">
-                          View Request
+                        <div className="flex flex-col gap-2">
+                          <Button variant="secondary" size="sm" className="w-full min-h-[44px]">
+                            View Request
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            className="w-full min-h-[44px] bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30"
+                            onClick={() => handleCancelClick(session, 'pending')}
+                          >
+                            Cancel Request
+                          </Button>
+                        </div>
+                      )}
+
+                      {session.status === 'ACCEPTED' && session.isStudent && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="w-full min-h-[44px] bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30"
+                          onClick={() => handleCancelClick(session, 'accepted')}
+                        >
+                          Cancel Session
                         </Button>
                       )}
 
@@ -625,6 +665,15 @@ export function MySessions() {
       isOpen={reviewDialog.open}
       onClose={() => setReviewDialog({ open: false, session: null })}
       onSuccess={handleReviewSuccess}
+    />
+
+    {/* Cancellation Bottom Sheet */}
+    <CancellationBottomSheet
+      request={cancelDialog.session}
+      requestType={cancelDialog.type}
+      isOpen={cancelDialog.open}
+      onClose={() => setCancelDialog({ open: false, session: null, type: 'pending' })}
+      onSuccess={handleCancelSuccess}
     />
     </>
   )

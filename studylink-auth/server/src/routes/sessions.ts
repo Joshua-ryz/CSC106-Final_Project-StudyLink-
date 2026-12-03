@@ -555,13 +555,15 @@ router.patch('/:id', authenticate, validateParams(sessionParamsSchema), validate
       })
     } else if (data.status === 'Cancelled') {
       const otherUserId = isStudent ? request.tutor_profiles?.user_id : request.student_id
+      const cancelledBy = isStudent ? 'student' : 'tutor'
+      const reason = data.rejectionReason ? ` Reason: ${data.rejectionReason}` : ''
       if (otherUserId) {
         await prisma.notifications.create({
           data: {
             user_id: otherUserId,
             notification_type: 'Request',
             title: 'Request Cancelled',
-            body: `The session request for ${request.subjects?.subject_name} was cancelled`,
+            body: `The session request for ${request.subjects?.subject_name} was cancelled by the ${cancelledBy}.${reason}`,
             request_id: request.request_id,
           },
         })

@@ -31,6 +31,7 @@ import { getRequests, getRequestStats, updateRequest, type TutorRequest as Tutor
 import { getStats } from '@/services/profileService'
 import { ApiError } from '@/services/api'
 import { useToast } from '@/components/ui/toaster'
+import { CancellationBottomSheet } from '@/components/CancellationBottomSheet'
 
 interface StatCard {
   title: string
@@ -64,6 +65,13 @@ export function Dashboard() {
     open: false,
     session: null,
     loading: false,
+  })
+
+  // Cancellation bottom sheet state
+  const [cancelDialog, setCancelDialog] = useState<{ open: boolean; session: Session | null; type: 'pending' | 'accepted' }>({
+    open: false,
+    session: null,
+    type: 'pending',
   })
 
   // Tutor request action states
@@ -166,6 +174,11 @@ export function Dashboard() {
   // Open Mark as Done dialog
   const handleMarkDoneClick = useCallback((session: Session) => {
     setMarkDoneDialog({ open: true, session, loading: false })
+  }, [])
+
+  // Open Cancellation dialog
+  const handleCancelClick = useCallback((session: Session, type: 'pending' | 'accepted') => {
+    setCancelDialog({ open: true, session, type })
   }, [])
 
   // Error message helper
@@ -377,6 +390,15 @@ export function Dashboard() {
 
     attemptLoad()
   }, [userRole, getErrorMessage, handleRetry, isProduction])
+
+  // Handle cancellation success - must be after load functions are defined
+  const handleCancelSuccess = useCallback(async () => {
+    // Refresh sessions and stats
+    await loadUpcomingSessions()
+    await loadStats()
+    await loadTutorRequests()
+    setCancelDialog({ open: false, session: null, type: 'pending' })
+  }, [loadUpcomingSessions, loadStats, loadTutorRequests])
 
   // Load all sections on mount
   useEffect(() => {
@@ -638,6 +660,15 @@ export function Dashboard() {
                                 )}
                               </Button>
                             )}
+                            {session.isStudent && (session.status === 'PENDING' || session.status === 'ACCEPTED') && (
+                              <Button
+                                variant="secondary"
+                                className="w-full min-h-[44px] bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30"
+                                onClick={() => handleCancelClick(session, session.status === 'PENDING' ? 'pending' : 'accepted')}
+                              >
+                                {session.status === 'PENDING' ? 'Cancel Request' : 'Cancel Session'}
+                              </Button>
+                            )}
                           </div>
                         </div>
                       ))}
@@ -811,6 +842,15 @@ export function Dashboard() {
         </div>
       </div>
     )}
+
+    {/* Cancellation Bottom Sheet */}
+    <CancellationBottomSheet
+      request={cancelDialog.session}
+      requestType={cancelDialog.type}
+      isOpen={cancelDialog.open}
+      onClose={() => setCancelDialog({ open: false, session: null, type: 'pending' })}
+      onSuccess={handleCancelSuccess}
+    />
     </>
   )
 }

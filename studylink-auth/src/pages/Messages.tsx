@@ -20,6 +20,8 @@ import {
   User,
   Flag,
   Trash2,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react'
 import { cn } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
@@ -77,6 +79,8 @@ export function Messages() {
   const [newMessage, setNewMessage] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [showMobileConversations, setShowMobileConversations] = useState(true)
+  const [messagesError, setMessagesError] = useState<string | null>(null)
+  const [isMobile, setIsMobile] = useState(false)
 
   // Track the current fetch request to prevent race conditions
   const fetchIdRef = useRef(0)
@@ -128,6 +132,7 @@ export function Messages() {
 
     try {
       setIsLoadingMessages(true)
+      setMessagesError(null)
       const res = await getMessages(conversationId, { limit: 100 })
 
       // Only update state if this is still the latest request
@@ -145,7 +150,14 @@ export function Messages() {
     } catch (error) {
       // Only update state if this is still the latest request
       if (currentFetchId === fetchIdRef.current) {
+        const message = error instanceof Error ? error.message : 'Failed to load messages'
         console.error('Failed to fetch messages:', error)
+        setMessagesError(message)
+        toast({
+          title: 'Could not load messages',
+          description: message,
+          variant: 'error',
+        })
       }
     } finally {
       // Only clear loading if this is still the latest request
@@ -153,6 +165,14 @@ export function Messages() {
         setIsLoadingMessages(false)
       }
     }
+  }, [toast])
+
+  // Track mobile viewport
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < 1024)
+    checkMobile()
+    window.addEventListener('resize', checkMobile)
+    return () => window.removeEventListener('resize', checkMobile)
   }, [])
 
   // Load conversations on mount
@@ -233,14 +253,14 @@ export function Messages() {
   }
 
   // Filter conversations by search query
-  const filteredConversations = conversations.filter(conv =>
-    conv.participant?.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    conv.lastMessage?.content.toLowerCase().includes(searchQuery.toLowerCase())
-  )
+  const filteredConversations = conversations.filter(conv => {
+    const participantName = conv.participant?.fullName?.toLowerCase() || ''
+    const lastMessageContent = conv.lastMessage?.content?.toLowerCase() || ''
+    const query = searchQuery.toLowerCase()
+    return participantName.includes(query) || lastMessageContent.includes(query)
+  })
 
   // Mobile view: show either conversation list or chat
-  const isMobile = window.innerWidth < 1024
-
   if (isMobile && !selectedConversation) {
     setShowMobileConversations(true)
   }
@@ -273,12 +293,21 @@ export function Messages() {
         title: 'User blocked',
         description: `${selectedConversation.participant.fullName} has been blocked.`,
         variant: 'default',
-        
+
       })
       // Navigate back to conversations list
       setSelectedConversation(null)
       navigate('/messages')
     }
+  }
+
+  // Handle starting a new conversation (placeholder - would need a user picker)
+  const handleNewConversation = () => {
+    toast({
+      title: 'Coming soon',
+      description: 'New conversations can be started from a confirmed session.',
+      variant: 'default',
+    })
   }
 
   return (
@@ -501,6 +530,16 @@ export function Messages() {
                   <Loader2 className="animate-spin w-8 h-8 text-sl-accent-primary" />
                   <span className="sr-only">Loading messages...</span>
                 </div>
+              ) : messagesError ? (
+                <div className="flex flex-col items-center justify-center h-full text-sl-text-muted py-12 px-4 text-center">
+                  <AlertCircle className="w-16 h-16 text-sl-error/50 mb-4" />
+                  <p className="text-base font-medium text-sl-text-secondary mb-2">Could not load messages</p>
+                  <p className="text-sm text-sl-text-muted mb-4 max-w-xs">{messagesError}</p>
+                  <Button variant="primary" onClick={() => fetchMessages(selectedConversation!.id)}>
+                    <RefreshCw className="w-4 h-4 mr-2" />
+                    Try Again
+                  </Button>
+                </div>
               ) : messages.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-sl-text-muted py-12">
                   <MessageSquare className="w-16 h-16 opacity-20 mb-4" />
@@ -658,13 +697,4 @@ export function Messages() {
       </div>
     </div>
   )
-}
-
-// Handle starting a new conversation (placeholder - would need a user picker)
-function handleNewConversation() {
-  // This would typically open a modal to select a user to message
-  // For now, show a toast
-  // We need to access toast from outside, so this is just a placeholder
-  // In a real implementation, this would be a component with useToast hook
-  console.log('New conversation requested')
 }

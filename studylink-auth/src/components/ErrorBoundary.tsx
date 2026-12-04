@@ -7,7 +7,7 @@
 import { Component, ErrorInfo, ReactNode } from 'react'
 import { AlertCircle, RefreshCw, Home } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { PrimaryButton } from './PrimaryButton'
+import { Button } from './ui/button'
 
 interface Props {
   children: ReactNode
@@ -33,7 +33,13 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    console.error('ErrorBoundary caught an error:', error, errorInfo)
+    // Log full error details to console for debugging
+    console.error('ErrorBoundary caught an error:', {
+      message: error.message,
+      stack: error.stack,
+      componentStack: errorInfo.componentStack,
+      timestamp: new Date().toISOString(),
+    })
     if (this.props.onError) {
       this.props.onError(error, errorInfo)
     }
@@ -64,7 +70,7 @@ export class ErrorBoundary extends Component<Props, State> {
             Please try again or navigate back to the homepage.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 w-full max-w-xs">
-            <PrimaryButton
+            <Button
               variant="primary"
               size="md"
               fullWidth={true}
@@ -72,8 +78,11 @@ export class ErrorBoundary extends Component<Props, State> {
             >
               <RefreshCw className="w-4 h-4 mr-2" aria-hidden="true" />
               Try Again
-            </PrimaryButton>
-            <Link to="/" className="btn-secondary">
+            </Button>
+            <Link
+              to="/"
+              className="inline-flex items-center justify-center w-full sm:w-auto px-6 py-3.5 text-base font-semibold text-sl-text-primary bg-sl-bg-secondary border border-sl-border rounded-xl transition-all duration-200 hover:bg-sl-bg-input hover:border-sl-accent-primary/50 hover:text-sl-accent-primary active:scale-[0.98] focus:ring-2 focus:ring-sl-accent-primary focus:ring-offset-2 focus:ring-offset-sl-bg-main disabled:opacity-50 disabled:cursor-not-allowed"
+            >
               <Home className="w-4 h-4 mr-2" aria-hidden="true" />
               Go Home
             </Link>
@@ -85,6 +94,7 @@ export class ErrorBoundary extends Component<Props, State> {
               </summary>
               <pre className="mt-3 p-4 bg-sl-bg-input border border-sl-border rounded-lg text-xs text-sl-text-secondary overflow-auto">
                 {this.state.error.toString()}
+                {this.state.error.stack && '\n\n' + this.state.error.stack}
               </pre>
             </details>
           )}

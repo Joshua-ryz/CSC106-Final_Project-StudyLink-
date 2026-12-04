@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { cn } from '@/utils'
 import { forwardRef, type ImgHTMLAttributes } from 'react'
 
@@ -72,5 +73,3 @@ export const Avatar = forwardRef<HTMLImageElement, AvatarProps>(
 )
 
 Avatar.displayName = 'Avatar'
-
-import { useState } from 'react'

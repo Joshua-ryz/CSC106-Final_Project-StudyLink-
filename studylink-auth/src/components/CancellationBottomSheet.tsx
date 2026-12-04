@@ -153,7 +153,7 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
           ? 'Your request has been withdrawn. The tutor has been notified.'
           : 'The session has been cancelled. The tutor has been notified.',
         variant: 'success',
-        onClose: () => {},
+        
       })
 
       // Close sheet and trigger refresh after short delay

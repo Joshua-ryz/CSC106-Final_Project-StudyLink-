@@ -131,7 +131,7 @@ export function TutorProfile() {
           title: 'Error',
           description: message,
           variant: 'error',
-          onClose: () => {},
+          
         })
       } finally {
         setLoading(false)
@@ -162,7 +162,7 @@ export function TutorProfile() {
         title: 'Opening Chat',
         description: `Starting conversation with ${tutor.name}`,
         variant: 'default',
-        onClose: () => {},
+        
       })
       navigate(`/messages/${conversation.id}`)
     } catch (err) {
@@ -172,14 +172,14 @@ export function TutorProfile() {
           title: 'Messaging Not Available',
           description: 'You can only message this tutor once you have a confirmed session together (accepted or completed request).',
           variant: 'warning',
-          onClose: () => {},
+          
         })
       } else {
         toast({
           title: 'Error',
           description: message,
           variant: 'error',
-          onClose: () => {},
+          
         })
       }
     } finally {

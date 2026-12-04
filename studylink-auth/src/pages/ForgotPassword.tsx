@@ -47,7 +47,7 @@ export function ForgotPassword() {
         title: 'Reset Link Sent!',
         description: 'If an account exists with that email, you will receive a password reset link shortly.',
         variant: 'success',
-        onClose: () => {},
+        
       })
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to send reset link. Please try again.'
@@ -55,7 +55,7 @@ export function ForgotPassword() {
         title: 'Error',
         description: message,
         variant: 'error',
-        onClose: () => {},
+        
       })
     } finally {
       setIsSubmitting(false)

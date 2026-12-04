@@ -95,13 +95,13 @@ export function Topbar() {
       toast({
         title: 'All notifications marked as read',
         variant: 'success',
-        onClose: () => {},
+        
       })
     } catch (error) {
       toast({
         title: 'Failed to mark all as read',
         variant: 'error',
-        onClose: () => {},
+        
       })
     }
   }
@@ -118,7 +118,7 @@ export function Topbar() {
       toast({
         title: 'Failed to mark as read',
         variant: 'error',
-        onClose: () => {},
+        
       })
     }
   }

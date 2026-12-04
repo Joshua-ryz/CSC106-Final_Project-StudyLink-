@@ -192,14 +192,14 @@ export function MySessions() {
         title: 'Request Accepted',
         description: 'Session has been confirmed. The student has been notified.',
         variant: 'success',
-        onClose: () => {},
+        
       })
     } catch (err) {
       toast({
         title: 'Error',
         description: err instanceof Error ? err.message : 'Failed to accept request',
         variant: 'error',
-        onClose: () => {},
+        
       })
     } finally {
       setAcceptingSessionId(null)
@@ -219,14 +219,14 @@ export function MySessions() {
         title: 'Request Declined',
         description: 'The student has been notified.',
         variant: 'warning',
-        onClose: () => {},
+        
       })
     } catch (err) {
       toast({
         title: 'Error',
         description: err instanceof Error ? err.message : 'Failed to decline request',
         variant: 'error',
-        onClose: () => {},
+        
       })
     } finally {
       setDecliningSessionId(null)

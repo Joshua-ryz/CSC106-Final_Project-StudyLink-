@@ -93,7 +93,7 @@ export function Settings() {
         title: 'Password Updated',
         description: 'Your password has been changed successfully.',
         variant: 'success',
-        onClose: () => {},
+        
       })
       resetPassword()
     } catch (error) {
@@ -101,7 +101,7 @@ export function Settings() {
         title: 'Update Failed',
         description: error instanceof Error ? error.message : 'Current password is incorrect.',
         variant: 'error',
-        onClose: () => {},
+        
       })
     }
   }
@@ -118,7 +118,7 @@ export function Settings() {
         title: 'Sessions Revoked',
         description: 'You have been logged out of all devices. Please log in again.',
         variant: 'success',
-        onClose: () => {},
+        
       })
       setShowRevokeConfirm(false)
       navigate('/login')
@@ -127,7 +127,7 @@ export function Settings() {
         title: 'Failed',
         description: error instanceof Error ? error.message : 'Something went wrong.',
         variant: 'error',
-        onClose: () => {},
+        
       })
     } finally {
       setRevoking(false)
@@ -142,7 +142,7 @@ export function Settings() {
         title: 'Invalid file type',
         description: 'Please upload a JPEG, PNG, WebP, or GIF image.',
         variant: 'error',
-        onClose: () => {},
+        
       })
       return
     }
@@ -153,7 +153,7 @@ export function Settings() {
         title: 'File too large',
         description: 'Please upload an image smaller than 5MB.',
         variant: 'error',
-        onClose: () => {},
+        
       })
       return
     }
@@ -171,14 +171,14 @@ export function Settings() {
         title: 'Photo Updated',
         description: response.message,
         variant: 'success',
-        onClose: () => {},
+        
       })
     } catch (error) {
       toast({
         title: 'Upload Failed',
         description: error instanceof Error ? error.message : 'Failed to upload photo. Please try again.',
         variant: 'error',
-        onClose: () => {},
+        
       })
       // Revert preview on error
       setPhotoPreview(user?.avatar || null)
@@ -196,14 +196,14 @@ export function Settings() {
         title: 'Photo Removed',
         description: response.message,
         variant: 'success',
-        onClose: () => {},
+        
       })
     } catch (error) {
       toast({
         title: 'Failed',
         description: error instanceof Error ? error.message : 'Something went wrong.',
         variant: 'error',
-        onClose: () => {},
+        
       })
       // Revert preview on error
       setPhotoPreview(user?.avatar || null)
@@ -231,7 +231,7 @@ export function Settings() {
         title: 'Account Deleted',
         description: 'Your account has been permanently deleted.',
         variant: 'success',
-        onClose: () => {},
+        
       })
       navigate('/login')
     } catch (error) {
@@ -239,7 +239,7 @@ export function Settings() {
         title: 'Failed',
         description: error instanceof Error ? error.message : 'Something went wrong.',
         variant: 'error',
-        onClose: () => {},
+        
       })
     } finally {
       setDeleting(false)

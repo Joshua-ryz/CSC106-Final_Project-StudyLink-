@@ -259,7 +259,7 @@ export function SignUp() {
       title: 'Validation Error',
       description: `Step ${targetStep}: ${message}`,
       variant: 'error',
-      onClose: () => {},
+      
     })
 
     // Navigate to the step with the error
@@ -320,15 +320,8 @@ export function SignUp() {
       console.log('[SignUp] Sending to backend:', requestData)
       const response = await registerUser(requestData)
 
-      // Wait for auth context to fully update before showing toast/navigating
+      // Wait for auth context to fully update before navigating
       await setAuthUser(response.user)
-
-      toast({
-        title: 'Account Created!',
-        description: `Welcome to StudyLink, ${response.user.fullName}!`,
-        variant: 'success',
-        onClose: () => {},
-      })
 
       navigate('/dashboard')
     } catch (error) {
@@ -340,7 +333,7 @@ export function SignUp() {
         title: 'Registration Failed',
         description: message,
         variant: 'error',
-        onClose: () => {},
+        
       })
       }
     } finally {

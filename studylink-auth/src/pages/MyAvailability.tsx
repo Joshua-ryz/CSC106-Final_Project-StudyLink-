@@ -104,14 +104,14 @@ export function MyAvailability() {
         title: 'Availability Saved',
         description: 'Your weekly schedule has been updated.',
         variant: 'success',
-        onClose: () => {},
+        
       })
     } catch (error) {
       toast({
         title: 'Save Failed',
         description: error instanceof Error ? error.message : 'Something went wrong. Please try again.',
         variant: 'error',
-        onClose: () => {},
+        
       })
     } finally {
       setSaving(false)
@@ -125,7 +125,7 @@ export function MyAvailability() {
       title: 'Reset Complete',
       description: 'Availability reset to saved schedule.',
       variant: 'default',
-      onClose: () => {},
+      
     })
   }
 

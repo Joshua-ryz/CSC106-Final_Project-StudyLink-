@@ -54,15 +54,8 @@ export function Login() {
         rememberMe: data.rememberMe,
       })
 
-      // Wait for auth context to fully update before showing toast/navigating
+      // Wait for auth context to fully update before navigating
       await setAuthUser(response.user)
-
-      toast({
-        title: 'Welcome back!',
-        description: `Logged in as ${response.user.fullName}`,
-        variant: 'success',
-        onClose: () => {},
-      })
 
       navigate('/dashboard')
     } catch (error) {
@@ -72,7 +65,7 @@ export function Login() {
         title: 'Login Failed',
         description: message,
         variant: 'error',
-        onClose: () => {},
+        
       })
     } finally {
       setIsSubmitting(false)

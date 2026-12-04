@@ -247,7 +247,7 @@ export function BookSession() {
         title: 'Session Requested!',
         description: `Your session request has been sent to ${selectedTutor?.name}. You'll be notified when they respond.`,
         variant: 'success',
-        onClose: () => {},
+        
       })
 
       navigate('/my-sessions')
@@ -285,7 +285,7 @@ export function BookSession() {
             title: 'Cannot Book Yourself',
             description: 'You cannot book a session with yourself. Please choose a different tutor.',
             variant: 'error',
-            onClose: () => {},
+            
           })
           return
         }
@@ -295,14 +295,14 @@ export function BookSession() {
             title: 'Booking Failed',
             description: nonFormErrors.join(', '),
             variant: 'error',
-            onClose: () => {},
+            
           })
         } else {
           toast({
             title: 'Booking Failed',
             description: 'Please check the highlighted fields below.',
             variant: 'error',
-            onClose: () => {},
+            
           })
         }
       } else {
@@ -315,7 +315,7 @@ export function BookSession() {
             title: 'Cannot Book Yourself',
             description: 'You cannot book a session with yourself. Please choose a different tutor.',
             variant: 'error',
-            onClose: () => {},
+            
           })
           return
         }
@@ -324,7 +324,7 @@ export function BookSession() {
           title: 'Booking Failed',
           description: errorMessage,
           variant: 'error',
-          onClose: () => {},
+          
         })
       }
     } finally {

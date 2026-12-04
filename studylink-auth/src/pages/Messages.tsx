@@ -114,7 +114,7 @@ export function Messages() {
         title: 'Failed to load conversations',
         description: errorMessage,
         variant: 'error',
-        onClose: () => {},
+        
       })
     } finally {
       setIsLoadingConversations(false)
@@ -224,7 +224,7 @@ export function Messages() {
         title: 'Failed to send',
         description: message,
         variant: 'error',
-        onClose: () => {},
+        
       })
       setNewMessage(content) // Restore message on error
     } finally {
@@ -261,7 +261,7 @@ export function Messages() {
         title: 'Conversation cleared',
         description: 'Messages have been cleared locally.',
         variant: 'default',
-        onClose: () => {},
+        
       })
     }
   }
@@ -273,7 +273,7 @@ export function Messages() {
         title: 'User blocked',
         description: `${selectedConversation.participant.fullName} has been blocked.`,
         variant: 'default',
-        onClose: () => {},
+        
       })
       // Navigate back to conversations list
       setSelectedConversation(null)

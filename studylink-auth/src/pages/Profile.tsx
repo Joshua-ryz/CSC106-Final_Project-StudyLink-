@@ -95,7 +95,7 @@ export function Profile() {
           title: 'Error',
           description: 'Failed to load profile. Please refresh the page.',
           variant: 'error',
-          onClose: () => {},
+          
         })
       } finally {
         setLoading(false)
@@ -136,7 +136,7 @@ export function Profile() {
         title: 'Profile Updated',
         description: 'Your profile has been saved successfully.',
         variant: 'success',
-        onClose: () => {},
+        
       })
     } catch (error) {
       setSaving(false)
@@ -144,7 +144,7 @@ export function Profile() {
         title: 'Update Failed',
         description: error instanceof Error ? error.message : 'Something went wrong. Please try again.',
         variant: 'error',
-        onClose: () => {},
+        
       })
     }
   }

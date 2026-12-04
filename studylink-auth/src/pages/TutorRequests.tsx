@@ -146,7 +146,7 @@ export function TutorRequests() {
         title: 'Request Accepted',
         description: 'Session has been confirmed. The student has been notified.',
         variant: 'success',
-        onClose: () => {},
+        
       })
       loadStats()
     } catch (err) {
@@ -154,7 +154,7 @@ export function TutorRequests() {
         title: 'Error',
         description: err instanceof Error ? err.message : 'Failed to accept request',
         variant: 'error',
-        onClose: () => {},
+        
       })
     }
   }
@@ -175,7 +175,7 @@ export function TutorRequests() {
         title: 'Reason Required',
         description: 'Please provide a reason when selecting "Other"',
         variant: 'error',
-        onClose: () => {},
+        
       })
       return
     }
@@ -196,7 +196,7 @@ export function TutorRequests() {
         title: 'Request Declined',
         description: 'The student has been notified with your reason.',
         variant: 'warning',
-        onClose: () => {},
+        
       })
       loadStats()
       setDeclineModalOpen(false)
@@ -206,7 +206,7 @@ export function TutorRequests() {
         title: 'Error',
         description: err instanceof Error ? err.message : 'Failed to decline request',
         variant: 'error',
-        onClose: () => {},
+        
       })
     } finally {
       setDeclineSubmitting(false)
@@ -218,7 +218,7 @@ export function TutorRequests() {
       title: 'Opening Chat',
       description: `Starting conversation with ${email}`,
       variant: 'default',
-      onClose: () => {},
+      
     })
   }
 

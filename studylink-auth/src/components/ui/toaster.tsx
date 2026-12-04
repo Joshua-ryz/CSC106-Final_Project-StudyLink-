@@ -114,13 +114,16 @@ export function Toaster({ toasts, onClose }: ToasterProps) {
   return (
     <div
       className={cn(
-        'pointer-events-none fixed z-[60] flex flex-col gap-2',
+        'pointer-events-none fixed z-[60] flex flex-col gap-2 items-end',
         isMobile
-          ? 'top-16 left-3 right-3 lg:left-auto lg:right-auto lg:top-4 lg:right-4 lg:bottom-auto lg:items-end'
-          : 'top-4 right-4 bottom-auto lg:items-end'
+          // Mobile: below Topbar (h-16 = 64px + safe-area-inset-top ~44px = ~108px)
+          // Use top-24 (96px) as minimum, but calc with safe-area-inset-top for exact positioning
+          ? 'top-[calc(4rem+env(safe-area-inset-top))] left-3 right-3'
+          : 'top-4 right-4'
       )}
       aria-live="polite"
       aria-atomic="true"
+      style={{ pointerEvents: 'none' }}
     >
       <div className="pointer-events-auto w-full lg:w-auto">
         <Toast {...currentToast} onClose={() => onClose(currentToast.id)} />

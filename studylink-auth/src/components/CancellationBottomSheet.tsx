@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { X, Loader2, AlertCircle, CheckCircle, XCircle } from 'lucide-react'
+import { X, Loader2, AlertCircle, CheckCircle, XCircle, Check } from 'lucide-react'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -11,7 +11,9 @@ import { TutorRequest } from '@/services/requestService'
 import { cn } from '@/utils'
 import { useToast } from '@/components/ui/toaster'
 
-// Radio card component for consistent styling
+// Radio card: a real <button role="radio"> so it is a proper block element.
+// (The old <label> was display:inline, which broke width, min-height, border
+// and background on mobile and caused the stretched "blob" shapes.)
 function RadioCard({
   children,
   selected,
@@ -26,9 +28,14 @@ function RadioCard({
   className?: string
 }) {
   return (
-    <label
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      disabled={disabled}
+      onClick={onClick}
       className={cn(
-        'relative w-full min-h-[56px] px-4 py-3 text-left rounded-xl border transition-all duration-150 cursor-pointer select-none',
+        'flex w-full min-h-[56px] items-center gap-3 px-4 py-3 text-left rounded-xl border transition-all duration-150 select-none',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card',
         selected
           ? 'border-sl-accent-primary bg-sl-accent-primary/5 text-sl-text-primary'
@@ -36,29 +43,18 @@ function RadioCard({
         disabled && 'opacity-50 cursor-not-allowed',
         className
       )}
-      onClick={disabled ? undefined : onClick}
     >
-      <div className="flex items-center gap-3">
-        <div
-          className={cn(
-            'shrink-0 w-[22px] h-[22px] rounded-full border-2 flex items-center justify-center transition-colors',
-            selected ? 'border-sl-accent-primary bg-sl-accent-primary' : 'border-sl-border'
-          )}
-          aria-hidden="true"
-        >
-          {selected && <CheckCircle className="w-3.5 h-3.5 text-white shrink-0" />}
-        </div>
-        <span className="text-sm leading-relaxed flex-1 min-w-0">{children}</span>
-      </div>
-      {/* Hidden native radio for form submission & accessibility */}
-      <input
-        type="radio"
-        className="absolute inset-0 opacity-0 pointer-events-none"
-        tabIndex={-1}
+      <span
         aria-hidden="true"
-        disabled={disabled}
-      />
-    </label>
+        className={cn(
+          'flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2 transition-colors',
+          selected ? 'border-sl-accent-primary bg-sl-accent-primary' : 'border-sl-border'
+        )}
+      >
+        {selected && <Check className="h-3.5 w-3.5 text-white" strokeWidth={3} />}
+      </span>
+      <span className="min-w-0 flex-1 text-sm leading-relaxed">{children}</span>
+    </button>
   )
 }
 
@@ -85,25 +81,30 @@ const PREDEFINED_REASONS_ACCEPTED = [
 type RequestType = 'pending' | 'accepted'
 type RequestData = Session | TutorRequest
 
-const cancelSchema = z.object({
-  reason: z.string().min(1, 'Please select a cancellation reason'),
-  customReason: z
-    .string()
-    .max(MAX_CUSTOM_REASON_LENGTH, `Reason must be ${MAX_CUSTOM_REASON_LENGTH} characters or less`)
-    .optional(),
-}).refine((data) => {
-  if (data.reason === 'Other' && !data.customReason?.trim()) {
-    return false
-  }
-  const trimmed = data.customReason?.trim()
-  if (data.reason === 'Other' && trimmed && trimmed.length < MIN_CUSTOM_REASON_LENGTH) {
-    return false
-  }
-  return true
-}, {
-  message: `Please provide a reason (${MIN_CUSTOM_REASON_LENGTH}-${MAX_CUSTOM_REASON_LENGTH} characters) when selecting "Other"`,
-  path: ['customReason'],
-})
+const cancelSchema = z
+  .object({
+    reason: z.string().min(1, 'Please select a cancellation reason'),
+    customReason: z
+      .string()
+      .max(MAX_CUSTOM_REASON_LENGTH, `Reason must be ${MAX_CUSTOM_REASON_LENGTH} characters or less`)
+      .optional(),
+  })
+  .refine(
+    (data) => {
+      if (data.reason === 'Other' && !data.customReason?.trim()) {
+        return false
+      }
+      const trimmed = data.customReason?.trim()
+      if (data.reason === 'Other' && trimmed && trimmed.length < MIN_CUSTOM_REASON_LENGTH) {
+        return false
+      }
+      return true
+    },
+    {
+      message: `Please provide a reason (${MIN_CUSTOM_REASON_LENGTH}-${MAX_CUSTOM_REASON_LENGTH} characters) when selecting "Other"`,
+      path: ['customReason'],
+    }
+  )
 
 type CancelFormData = z.infer<typeof cancelSchema>
 
@@ -124,12 +125,18 @@ interface CancellationBottomSheetProps {
   onSuccess: () => void
 }
 
-export function CancellationBottomSheet({ request, requestType, isOpen, onClose, onSuccess }: CancellationBottomSheetProps) {
+export function CancellationBottomSheet({
+  request,
+  requestType,
+  isOpen,
+  onClose,
+  onSuccess,
+}: CancellationBottomSheetProps) {
   const { toast } = useToast()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitSuccess, setSubmitSuccess] = useState(false)
-  const customReasonRef = useRef<HTMLTextAreaElement>(null)
+  const customReasonRef = useRef<HTMLTextAreaElement | null>(null)
   const isMountedRef = useRef(true)
   const sheetRef = useRef<HTMLDivElement>(null)
   const keyboardOpenRef = useRef(false)
@@ -143,19 +150,18 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
     if (!vp) return
 
     const handleViewportChange = () => {
-      const viewport = window.visualViewport!
+      const viewport = window.visualViewport
+      if (!viewport) return
       const keyboardHeight = window.innerHeight - viewport.height
       const isKeyboardOpen = keyboardHeight > 150 // threshold to detect keyboard
 
       if (isKeyboardOpen && !keyboardOpenRef.current) {
         keyboardOpenRef.current = true
-        // Reduce sheet max-height to keep footer above keyboard
         if (sheetRef.current) {
           sheetRef.current.style.maxHeight = `calc(100vh - ${keyboardHeight}px)`
         }
       } else if (!isKeyboardOpen && keyboardOpenRef.current) {
         keyboardOpenRef.current = false
-        // Restore original max-height
         if (sheetRef.current) {
           sheetRef.current.style.maxHeight = '90vh'
         }
@@ -168,7 +174,6 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
     return () => {
       vp.removeEventListener('resize', handleViewportChange)
       vp.removeEventListener('scroll', handleViewportChange)
-      // Cleanup inline style
       if (sheetRef.current) {
         sheetRef.current.style.maxHeight = ''
       }
@@ -194,12 +199,11 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
 
   // Auto-focus custom reason textarea when "Other" is selected
   useEffect(() => {
-    if (showCustomReason && customReasonRef.current) {
-      // Small delay to allow render, then focus without hiding keyboard on mobile
-      setTimeout(() => {
-        customReasonRef.current?.focus({ preventScroll: true })
-      }, 100)
-    }
+    if (!showCustomReason) return
+    const timer = setTimeout(() => {
+      customReasonRef.current?.focus({ preventScroll: true })
+    }, 100)
+    return () => clearTimeout(timer)
   }, [showCustomReason])
 
   // Reset form when request changes
@@ -220,59 +224,61 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
     }
   }, [])
 
-  const onSubmit = useCallback(async (data: CancelFormData) => {
-    if (!request || isSubmitting) return
+  const onSubmit = useCallback(
+    async (data: CancelFormData) => {
+      if (!request || isSubmitting) return
 
-    setIsSubmitting(true)
-    setSubmitError(null)
+      setIsSubmitting(true)
+      setSubmitError(null)
 
-    try {
-      const requestId = getRequestId(request)
-      const finalReason = data.reason === 'Other' ? sanitizeHtml(data.customReason ?? '').trim() : data.reason
+      try {
+        const requestId = getRequestId(request)
+        const finalReason =
+          data.reason === 'Other' ? sanitizeHtml(data.customReason ?? '').trim() : data.reason
 
-      // Call dedicated cancel endpoint
-      await api.post<{ session: Session; message: string }>(`/sessions/${requestId}/cancel`, {
-        reason: finalReason,
-      })
+        await api.post<{ session: Session; message: string }>(`/sessions/${requestId}/cancel`, {
+          reason: finalReason,
+        })
 
-      setSubmitSuccess(true)
+        setSubmitSuccess(true)
 
-      // Show success toast
-      toast({
-        title: requestType === 'pending' ? 'Request withdrawn' : 'Session cancelled',
-        description: requestType === 'pending'
-          ? 'Your request has been withdrawn. The tutor has been notified.'
-          : 'The session has been cancelled. The tutor has been notified.',
-        variant: 'success',
-        
-      })
+        toast({
+          title: requestType === 'pending' ? 'Request withdrawn' : 'Session cancelled',
+          description:
+            requestType === 'pending'
+              ? 'Your request has been withdrawn. The tutor has been notified.'
+              : 'The session has been cancelled. The tutor has been notified.',
+          variant: 'success',
+        })
 
-      // Close sheet and trigger refresh after short delay
-      setTimeout(() => {
-        if (isMountedRef.current) {
-          onSuccess()
-          onClose()
-        }
-      }, 500)
-    } catch (error) {
-      console.error('[CancellationBottomSheet] Cancel error:', error)
+        // Close sheet and trigger refresh after short delay
+        setTimeout(() => {
+          if (isMountedRef.current) {
+            onSuccess()
+            onClose()
+          }
+        }, 500)
+      } catch (error) {
+        console.error('[CancellationBottomSheet] Cancel error:', error)
 
-      if (error instanceof ApiError) {
-        if (error.errors) {
-          const messages = Object.values(error.errors).flat()
-          setSubmitError(messages.join(', '))
+        if (error instanceof ApiError) {
+          if (error.errors) {
+            const messages = Object.values(error.errors).flat()
+            setSubmitError(messages.join(', '))
+          } else {
+            setSubmitError(error.message)
+          }
         } else {
-          setSubmitError(error.message)
+          setSubmitError('Failed to cancel. Please try again.')
         }
-      } else {
-        setSubmitError('Failed to cancel. Please try again.')
+      } finally {
+        if (isMountedRef.current) {
+          setIsSubmitting(false)
+        }
       }
-    } finally {
-      if (isMountedRef.current) {
-        setIsSubmitting(false)
-      }
-    }
-  }, [request, requestType, onSuccess, onClose, toast])
+    },
+    [request, requestType, onSuccess, onClose, toast, isSubmitting]
+  )
 
   if (!isOpen || !request) return null
 
@@ -280,23 +286,28 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
   const tutorName = getTutorName(request)
 
   // Check if session has already started (client-side check for Accepted)
-  const isSessionStarted = requestType === 'accepted' && request.scheduledAt
-    ? new Date() >= new Date(request.scheduledAt)
-    : false
+  const isSessionStarted =
+    requestType === 'accepted' && request.scheduledAt
+      ? new Date() >= new Date(request.scheduledAt)
+      : false
+
+  const isLocked = isSubmitting || submitSuccess
+  const isConfirmDisabled =
+    isLocked || !selectedReason || (showCustomReason && !customReason.trim()) || isSessionStarted
 
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-labelledby="cancel-sheet-title">
       {/* Backdrop - click to close only when not submitting */}
       <div
         className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity"
-        onClick={() => !isSubmitting && !submitSuccess && onClose()}
+        onClick={() => !isLocked && onClose()}
         aria-hidden="true"
       />
 
       {/* Bottom Sheet */}
       <div
         ref={sheetRef}
-        className="fixed bottom-0 left-0 right-0 bg-sl-bg-card rounded-t-2xl shadow-xl transform transition-transform duration-300 ease-out animate-slide-up max-h-[90vh] flex flex-col"
+        className="fixed bottom-0 left-0 right-0 bg-sl-bg-card rounded-t-2xl shadow-xl animate-slide-up max-h-[90vh] flex flex-col"
       >
         {/* Handle */}
         <div className="flex items-center justify-center pt-3 pb-1">
@@ -309,8 +320,9 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
             {requestType === 'pending' ? 'Cancel Request' : 'Cancel Session'}
           </h2>
           <button
-            onClick={() => !isSubmitting && !submitSuccess && onClose()}
-            disabled={isSubmitting || submitSuccess}
+            type="button"
+            onClick={() => !isLocked && onClose()}
+            disabled={isLocked}
             className="p-2 text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary rounded-lg transition-colors disabled:opacity-50"
             aria-label="Close cancellation sheet"
           >
@@ -318,12 +330,12 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
           </button>
         </div>
 
-        {/* Content - scrollable */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 pb-20">
+        {/* Content - the ONLY scroll container */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 pb-4">
           {/* Session Info */}
           <div className="bg-sl-bg-secondary rounded-xl p-4">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-sl-error/10 flex items-center justify-center">
+              <div className="w-12 h-12 shrink-0 rounded-xl bg-sl-error/10 flex items-center justify-center">
                 <XCircle className="w-6 h-6 text-sl-error" />
               </div>
               <div className="flex-1 min-w-0">
@@ -350,7 +362,10 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
 
           {/* Session Already Started Error (for Accepted) */}
           {isSessionStarted && (
-            <div className="flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-500 text-sm" role="alert">
+            <div
+              className="flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-500 text-sm"
+              role="alert"
+            >
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>This session has already started. Ask your tutor to mark it as done.</span>
             </div>
@@ -358,30 +373,40 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
 
           {/* Reason Selection */}
           <div>
-            <label className="block text-sm font-medium text-sl-text-primary mb-3">
+            <span
+              id="cancel-reason-label"
+              className="block text-sm font-medium text-sl-text-primary mb-3"
+            >
               Cancellation Reason <span className="text-sl-error">*</span>
-            </label>
-            <div className="max-h-[40vh] overflow-y-auto space-y-2 pr-2 pb-4" role="radiogroup" aria-label="Cancellation reason">
+            </span>
+            <div className="space-y-2" role="radiogroup" aria-labelledby="cancel-reason-label">
               {cancelReasons.map((reason) => (
                 <RadioCard
                   key={reason}
                   selected={selectedReason === reason}
-                  disabled={isSubmitting || submitSuccess || isSessionStarted}
-                  onClick={() => setValue('reason', reason, { shouldValidate: true, shouldDirty: true })}
+                  disabled={isLocked || isSessionStarted}
+                  onClick={() =>
+                    setValue('reason', reason, { shouldValidate: true, shouldDirty: true })
+                  }
                 >
                   {reason}
                 </RadioCard>
               ))}
             </div>
             {errors.reason && (
-              <p className="mt-2 text-sm text-red-500" role="alert">{errors.reason.message}</p>
+              <p className="mt-2 text-sm text-red-500" role="alert">
+                {errors.reason.message}
+              </p>
             )}
           </div>
 
           {/* Custom Reason Field */}
           {showCustomReason && (
             <div>
-              <label htmlFor="custom-cancel-reason" className="block text-sm font-medium text-sl-text-primary mb-2">
+              <label
+                htmlFor="custom-cancel-reason"
+                className="block text-sm font-medium text-sl-text-primary mb-2"
+              >
                 Please specify your reason
               </label>
               <Controller
@@ -394,38 +419,44 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
                       id="custom-cancel-reason"
                       ref={(el) => {
                         customReasonRef.current = el
-                        if (fieldRef) {
-                          if (typeof fieldRef === 'function') fieldRef(el)
-                          else if (fieldRef && typeof fieldRef === 'object') (fieldRef as React.MutableRefObject<HTMLTextAreaElement | null>).current = el
-                        }
+                        fieldRef(el)
                       }}
                       {...rest}
                       onChange={(e) => field.onChange(sanitizeHtml(e.target.value))}
                       rows={3}
-                    className={cn(
-                      'w-full px-4 py-3 text-sm text-sl-text-primary bg-sl-bg-input border rounded-xl',
-                      'placeholder:text-sl-text-muted',
-                      'focus:outline-none focus:ring-2 focus:ring-sl-accent-primary focus:border-transparent',
-                      'disabled:opacity-50 disabled:cursor-not-allowed',
-                      'resize-y min-h-[80px] max-h-[120px]',
-                      errors.customReason ? 'border-red-500' : ''
-                    )}
-                    placeholder="Enter your specific reason..."
-                    maxLength={MAX_CUSTOM_REASON_LENGTH}
-                    disabled={isSubmitting || submitSuccess || isSessionStarted}
-                    aria-describedby="custom-reason-counter"
-                  />
-                )
-              }}
+                      className={cn(
+                        'w-full px-4 py-3 text-sm text-sl-text-primary bg-sl-bg-input border rounded-xl',
+                        'placeholder:text-sl-text-muted',
+                        'focus:outline-none focus:ring-2 focus:ring-sl-accent-primary focus:border-transparent',
+                        'disabled:opacity-50 disabled:cursor-not-allowed',
+                        'resize-y min-h-[80px] max-h-[120px]',
+                        errors.customReason ? 'border-red-500' : 'border-sl-border'
+                      )}
+                      placeholder="Enter your specific reason..."
+                      maxLength={MAX_CUSTOM_REASON_LENGTH}
+                      disabled={isLocked || isSessionStarted}
+                      aria-describedby="custom-reason-counter"
+                    />
+                  )
+                }}
               />
               <div className="flex justify-between items-center mt-2">
-                {errors.customReason && (
-                  <p className="text-sm text-red-500" role="alert">{errors.customReason.message}</p>
+                {errors.customReason ? (
+                  <p className="text-sm text-red-500" role="alert">
+                    {errors.customReason.message}
+                  </p>
+                ) : (
+                  <span />
                 )}
-                <p id="custom-reason-counter" className={cn(
-                  'text-xs font-medium transition-colors',
-                  customReasonLength > MAX_CUSTOM_REASON_LENGTH * 0.9 ? 'text-sl-accent-primary' : 'text-sl-text-muted'
-                )}>
+                <p
+                  id="custom-reason-counter"
+                  className={cn(
+                    'text-xs font-medium transition-colors',
+                    customReasonLength > MAX_CUSTOM_REASON_LENGTH * 0.9
+                      ? 'text-sl-accent-primary'
+                      : 'text-sl-text-muted'
+                  )}
+                >
                   {customReasonLength}/{MAX_CUSTOM_REASON_LENGTH}
                 </p>
               </div>
@@ -434,7 +465,10 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
 
           {/* Error Message */}
           {submitError && (
-            <div className="flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-500 text-sm" role="alert">
+            <div
+              className="flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-500 text-sm"
+              role="alert"
+            >
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{submitError}</span>
             </div>
@@ -442,25 +476,32 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
 
           {/* Success Message */}
           {submitSuccess && (
-            <div className="flex items-center gap-2 p-3 bg-green-500/10 border border-green-500/20 rounded-lg text-green-500 text-sm" role="status">
+            <div
+              className="flex items-center gap-2 p-3 bg-green-500/10 border border-green-500/20 rounded-lg text-green-500 text-sm"
+              role="status"
+            >
               <CheckCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{requestType === 'pending' ? 'Request cancelled successfully!' : 'Session cancelled successfully!'}</span>
+              <span>
+                {requestType === 'pending'
+                  ? 'Request cancelled successfully!'
+                  : 'Session cancelled successfully!'}
+              </span>
             </div>
           )}
         </div>
 
-        {/* Footer Actions - Sticky */}
-        <div className="px-4 sm:px-6 pb-4 sm:pb-6 pt-2 border-t border-sl-border sticky bottom-0 bg-sl-bg-card rounded-b-2xl">
+        {/* Footer Actions */}
+        <div className="px-4 sm:px-6 pb-4 sm:pb-6 pt-3 border-t border-sl-border bg-sl-bg-card rounded-b-2xl">
           <div className="flex gap-3">
             <button
               type="button"
-              onClick={() => !isSubmitting && !submitSuccess && onClose()}
-              disabled={isSubmitting || submitSuccess}
+              onClick={() => !isLocked && onClose()}
+              disabled={isLocked}
               className={cn(
                 'flex-1 py-3.5 px-6 rounded-xl font-semibold text-sm sm:text-base transition-all duration-200',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card',
                 'active:scale-[0.98]',
-                isSubmitting || submitSuccess
+                isLocked
                   ? 'bg-sl-border text-sl-text-muted cursor-not-allowed'
                   : 'bg-sl-bg-secondary text-sl-text-primary border border-sl-border hover:bg-sl-bg-input hover:border-sl-accent-primary/50'
               )}
@@ -470,12 +511,12 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
             <button
               type="button"
               onClick={handleSubmit(onSubmit)}
-              disabled={isSubmitting || submitSuccess || !selectedReason || (showCustomReason && !customReason.trim()) || isSessionStarted}
+              disabled={isConfirmDisabled}
               className={cn(
                 'flex-1 py-3.5 px-6 rounded-xl font-semibold text-sm sm:text-base transition-all duration-200',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-error focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card',
                 'active:scale-[0.98]',
-                isSubmitting || submitSuccess || !selectedReason || (showCustomReason && !customReason.trim()) || isSessionStarted
+                isConfirmDisabled
                   ? 'bg-sl-border text-sl-text-muted cursor-not-allowed'
                   : 'bg-sl-error text-white hover:bg-sl-error/90 hover:shadow-[0_0_12px_rgba(239,68,68,0.4)] hover:-translate-y-0.5'
               )}
@@ -504,24 +545,19 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
   )
 }
 
-// Add slide-up animation
-const style = document.createElement('style')
-style.textContent = `
-  @keyframes slide-up {
-    from {
-      transform: translateY(100%);
-      opacity: 0;
-    }
-    to {
-      transform: translateY(0);
-      opacity: 1;
-    }
-  }
-  .animate-slide-up {
-    animation: slide-up 0.3s ease-out forwards;
-  }
-`
+// Slide-up animation (injected once, client-side only)
 if (typeof document !== 'undefined' && !document.querySelector('#cancellation-sheet-styles')) {
+  const style = document.createElement('style')
   style.id = 'cancellation-sheet-styles'
+  style.textContent = `
+    @keyframes slide-up {
+      from { transform: translateY(100%); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-slide-up { animation: slide-up 0.3s ease-out forwards; }
+    @media (prefers-reduced-motion: reduce) {
+      .animate-slide-up { animation: none; }
+    }
+  `
   document.head.appendChild(style)
 }

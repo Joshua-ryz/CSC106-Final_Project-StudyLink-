@@ -11,6 +11,57 @@ import { TutorRequest } from '@/services/requestService'
 import { cn } from '@/utils'
 import { useToast } from '@/components/ui/toaster'
 
+// Radio card component for consistent styling
+function RadioCard({
+  children,
+  selected,
+  disabled,
+  onClick,
+  className,
+}: {
+  children: React.ReactNode
+  selected: boolean
+  disabled?: boolean
+  onClick?: () => void
+  className?: string
+}) {
+  return (
+    <label
+      className={cn(
+        'relative w-full min-h-[56px] px-4 py-3 text-left rounded-xl border transition-all duration-150 cursor-pointer select-none',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card',
+        selected
+          ? 'border-sl-accent-primary bg-sl-accent-primary/5 text-sl-text-primary'
+          : 'border-sl-border bg-sl-bg-input text-sl-text-primary hover:border-sl-accent-primary/50 hover:bg-sl-accent-primary/5 active:bg-sl-accent-primary/10',
+        disabled && 'opacity-50 cursor-not-allowed',
+        className
+      )}
+      onClick={disabled ? undefined : onClick}
+    >
+      <div className="flex items-center gap-3">
+        <div
+          className={cn(
+            'shrink-0 w-[22px] h-[22px] rounded-full border-2 flex items-center justify-center transition-colors',
+            selected ? 'border-sl-accent-primary bg-sl-accent-primary' : 'border-sl-border'
+          )}
+          aria-hidden="true"
+        >
+          {selected && <CheckCircle className="w-3.5 h-3.5 text-white shrink-0" />}
+        </div>
+        <span className="text-sm leading-relaxed flex-1 min-w-0">{children}</span>
+      </div>
+      {/* Hidden native radio for form submission & accessibility */}
+      <input
+        type="radio"
+        className="absolute inset-0 opacity-0 pointer-events-none"
+        tabIndex={-1}
+        aria-hidden="true"
+        disabled={disabled}
+      />
+    </label>
+  )
+}
+
 const MAX_CUSTOM_REASON_LENGTH = 300
 const MIN_CUSTOM_REASON_LENGTH = 5
 
@@ -80,11 +131,51 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
   const [submitSuccess, setSubmitSuccess] = useState(false)
   const customReasonRef = useRef<HTMLTextAreaElement>(null)
   const isMountedRef = useRef(true)
+  const sheetRef = useRef<HTMLDivElement>(null)
+  const keyboardOpenRef = useRef(false)
 
   const cancelReasons = getCancelReasons(requestType)
 
+  // Handle virtual keyboard on mobile - adjust sheet max-height so footer stays accessible
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const vp = window.visualViewport
+    if (!vp) return
+
+    const handleViewportChange = () => {
+      const viewport = window.visualViewport!
+      const keyboardHeight = window.innerHeight - viewport.height
+      const isKeyboardOpen = keyboardHeight > 150 // threshold to detect keyboard
+
+      if (isKeyboardOpen && !keyboardOpenRef.current) {
+        keyboardOpenRef.current = true
+        // Reduce sheet max-height to keep footer above keyboard
+        if (sheetRef.current) {
+          sheetRef.current.style.maxHeight = `calc(100vh - ${keyboardHeight}px)`
+        }
+      } else if (!isKeyboardOpen && keyboardOpenRef.current) {
+        keyboardOpenRef.current = false
+        // Restore original max-height
+        if (sheetRef.current) {
+          sheetRef.current.style.maxHeight = '90vh'
+        }
+      }
+    }
+
+    vp.addEventListener('resize', handleViewportChange)
+    vp.addEventListener('scroll', handleViewportChange)
+
+    return () => {
+      vp.removeEventListener('resize', handleViewportChange)
+      vp.removeEventListener('scroll', handleViewportChange)
+      // Cleanup inline style
+      if (sheetRef.current) {
+        sheetRef.current.style.maxHeight = ''
+      }
+    }
+  }, [])
+
   const {
-    register,
     handleSubmit,
     setValue,
     watch,
@@ -203,7 +294,10 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
       />
 
       {/* Bottom Sheet */}
-      <div className="fixed bottom-0 left-0 right-0 bg-sl-bg-card rounded-t-2xl shadow-xl transform transition-transform duration-300 ease-out animate-slide-up max-h-[90vh] flex flex-col">
+      <div
+        ref={sheetRef}
+        className="fixed bottom-0 left-0 right-0 bg-sl-bg-card rounded-t-2xl shadow-xl transform transition-transform duration-300 ease-out animate-slide-up max-h-[90vh] flex flex-col"
+      >
         {/* Handle */}
         <div className="flex items-center justify-center pt-3 pb-1">
           <div className="w-10 h-1 bg-sl-border rounded-full" />
@@ -269,36 +363,14 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
             </label>
             <div className="max-h-[40vh] overflow-y-auto space-y-2 pr-2 pb-4" role="radiogroup" aria-label="Cancellation reason">
               {cancelReasons.map((reason) => (
-                <label
+                <RadioCard
                   key={reason}
-                  className={cn(
-                    'relative w-full px-4 py-3 text-left rounded-xl border transition-all duration-150 cursor-pointer',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card',
-                    selectedReason === reason
-                      ? 'border-sl-accent-primary bg-sl-accent-primary/5 text-sl-text-primary'
-                      : 'border-sl-border bg-sl-bg-input text-sl-text-primary hover:border-sl-accent-primary/50 hover:bg-sl-accent-primary/5 active:bg-sl-accent-primary/10'
-                  )}
+                  selected={selectedReason === reason}
+                  disabled={isSubmitting || submitSuccess || isSessionStarted}
+                  onClick={() => setValue('reason', reason, { shouldValidate: true, shouldDirty: true })}
                 >
-                  <input
-                    type="radio"
-                    value={reason}
-                    {...register('reason')}
-                    className="sr-only absolute -translate-y-1/2 top-1/2 left-0 h-5 w-5 opacity-0 pointer-events-none"
-                    aria-checked={selectedReason === reason}
-                    disabled={isSubmitting || submitSuccess || isSessionStarted}
-                  />
-                  <div className="flex items-center gap-3">
-                    <div className={cn(
-                      'w-5 h-5 shrink-0 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors',
-                      selectedReason === reason
-                        ? 'border-sl-accent-primary bg-sl-accent-primary'
-                        : 'border-sl-border'
-                    )}>
-                      {selectedReason === reason && <CheckCircle className="w-3 h-3 text-white shrink-0" />}
-                    </div>
-                    <span className="text-sm leading-relaxed">{reason}</span>
-                  </div>
-                </label>
+                  {reason}
+                </RadioCard>
               ))}
             </div>
             {errors.reason && (

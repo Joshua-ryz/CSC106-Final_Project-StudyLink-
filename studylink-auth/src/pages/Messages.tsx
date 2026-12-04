@@ -260,10 +260,12 @@ export function Messages() {
     return participantName.includes(query) || lastMessageContent.includes(query)
   })
 
-  // Mobile view: show either conversation list or chat
-  if (isMobile && !selectedConversation) {
-    setShowMobileConversations(true)
-  }
+  // Mobile view: show conversation list when no conversation selected
+  useEffect(() => {
+    if (isMobile && !selectedConversation) {
+      setShowMobileConversations(true)
+    }
+  }, [isMobile, selectedConversation])
 
   // Dropdown menu handlers
   const handleViewProfile = () => {

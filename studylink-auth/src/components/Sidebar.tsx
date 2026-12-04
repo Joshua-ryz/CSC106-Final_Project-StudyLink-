@@ -27,6 +27,9 @@ import { useMobileDrawer } from '@/context/MobileDrawerContext'
 
 import { UserRole } from '@/types/auth'
 
+// Mobile breakpoint constant to match Tailwind's lg: (1024px)
+const MOBILE_BREAKPOINT = 1024
+
 interface NavItem {
   label: string
   href: string
@@ -97,9 +100,18 @@ export function Sidebar() {
   const { isOpen: mobileOpen, closeDrawer } = useMobileDrawer()
   const [collapsed, setCollapsed] = useState(false)
   const [unreadMessages, setUnreadMessages] = useState(0)
+  const [isMobile, setIsMobile] = useState(false)
 
   const userRole: UserRole = user?.role || 'seeker'
   const filteredNavItems = navItems.filter((item) => item.roles.includes(userRole))
+
+  // Track mobile viewport
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < MOBILE_BREAKPOINT)
+    checkMobile()
+    window.addEventListener('resize', checkMobile)
+    return () => window.removeEventListener('resize', checkMobile)
+  }, [])
 
   // Fetch unread message count
   useEffect(() => {
@@ -115,9 +127,12 @@ export function Sidebar() {
     closeDrawer()
   }, [location.pathname])
 
-  // Prevent collapsed state from affecting mobile drawer
-  // On mobile, we always show full labels in the drawer
-  const isMobile = typeof window !== 'undefined' && window.innerWidth < 1024
+  // Reset collapsed state when switching to mobile
+  useEffect(() => {
+    if (isMobile) {
+      setCollapsed(false)
+    }
+  }, [isMobile])
 
   const toggleCollapse = () => {
     // Don't allow collapsing on mobile - mobile uses drawer instead

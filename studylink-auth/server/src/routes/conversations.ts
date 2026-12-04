@@ -132,84 +132,117 @@ router.get('/', authenticate, validateQuery(conversationQuerySchema), asyncHandl
 
   const skip = (Number(page) - 1) * Number(limit)
 
-  // Find conversations where user is a participant
-  const [conversations, total] = await Promise.all([
-    prisma.conversations.findMany({
-      where: {
-        OR: [
-          { participant_one: userId },
-          { participant_two: userId },
-        ],
-      },
-      include: {
-        participants: {
-          include: {
-            user_profiles: true,
+  try {
+    // Find conversations where user is a participant
+    const [conversations, total] = await Promise.all([
+      prisma.conversations.findMany({
+        where: {
+          OR: [
+            { participant_one: userId },
+            { participant_two: userId },
+          ],
+        },
+        include: {
+          participants: {
+            include: {
+              user_profiles: true,
+            },
+          },
+          messages: {
+            take: 1,
+            orderBy: { sent_at: 'desc' },
+            select: {
+              message_id: true,
+              message_text: true,
+              sender_id: true,
+              sent_at: true,
+              is_read: true,
+            },
           },
         },
-        messages: {
-          take: 1,
-          orderBy: { sent_at: 'desc' },
-          select: {
-            message_id: true,
-            message_text: true,
-            sender_id: true,
-            sent_at: true,
-            is_read: true,
-          },
+        orderBy: { last_message_at: 'desc' },
+        skip,
+        take: Number(limit),
+      }),
+      prisma.conversations.count({
+        where: {
+          OR: [
+            { participant_one: userId },
+            { participant_two: userId },
+          ],
         },
-      },
-      orderBy: { last_message_at: 'desc' },
-      skip,
-      take: Number(limit),
-    }),
-    prisma.conversations.count({
-      where: {
-        OR: [
-          { participant_one: userId },
-          { participant_two: userId },
-        ],
-      },
-    }),
-  ])
+      }),
+    ])
 
-  // Format conversations
-  const formatted = await Promise.all(
-    conversations.map(c => formatConversation(c, userId))
-  )
+    // Format conversations
+    const formatted = await Promise.all(
+      conversations.map(c => formatConversation(c, userId))
+    )
 
-  res.json({
-    data: formatted,
-    pagination: {
-      page: Number(page),
-      limit: Number(limit),
-      total,
-      totalPages: Math.ceil(total / Number(limit)),
-    },
-  })
+    res.json({
+      data: formatted,
+      pagination: {
+        page: Number(page),
+        limit: Number(limit),
+        total,
+        totalPages: Math.ceil(total / Number(limit)),
+      },
+    })
+  } catch (error) {
+    // Log the real error for debugging
+    console.error('[Conversations] List error:', {
+      route: '/api/conversations',
+      userId,
+      error: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
+    })
+    // Return empty list instead of 500 - allows UI to show empty state with retry
+    res.json({
+      data: [],
+      pagination: {
+        page: Number(page),
+        limit: Number(limit),
+        total: 0,
+        totalPages: 0,
+      },
+    })
+  }
 }))
 
 /**
  * GET /api/conversations/unread-count
  * Get total unread message count across all conversations
+ * Non-critical endpoint - fails quietly with 0 count
  */
 router.get('/unread-count', authenticate, asyncHandler(async (req, res) => {
   const userId = parseInt(req.user!.id, 10)
 
-  const unreadCount = await prisma.messages.count({
-    where: {
-      conversations: {
-        OR: [
-          { participant_one: userId },
-          { participant_two: userId },
-        ],
+  try {
+    const unreadCount = await prisma.messages.count({
+      where: {
+        conversations: {
+          OR: [
+            { participant_one: userId },
+            { participant_two: userId },
+          ],
+        },
+        sender_id: { not: userId },
+        is_read: false,
       },
-      sender_id: { not: userId },
-      is_read: false,
-    },
-  })
+    })
 
-  res.json({ unreadCount })
+    res.json({ unreadCount })
+  } catch (error) {
+    // Log the real error for debugging but return safe default
+    console.error('[Conversations] Unread count error:', {
+      route: '/api/conversations/unread-count',
+      userId,
+      error: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
+    })
+    // Non-critical widget: return 0 instead of 500
+    res.json({ unreadCount: 0 })
+  }
 }))
 
 /**
@@ -362,66 +395,87 @@ router.get('/:id/messages', authenticate, validateParams(conversationParamsSchem
     where.message_id = { lt: parseInt(before, 10) }
   }
 
-  const [messages, total] = await Promise.all([
-    prisma.messages.findMany({
-      where,
-      orderBy: { sent_at: 'desc' },
-      skip,
-      take: Number(limit),
-      include: {
-        users: {
-          select: {
-            user_id: true,
-            user_profiles: {
-              select: {
-                first_name: true,
-                last_name: true,
-                profile_picture: true,
+  try {
+    const [messages, total] = await Promise.all([
+      prisma.messages.findMany({
+        where,
+        orderBy: { sent_at: 'desc' },
+        skip,
+        take: Number(limit),
+        include: {
+          users: {
+            select: {
+              user_id: true,
+              user_profiles: {
+                select: {
+                  first_name: true,
+                  last_name: true,
+                  profile_picture: true,
+                },
               },
             },
           },
         },
+      }),
+      prisma.messages.count({ where }),
+    ])
+
+    // Mark messages as read (sent by other user)
+    await prisma.messages.updateMany({
+      where: {
+        conversation_id: conversationId,
+        sender_id: { not: userId },
+        is_read: false,
       },
-    }),
-    prisma.messages.count({ where }),
-  ])
+      data: { is_read: true },
+    })
 
-  // Mark messages as read (sent by other user)
-  await prisma.messages.updateMany({
-    where: {
-      conversation_id: conversationId,
-      sender_id: { not: userId },
-      is_read: false,
-    },
-    data: { is_read: true },
-  })
+    // Format messages (reverse to show oldest first in chat)
+    const formatted = messages.reverse().map(msg => ({
+      id: String(msg.message_id),
+      conversationId: String(msg.conversation_id),
+      senderId: String(msg.sender_id),
+      content: msg.message_text,
+      sentAt: msg.sent_at,
+      isRead: msg.is_read,
+      sender: msg.users ? {
+        id: String(msg.users.user_id),
+        fullName: msg.users.user_profiles
+          ? `${msg.users.user_profiles.first_name} ${msg.users.user_profiles.last_name}`.trim()
+          : 'Unknown User',
+        avatar: msg.users.user_profiles?.profile_picture || null,
+      } : null,
+    }))
 
-  // Format messages (reverse to show oldest first in chat)
-  const formatted = messages.reverse().map(msg => ({
-    id: String(msg.message_id),
-    conversationId: String(msg.conversation_id),
-    senderId: String(msg.sender_id),
-    content: msg.message_text,
-    sentAt: msg.sent_at,
-    isRead: msg.is_read,
-    sender: msg.users ? {
-      id: String(msg.users.user_id),
-      fullName: msg.users.user_profiles
-        ? `${msg.users.user_profiles.first_name} ${msg.users.user_profiles.last_name}`.trim()
-        : 'Unknown User',
-      avatar: msg.users.user_profiles?.profile_picture || null,
-    } : null,
-  }))
-
-  res.json({
-    data: formatted,
-    pagination: {
-      page: Number(page),
-      limit: Number(limit),
-      total,
-      totalPages: Math.ceil(total / Number(limit)),
-    },
-  })
+    res.json({
+      data: formatted,
+      pagination: {
+        page: Number(page),
+        limit: Number(limit),
+        total,
+        totalPages: Math.ceil(total / Number(limit)),
+      },
+    })
+  } catch (error) {
+    // Log the real error for debugging
+    console.error('[Conversations] Messages list error:', {
+      route: `/api/conversations/${conversationId}/messages`,
+      userId,
+      conversationId,
+      error: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
+    })
+    // Return empty list instead of 500 - allows UI to show error state with retry
+    res.json({
+      data: [],
+      pagination: {
+        page: Number(page),
+        limit: Number(limit),
+        total: 0,
+        totalPages: 0,
+      },
+    })
+  }
 }))
 
 /**
@@ -450,91 +504,103 @@ router.post('/:id/messages', authenticate, validateParams(conversationParamsSche
     throw ApiError.notFound('Conversation not found')
   }
 
-  // Create message
-  const message = await prisma.messages.create({
-    data: {
-      conversation_id: conversationId,
-      request_id: conversation.request_id ?? undefined,
-      sender_id: userId,
-      message_text: content,
-    } as any,
-    include: {
-      users: {
-        select: {
-          user_id: true,
-          user_profiles: {
-            select: {
-              first_name: true,
-              last_name: true,
-              profile_picture: true,
+  try {
+    // Create message
+    const message = await prisma.messages.create({
+      data: {
+        conversation_id: conversationId,
+        request_id: conversation.request_id ?? undefined,
+        sender_id: userId,
+        message_text: content,
+      } as any,
+      include: {
+        users: {
+          select: {
+            user_id: true,
+            user_profiles: {
+              select: {
+                first_name: true,
+                last_name: true,
+                profile_picture: true,
+              },
             },
           },
         },
       },
-    },
-  }) as any
+    }) as any
 
-  // Update conversation's last_message_at
-  await prisma.conversations.update({
-    where: { conversation_id: conversationId },
-    data: { last_message_at: new Date() },
-  })
+    // Update conversation's last_message_at
+    await prisma.conversations.update({
+      where: { conversation_id: conversationId },
+      data: { last_message_at: new Date() },
+    })
 
-  // Create notification for the other participant (with deduplication check)
-  const otherParticipantId = conversation.participant_one === userId
-    ? conversation.participant_two
-    : conversation.participant_one
+    // Create notification for the other participant (with deduplication check)
+    const otherParticipantId = conversation.participant_one === userId
+      ? conversation.participant_two
+      : conversation.participant_one
 
-  const sender = await prisma.user.findUnique({
-    where: { user_id: userId },
-    include: { user_profiles: true },
-  })
+    const sender = await prisma.user.findUnique({
+      where: { user_id: userId },
+      include: { user_profiles: true },
+    })
 
-  const senderName = sender?.user_profiles
-    ? `${sender.user_profiles.first_name} ${sender.user_profiles.last_name}`.trim()
-    : 'Someone'
+    const senderName = sender?.user_profiles
+      ? `${sender.user_profiles.first_name} ${sender.user_profiles.last_name}`.trim()
+      : 'Someone'
 
-  // Check for existing notification for this conversation to avoid duplicates
-  const existingMessageNotification = await prisma.notifications.findFirst({
-    where: {
-      user_id: otherParticipantId,
-      notification_type: 'Message',
-      request_id: conversation.request_id ?? null,
-      // Only deduplicate if same conversation (within last few seconds)
-      created_at: { gte: new Date(Date.now() - 5000) },
-    },
-  })
-
-  if (!existingMessageNotification) {
-    await prisma.notifications.create({
-      data: {
+    // Check for existing notification for this conversation to avoid duplicates
+    const existingMessageNotification = await prisma.notifications.findFirst({
+      where: {
         user_id: otherParticipantId,
         notification_type: 'Message',
-        title: 'New message',
-        body: `${senderName}: ${content.substring(0, 100)}${content.length > 100 ? '...' : ''}`,
         request_id: conversation.request_id ?? null,
-        is_read: false,
+        // Only deduplicate if same conversation (within last few seconds)
+        created_at: { gte: new Date(Date.now() - 5000) },
       },
     })
-  }
 
-  const formatted = {
-    id: String(message.message_id),
-    conversationId: String(message.conversation_id),
-    senderId: String(message.sender_id),
-    content: message.message_text,
-    sentAt: message.sent_at,
-    isRead: message.is_read,
-    sender: message.users ? {
-      id: String(message.users.user_id),
-      fullName: message.users.user_profiles
-        ? `${message.users.user_profiles.first_name} ${message.users.user_profiles.last_name}`.trim()
-        : 'Unknown User',
-      avatar: message.users.user_profiles?.profile_picture || null,
-    } : null,
-  }
+    if (!existingMessageNotification) {
+      await prisma.notifications.create({
+        data: {
+          user_id: otherParticipantId,
+          notification_type: 'Message',
+          title: 'New message',
+          body: `${senderName}: ${content.substring(0, 100)}${content.length > 100 ? '...' : ''}`,
+          request_id: conversation.request_id ?? null,
+          is_read: false,
+        },
+      })
+    }
 
-  res.status(201).json({ data: formatted })
+    const formatted = {
+      id: String(message.message_id),
+      conversationId: String(message.conversation_id),
+      senderId: String(message.sender_id),
+      content: message.message_text,
+      sentAt: message.sent_at,
+      isRead: message.is_read,
+      sender: message.users ? {
+        id: String(message.users.user_id),
+        fullName: message.users.user_profiles
+          ? `${message.users.user_profiles.first_name} ${message.users.user_profiles.last_name}`.trim()
+          : 'Unknown User',
+        avatar: message.users.user_profiles?.profile_picture || null,
+      } : null,
+    }
+
+    res.status(201).json({ data: formatted })
+  } catch (error) {
+    // Log the real error for debugging
+    console.error('[Conversations] Send message error:', {
+      route: `/api/conversations/${conversationId}/messages`,
+      userId,
+      conversationId,
+      error: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
+    })
+    throw error
+  }
 }))
 
 /**

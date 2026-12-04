@@ -35,10 +35,10 @@ export class ErrorBoundary extends Component<Props, State> {
   public componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
     // Log full error details to console for debugging (always, including production)
     const errorDetails = {
-      message: error.message,
-      name: error.name,
-      stack: error.stack,
-      componentStack: errorInfo.componentStack,
+      message: error?.message ?? String(error),
+      name: error?.name ?? 'Error',
+      stack: error?.stack,
+      componentStack: errorInfo?.componentStack,
       timestamp: new Date().toISOString(),
       url: typeof window !== 'undefined' ? window.location.href : 'unknown',
     }
@@ -62,21 +62,27 @@ export class ErrorBoundary extends Component<Props, State> {
         return this.props.fallback
       }
 
-      const error = this.state.error!
-      const errorInfo = this.state.errorInfo!
+      const error = this.state.error
+      const errorInfo = this.state.errorInfo
       const location = useLocation()
+
+      // Safely extract error info - handle non-Error objects
+      const errorName = error?.name ?? 'Error'
+      const errorMessage = error?.message ?? String(error)
+      const errorStack = error?.stack ?? 'No stack trace available'
+      const componentStack = errorInfo?.componentStack ?? 'No component stack available'
 
       // Format error details for display
       const errorText = [
-        `Error: ${error.name}: ${error.message}`,
-        `Route: ${location.pathname}`,
+        `Error: ${errorName}: ${errorMessage}`,
+        `Route: ${location?.pathname ?? 'unknown'}`,
         `Time: ${new Date().toISOString()}`,
         '',
         'Stack trace:',
-        error.stack || 'No stack trace available',
+        errorStack,
         '',
         'Component stack:',
-        errorInfo.componentStack || 'No component stack available',
+        componentStack,
       ].join('\n')
 
       return (
@@ -109,7 +115,7 @@ export class ErrorBoundary extends Component<Props, State> {
           </div>
 
           {/* Error Details - Always visible in production for now */}
-          <ErrorDetailsDisplay error={error} errorText={errorText} />
+          <ErrorDetailsDisplay errorText={errorText} />
         </div>
       )
     }
@@ -119,17 +125,41 @@ export class ErrorBoundary extends Component<Props, State> {
 }
 
 // Separate component for error details to use useState
-function ErrorDetailsDisplay({ error, errorText }: { error: Error; errorText: string }) {
+function ErrorDetailsDisplay({ errorText }: { errorText: string }) {
   const [showDetails, setShowDetails] = useState(false)
   const [copied, setCopied] = useState(false)
 
-  const handleCopy = async () => {
+  const handleCopy = () => {
+    const text = errorText || ''
+    // Check if clipboard API is available (requires secure context)
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(
+        () => {
+          setCopied(true)
+          setTimeout(() => setCopied(false), 2000)
+        },
+        () => fallbackCopy(text)
+      )
+    } else {
+      fallbackCopy(text)
+    }
+  }
+
+  function fallbackCopy(text: string) {
     try {
-      await navigator.clipboard.writeText(errorText)
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      ta.style.left = '-9999px'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
-    } catch (e) {
-      console.error('Failed to copy:', e)
+    } catch (_) {
+      // Clipboard not available, silently fail
     }
   }
 
@@ -151,12 +181,6 @@ function ErrorDetailsDisplay({ error, errorText }: { error: Error; errorText: st
         )}
       </summary>
       <div className="w-full max-w-full p-4 bg-sl-bg-input border border-sl-border rounded-lg text-left">
-        <div className="flex flex-col gap-2 mb-3">
-          <div className="flex items-center gap-2 text-xs text-sl-text-muted flex-wrap">
-            <span className="font-mono bg-sl-bg-card px-2 py-1 rounded">{error.name}</span>
-            <span className="font-mono bg-sl-bg-card px-2 py-1 rounded">{error.message}</span>
-          </div>
-        </div>
         <div className="flex flex-col gap-2">
           <Button
             variant="ghost"
@@ -168,7 +192,7 @@ function ErrorDetailsDisplay({ error, errorText }: { error: Error; errorText: st
             {copied ? 'Copied!' : 'Copy error'}
           </Button>
           <pre className="mt-2 p-3 bg-sl-bg-card border border-sl-border rounded text-[10px] sm:text-xs text-sl-text-secondary overflow-auto whitespace-pre-wrap break-words max-h-[300px] font-mono">
-            {errorText}
+            {errorText || 'No error details available'}
           </pre>
         </div>
       </div>

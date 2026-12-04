@@ -10,6 +10,99 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+      /* Emergency error display - works without React or CSS framework */
+      #error-catcher {
+        display: none;
+        position: fixed;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: #0B0D12;
+        color: #F5F6FA;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.5;
+        padding: 16px;
+        z-index: 99999;
+        overflow: auto;
+        box-sizing: border-box;
+      }
+      #error-catcher.show { display: block; }
+      #error-catcher h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+      #error-catcher .err { background: #171B25; border: 1px solid #2A3040; border-radius: 8px; padding: 12px; margin-bottom: 12px; white-space: pre-wrap; word-break: break-word; max-height: 60vh; overflow: auto; }
+      #error-catcher .err small { color: #9CA3B4; }
+      #error-catcher button { background: #7775F5; color: white; border: none; border-radius: 6px; padding: 8px 16px; font-size: 13px; font-weight: 500; cursor: pointer; }
+      #error-catcher button:hover { background: #6B69E8; }
+      #error-catcher .meta { color: #6B7280; font-size: 11px; margin-top: 8px; }
+    </style>
+    <script>
+      (function () {
+        var root = document.getElementById('root');
+        var catcher = document.createElement('div');
+        catcher.id = 'error-catcher';
+        catcher.innerHTML = '<h2>Application Error</h2><div class="err" id="err-content"></div><button id="copy-btn">Copy error</button><div class="meta" id="err-meta"></div>';
+        document.body.appendChild(catcher);
+        var content = catcher.querySelector('#err-content');
+        var meta = catcher.querySelector('#err-meta');
+        var copyBtn = catcher.querySelector('#copy-btn');
+        function showError(message, filename, lineno, colno, error) {
+          var stack = error && error.stack ? error.stack : '';
+          var text = 'Message: ' + message + '\nFile: ' + filename + ':' + lineno + ':' + colno + '\nURL: ' + window.location.href + '\nTime: ' + new Date().toISOString() + '\n\nStack:\n' + stack;
+          content.textContent = text;
+          meta.textContent = 'Error caught by global handler. React may have crashed.';
+          catcher.classList.add('show');
+          if (root) root.style.display = 'none';
+        }
+        window.addEventListener('error', function (e) {
+          if (!root || root.children.length === 0) {
+            showError(e.message, e.filename, e.lineno, e.colno, e.error);
+          }
+        }, true);
+        window.addEventListener('unhandledrejection', function (e) {
+          if (!root || root.children.length === 0) {
+            var err = e.reason;
+            var msg = err instanceof Error ? err.message : String(err);
+            var stack = err instanceof Error ? err.stack : '';
+            var text = 'Unhandled Promise Rejection\nMessage: ' + msg + '\nURL: ' + window.location.href + '\nTime: ' + new Date().toISOString() + '\n\nStack:\n' + stack;
+            content.textContent = text;
+            meta.textContent = 'Unhandled promise rejection. React may have crashed.';
+            catcher.classList.add('show');
+            if (root) root.style.display = 'none';
+          }
+        }, true);
+        copyBtn.addEventListener('click', function () {
+          var text = content.textContent || '';
+          if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(function () {
+              copyBtn.textContent = 'Copied!';
+              setTimeout(function () { copyBtn.textContent = 'Copy error'; }, 2000);
+            }).catch(function () { fallbackCopy(); });
+          } else {
+            fallbackCopy();
+          }
+          function fallbackCopy() {
+            var ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed'; ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); copyBtn.textContent = 'Copied!'; } catch (_) {}
+            document.body.removeChild(ta);
+            setTimeout(function () { copyBtn.textContent = 'Copy error'; }, 2000);
+          }
+        });
+        // Check periodically if React has rendered
+        var checks = 0;
+        var interval = setInterval(function () {
+          checks++;
+          if (root && root.children.length > 0) {
+            clearInterval(interval);
+          } else if (checks > 100) { // ~10 seconds
+            // App hasn't rendered, might be stuck
+            clearInterval(interval);
+          }
+        }, 100);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

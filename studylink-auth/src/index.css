@@ -110,3 +110,12 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
+
+/* Utility: hide scrollbar but allow scrolling */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}

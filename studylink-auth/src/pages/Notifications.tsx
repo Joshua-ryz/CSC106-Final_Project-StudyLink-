@@ -82,6 +82,7 @@ export function Notifications() {
   }
 
   const handleNotificationClick = (notification: Notification) => {
+    // Mark as read if unread
     if (!notification.isRead) {
       handleMarkAsRead(notification.id)
     }
@@ -104,11 +105,11 @@ export function Notifications() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6 animate-in slide-up">
+    <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6 animate-in slide-up px-3 sm:px-4 lg:px-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-sl-text-primary">Notifications</h1>
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-sl-text-primary truncate">Notifications</h1>
           <p className="text-sl-text-secondary">All your notifications in one place</p>
         </div>
         {unreadCount > 0 && (
@@ -117,7 +118,7 @@ export function Notifications() {
             size="sm"
             onClick={handleMarkAllRead}
             disabled={isLoading}
-            className="flex items-center gap-2 min-h-[40px] min-w-[40px]"
+            className="flex items-center gap-2 min-h-[40px] min-w-[40px] flex-shrink-0 whitespace-nowrap"
           >
             <Check className="w-4 h-4" />
             <span>Mark all read</span>
@@ -147,8 +148,10 @@ export function Notifications() {
                   onClick={() => handleNotificationClick(notification)}
                   className={cn(
                     'w-full p-4 sm:p-5 text-left hover:bg-sl-bg-secondary transition-colors',
-                    !notification.isRead && 'bg-sl-accent-primary/5'
+                    !notification.isRead && 'bg-sl-accent-primary/5',
+                    'min-h-[72px]'
                   )}
+                  style={{ textAlign: 'left' }}
                 >
                   <div className="flex items-start gap-3 sm:gap-4">
                     <span className="text-xl flex-shrink-0 mt-0.5" role="img" aria-label={getNotificationIcon(notification.type)}>
@@ -168,7 +171,7 @@ export function Notifications() {
                           </div>
                         )}
                       </div>
-                      <p className="text-sm text-sl-text-secondary mt-2 break-words whitespace-normal">
+                      <p className="text-sm text-sl-text-secondary mt-2 break-words whitespace-normal leading-relaxed">
                         {notification.body}
                       </p>
                       <div className="flex flex-wrap items-center gap-3 mt-3 text-xs text-sl-text-muted">
@@ -195,7 +198,7 @@ export function Notifications() {
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </Button>
-                <span className="text-sm text-sl-text-secondary px-4">
+                <span className="text-sm text-sl-text-secondary px-4 whitespace-nowrap">
                   Page {page} of {totalPages}
                 </span>
                 <Button

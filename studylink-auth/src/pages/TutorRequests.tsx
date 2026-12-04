@@ -13,17 +13,20 @@ import {
   XCircle,
   ChevronDown,
   X,
+  MessageSquare,
+  AlertCircle,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { cn, formatDate, formatTime } from '@/utils'
+import { cn, formatDate, formatTime, formatDateTime } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { useToast } from '@/components/ui/toaster'
 import { getRequests, getRequestStats, updateRequest, type TutorRequest, type RequestStatus, type UpdateRequestRequest } from '@/services/requestService'
 import { RequestStatusBackend } from '@/constants/status'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 
 const getStatusConfig = (status: RequestStatus) => {
   switch (status) {
@@ -39,6 +42,65 @@ const getStatusConfig = (status: RequestStatus) => {
     default:
       return { variant: 'default' as const, label: status, icon: <Clock className="w-3 h-3" /> }
   }
+}
+
+// Description text component with show more/less functionality
+function DescriptionText({ text, label, emptyText }: { text: string; label: string; emptyText: string }) {
+  const [isExpanded, setIsExpanded] = useState(false)
+  const [isLong, setIsLong] = useState(false)
+  const textRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (textRef.current) {
+      // Check if text overflows 3 lines (approximately 60px for 3 lines at 20px line height)
+      const lineHeight = 20
+      const maxHeight = lineHeight * 3
+      setIsLong(textRef.current.scrollHeight > maxHeight)
+    }
+  }, [text])
+
+  const displayText = isExpanded || !isLong ? text : text
+
+  return (
+    <div className="pt-2">
+      <p className="text-xs font-medium text-sl-text-muted uppercase tracking-wide mb-1">{label}</p>
+      <div className="relative">
+        <div
+          ref={textRef}
+          className={cn(
+            'text-sl-text-primary break-words whitespace-pre-wrap text-sm leading-relaxed',
+            !isExpanded && isLong && 'max-h-[60px] overflow-hidden'
+          )}
+        >
+          {displayText}
+        </div>
+        {isLong && (
+          <div className={cn(
+            'absolute bottom-0 left-0 right-0 h-8 pointer-events-none',
+            !isExpanded && 'bg-gradient-to-t from-sl-bg-card to-transparent',
+            isExpanded && 'bg-transparent'
+          )} />
+        )}
+        {isLong && (
+          <button
+            type="button"
+            onClick={() => setIsExpanded(!isExpanded)}
+            className={cn(
+              'absolute bottom-0 left-1/2 -translate-x-1/2 px-3 py-1 text-xs font-medium text-sl-accent-primary',
+              'hover:text-sl-accent-primary/80 transition-colors',
+              'bg-sl-bg-card/80 backdrop-blur-sm rounded-t-lg border border-sl-border/50 border-b-0',
+              'pointer-events-auto z-10'
+            )}
+          >
+            {isExpanded ? 'Show less' : 'Show more'}
+          </button>
+        )}
+        {!text && (
+          <p className="text-sl-text-muted text-sm italic">{emptyText}</p>
+        )}
+      </div>
+    </div>
+  )
 }
 
 // Mobile-first stat card component
@@ -87,7 +149,6 @@ export function TutorRequests() {
   })
   // Added 'completed' and 'cancelled' filters
   const [activeFilter, setActiveFilter] = useState<'all' | 'pending' | 'accepted' | 'declined' | 'completed' | 'cancelled'>('all')
-  const [expandedId, setExpandedId] = useState<string | null>(null)
   const tabsRef = useRef<HTMLDivElement>(null)
 
   // Decline modal state
@@ -381,20 +442,24 @@ export function TutorRequests() {
           <div className="space-y-3 px-1">
             {requests.map((request) => {
               const statusConfig = getStatusConfig(request.status)
-              const isExpanded = expandedId === request.id
               const isPending = request.status === 'PENDING'
+              const isAccepted = request.status === 'ACCEPTED'
+              const isDeclined = request.status === 'DECLINED'
+              const isCancelled = request.status === 'CANCELLED'
+              const isCompleted = request.status === 'COMPLETED'
+
+              // Determine if there's expandable content
+              const hasExpandableContent = request.topic || request.notes ||
+                isAccepted || isDeclined || isCancelled || isCompleted
+
+              // Default open state: pending requests open, others closed
+              const [isExpanded, setIsExpanded] = useState(isPending)
 
               return (
                 <Card key={request.id} className="overflow-hidden">
                   <CardContent className="p-0">
-                    {/* Main Request Card - fully clickable to expand */}
-                    <button
-                      type="button"
-                      onClick={() => !isPending && setExpandedId(isExpanded ? null : request.id)}
-                      className="w-full text-left p-3 sm:p-4 focus:outline-none focus:ring-2 focus:ring-sl-accent-primary focus:ring-offset-2 focus:ring-offset-sl-bg-card"
-                      aria-expanded={isExpanded}
-                      aria-controls={`request-details-${request.id}`}
-                    >
+                    {/* Card Header - always visible */}
+                    <div className="p-3 sm:p-4">
                       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
                         {/* Student Info */}
                         <div className="flex items-start gap-3 flex-1 min-w-0">
@@ -427,83 +492,155 @@ export function TutorRequests() {
                           </div>
                         </div>
 
-                        {/* Expand indicator - top right */}
-                        {!isPending && (
-                          <div className="flex-shrink-0 sm:ml-4 self-start mt-1 sm:mt-0">
-                            <span className={cn(
-                              'p-1.5 rounded-lg transition-transform duration-200 text-sl-text-muted hover:text-sl-text-secondary hover:bg-sl-bg-secondary',
-                              isExpanded && 'rotate-180'
-                            )}>
-                              <ChevronDown className="w-5 h-5" />
-                            </span>
-                          </div>
-                        )}
+                        {/* Right side: Expand trigger (top right) or Pending Actions */}
+                        <div className="flex-shrink-0 w-full sm:w-auto flex sm:items-center justify-end gap-2">
+                          {/* Pending Actions - always visible, not in expandable section */}
+                          {isPending && (
+                            <div className="w-full sm:w-auto flex flex-col sm:flex-row gap-2 sm:ml-4">
+                              <Button
+                                variant="primary"
+                                onClick={(e) => { e.stopPropagation(); handleAccept(request.id); }}
+                                className="w-full sm:flex-1 flex items-center justify-center gap-1.5 min-h-[44px]"
+                              >
+                                <CheckCircle className="w-4 h-4" />
+                                <span className="hidden sm:inline">Accept</span>
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                className="w-full sm:flex-1 flex items-center justify-center gap-1.5 bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30 min-h-[44px]"
+                                onClick={(e) => { e.stopPropagation(); handleDecline(request.id); }}
+                              >
+                                <XCircle className="w-4 h-4" />
+                                <span className="hidden sm:inline">Decline</span>
+                              </Button>
+                            </div>
+                          )}
 
-                        {/* Actions for pending requests - always visible below info on mobile */}
-                        {isPending && (
-                          <div className="w-full sm:w-auto sm:flex sm:items-center sm:gap-2 sm:ml-4 flex-wrap pt-2 sm:pt-0 border-t sm:border-t-0 sm:border-l sm:pl-4">
-                            <Button
-                              variant="primary"
-                              onClick={(e) => { e.stopPropagation(); handleAccept(request.id); }}
-                              className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 min-h-[40px]"
+                          {/* Expand Trigger - only show if there's expandable content and not pending */}
+                          {hasExpandableContent && !isPending && (
+                            <button
+                              type="button"
+                              onClick={() => setIsExpanded(!isExpanded)}
+                              className="flex-shrink-0 p-2 rounded-lg text-sl-text-muted hover:text-sl-text-secondary hover:bg-sl-bg-secondary transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
+                              aria-expanded={isExpanded}
+                              aria-controls={`request-details-${request.id}`}
+                              aria-label={isExpanded ? 'Collapse details' : 'Expand details'}
                             >
-                              <CheckCircle className="w-4 h-4" />
-                              <span className="hidden sm:inline">Accept</span>
-                            </Button>
-                            <Button
-                              variant="secondary"
-                              className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30 min-h-[40px]"
-                              onClick={(e) => { e.stopPropagation(); handleDecline(request.id); }}
-                            >
-                              <XCircle className="w-4 h-4" />
-                              <span className="hidden sm:inline">Decline</span>
-                            </Button>
-                          </div>
-                        )}
+                              <ChevronDown
+                                className={cn(
+                                  'w-5 h-5 transition-transform duration-200',
+                                  isExpanded && 'rotate-180'
+                                )}
+                              />
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </button>
+                    </div>
 
-                    {/* Expandable Details */}
-                    {(isExpanded || !isPending) && (
-                      <div
-                        id={`request-details-${request.id}`}
-                        className={`pt-3 sm:pt-4 border-t border-sl-border animate-in slide-down ${isPending && !isExpanded ? 'hidden' : ''}`}
-                      >
-                        {request.topic && (
-                          <div className="mb-4">
-                            <p className="text-sm font-medium text-sl-text-secondary mb-1">Topic</p>
-                            <p className="text-sl-text-primary break-words">{request.topic}</p>
+                    {/* Expandable Details Section */}
+                    {hasExpandableContent && (
+                      <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
+                        <CollapsibleContent className="overflow-hidden transition-all duration-300 ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0">
+                          <div className="px-3 sm:px-4 pb-3 sm:pb-4 border-t border-sl-border">
+                            <div className="space-y-4">
+                              {/* Topic */}
+                              {request.topic && (
+                                <div className="pt-2">
+                                  <p className="text-xs font-medium text-sl-text-muted uppercase tracking-wide mb-1">Topic</p>
+                                  <p className="text-sl-text-primary break-words whitespace-pre-wrap">{request.topic}</p>
+                                </div>
+                              )}
+
+                              {/* Description / Student Message */}
+                              {(request.notes !== null && request.notes !== undefined) && (
+                                <DescriptionText
+                                  text={request.notes || ''}
+                                  label="Description"
+                                  emptyText="No description provided"
+                                />
+                              )}
+
+                              {/* Status-specific content */}
+                              {isAccepted && (
+                                <div className="pt-2 border-t border-sl-border">
+                                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
+                                    <div className="flex items-center gap-2 text-sm text-sl-text-secondary">
+                                      <Calendar className="w-4 h-4 flex-shrink-0 text-sl-text-muted" />
+                                      <span>{formatDateTime(request.scheduledAt)}</span>
+                                    </div>
+                                  </div>
+                                  <Button
+                                    variant="primary"
+                                    className="w-full sm:w-auto min-h-[44px]"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <MessageSquare className="w-4 h-4 mr-2" />
+                                    Join Session
+                                  </Button>
+                                </div>
+                              )}
+
+                              {isCompleted && (
+                                <div className="pt-2 border-t border-sl-border">
+                                  <div className="flex items-center gap-2 text-sm text-sl-text-secondary">
+                                    <CheckCircle className="w-4 h-4 text-sl-success flex-shrink-0" />
+                                    <span>Session completed</span>
+                                    {request.completedAt && (
+                                      <>
+                                        <span className="text-sl-border">·</span>
+                                        <span>{formatDateTime(request.completedAt)}</span>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+
+                              {isDeclined && (
+                                <div className="pt-2 border-t border-sl-border">
+                                  <div className="flex items-center gap-2 text-sm text-sl-text-secondary">
+                                    <XCircle className="w-4 h-4 text-sl-error flex-shrink-0" />
+                                    <span>Request declined</span>
+                                    {request.respondedAt && (
+                                      <>
+                                        <span className="text-sl-border">·</span>
+                                        <span>{formatDateTime(request.respondedAt)}</span>
+                                      </>
+                                    )}
+                                  </div>
+                                  {request.rejectionReason && (
+                                    <div className="mt-2 p-3 bg-sl-error/5 border border-sl-error/20 rounded-xl">
+                                      <p className="text-xs font-medium text-sl-error mb-1">Reason</p>
+                                      <p className="text-sl-text-primary text-sm break-words">{request.rejectionReason}</p>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+
+                              {isCancelled && (
+                                <div className="pt-2 border-t border-sl-border">
+                                  <div className="flex items-center gap-2 text-sm text-sl-text-secondary">
+                                    <AlertCircle className="w-4 h-4 text-sl-warning flex-shrink-0" />
+                                    <span>Request cancelled</span>
+                                    {request.cancelledAt && (
+                                      <>
+                                        <span className="text-sl-border">·</span>
+                                        <span>{formatDateTime(request.cancelledAt)}</span>
+                                      </>
+                                    )}
+                                  </div>
+                                  {request.cancellationReason && (
+                                    <div className="mt-2 p-3 bg-sl-warning/5 border border-sl-warning/20 rounded-xl">
+                                      <p className="text-xs font-medium text-sl-warning mb-1">Reason</p>
+                                      <p className="text-sl-text-primary text-sm break-words">{request.cancellationReason}</p>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
                           </div>
-                        )}
-                        {request.notes && (
-                          <div className="mb-4 p-3 bg-sl-bg-input/50 rounded-xl">
-                            <p className="text-sm font-medium text-sl-text-secondary mb-1">Student Message</p>
-                            <p className="text-sl-text-primary break-words">{request.notes}</p>
-                          </div>
-                        )}
-
-                        {/* Action Buttons for Accepted/Completed/Declined/Cancelled */}
-                        {request.status === 'ACCEPTED' && (
-                          <Button variant="primary" className="w-full sm:w-auto min-h-[44px]" onClick={(e) => e.stopPropagation()}>
-                            <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                            </svg>
-                            Join Session
-                          </Button>
-                        )}
-
-                        {['DECLINED', 'CANCELLED'].includes(request.status) && (
-                          <p className="text-sm text-sl-text-muted text-center py-2">
-                            This request was {request.status.toLowerCase()}.
-                          </p>
-                        )}
-
-                        {request.status === 'COMPLETED' && (
-                          <p className="text-sm text-sl-text-muted text-center py-2">
-                            Session completed.
-                          </p>
-                        )}
-                      </div>
+                        </CollapsibleContent>
+                      </Collapsible>
                     )}
                   </CardContent>
                 </Card>

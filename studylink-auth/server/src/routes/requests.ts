@@ -93,10 +93,12 @@ function convertRequestToTutorRequest(request: any) {
     status: statusMap[request.status] || request.status,
     notes: request.details,
     rejectionReason: request.rejection_reason,
+    cancellationReason: request.cancellation_reason,
     createdAt: request.created_at,
     updatedAt: request.updated_at,
     respondedAt: request.responded_at,
     completedAt: request.completed_at,
+    cancelledAt: request.cancelled_at,
   }
 }
 

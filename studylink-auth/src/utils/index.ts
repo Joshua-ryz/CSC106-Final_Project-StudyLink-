@@ -35,6 +35,21 @@ export function formatTime(date: Date | string): string {
 }
 
 /**
+ * Format date and time for display
+ */
+export function formatDateTime(date: Date | string): string {
+  const d = new Date(date)
+  return d.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  })
+}
+
+/**
  * Debounce function for search inputs
  */
 export function debounce<T extends (...args: unknown[]) => unknown>(

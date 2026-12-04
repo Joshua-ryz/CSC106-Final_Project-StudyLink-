@@ -22,6 +22,13 @@ export interface TutorRequest {
   duration: number
   status: RequestStatus
   notes: string | null
+  rejectionReason: string | null
+  createdAt: string
+  updatedAt: string
+  respondedAt: string | null
+  completedAt: string | null
+  cancelledAt: string | null
+  cancellationReason: string | null
   student: {
     id: string
     fullName: string
@@ -36,8 +43,6 @@ export interface TutorRequest {
     fullName: string
     email: string
   }
-  createdAt: string
-  updatedAt: string
 }
 
 export interface RequestFilters {

@@ -556,19 +556,14 @@ export function MySessions() {
                         </div>
                       )}
                       {session.status === 'PENDING' && session.isStudent && (
-                        <div className="flex flex-col gap-2">
-                          <Button variant="secondary" size="sm" className="w-full min-h-[44px]">
-                            View Request
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            className="w-full min-h-[44px] bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30"
-                            onClick={() => handleCancelClick(session, 'pending')}
-                          >
-                            Cancel Request
-                          </Button>
-                        </div>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="w-full min-h-[44px] bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30"
+                          onClick={() => handleCancelClick(session, 'pending')}
+                        >
+                          Cancel Request
+                        </Button>
                       )}
 
                       {session.status === 'ACCEPTED' && session.isStudent && (

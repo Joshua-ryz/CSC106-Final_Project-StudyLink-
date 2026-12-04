@@ -71,7 +71,7 @@ interface ToasterProps {
 
 export function Toaster({ toasts, onClose }: ToasterProps) {
   return (
-    <div className="pointer-events-none fixed top-16 left-4 right-4 lg:top-4 lg:right-4 lg:left-auto lg:right-4 lg:bottom-auto z-40 flex flex-col gap-2 lg:items-end">
+    <div className="pointer-events-none fixed top-16 left-4 right-4 lg:top-4 lg:right-4 lg:left-auto lg:right-4 lg:bottom-auto z-[60] flex flex-col gap-2 lg:items-end">
       {toasts.map((toast) => (
         <div key={toast.id} className="pointer-events-auto w-full lg:w-auto">
           <Toast {...toast} onClose={() => onClose(toast.id)} />

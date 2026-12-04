@@ -275,6 +275,8 @@ model tutoring_requests {
   preferred_end_time     DateTime                 @db.Time(6)
   status                 request_status_enum      @default(Pending)
   rejection_reason       String?                  @db.VarChar(255)
+  cancelled_by           Int?
+  cancellation_reason    String?                  @db.VarChar(300)
   created_at             DateTime                 @default(now())
   updated_at             DateTime                 @default(now())
   responded_at           DateTime?

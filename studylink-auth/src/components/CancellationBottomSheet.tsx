@@ -1,19 +1,69 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { X, Loader2, AlertCircle, CheckCircle, XCircle } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { api, ApiError } from '@/services/api'
 import { Session } from '@/services/sessionService'
 import { TutorRequest } from '@/services/requestService'
 import { cn } from '@/utils'
+import { useToast } from '@/components/ui/toaster'
 
-const MAX_CUSTOM_REASON_LENGTH = 255
+const MAX_CUSTOM_REASON_LENGTH = 300
+const MIN_CUSTOM_REASON_LENGTH = 5
+
+const PREDEFINED_REASONS_PENDING = [
+  'I found another tutor',
+  'I no longer need tutoring',
+  'My schedule has changed',
+  'I selected the wrong tutor',
+  'Other',
+] as const
+
+const PREDEFINED_REASONS_ACCEPTED = [
+  'I can no longer attend',
+  'My schedule has changed',
+  'I found another tutor',
+  'I no longer need tutoring',
+  'Personal reasons',
+  'Other',
+] as const
 
 type RequestType = 'pending' | 'accepted'
 type RequestData = Session | TutorRequest
+
+const cancelSchema = z.object({
+  reason: z.string().min(1, 'Please select a cancellation reason'),
+  customReason: z
+    .string()
+    .max(MAX_CUSTOM_REASON_LENGTH, `Reason must be ${MAX_CUSTOM_REASON_LENGTH} characters or less`)
+    .optional(),
+}).refine((data) => {
+  if (data.reason === 'Other' && !data.customReason?.trim()) {
+    return false
+  }
+  const trimmed = data.customReason?.trim()
+  if (data.reason === 'Other' && trimmed && trimmed.length < MIN_CUSTOM_REASON_LENGTH) {
+    return false
+  }
+  return true
+}, {
+  message: `Please provide a reason (${MIN_CUSTOM_REASON_LENGTH}-${MAX_CUSTOM_REASON_LENGTH} characters) when selecting "Other"`,
+  path: ['customReason'],
+})
+
+type CancelFormData = z.infer<typeof cancelSchema>
+
+const getCancelReasons = (type: RequestType): readonly string[] =>
+  type === 'pending' ? PREDEFINED_REASONS_PENDING : PREDEFINED_REASONS_ACCEPTED
+
+const getSubjectName = (request: RequestData) => request.subject
+const getTutorName = (request: RequestData) => request.tutor.fullName
+const getRequestId = (request: RequestData) => request.id
+
+const sanitizeHtml = (input: string): string => input.replace(/<[^>]*>/g, '')
 
 interface CancellationBottomSheetProps {
   request: RequestData | null
@@ -23,49 +73,13 @@ interface CancellationBottomSheetProps {
   onSuccess: () => void
 }
 
-const CANCEL_REASONS_PENDING = [
-  'I found another tutor',
-  'I no longer need tutoring',
-  'My schedule has changed',
-  'I selected the wrong tutor',
-  'Other',
-] as const
-
-const CANCEL_REASONS_ACCEPTED = [
-  'I can no longer attend',
-  'My schedule has changed',
-  'I found another tutor',
-  'I no longer need tutoring',
-  'Personal reasons',
-  'Other',
-] as const
-
-const cancelSchema = z.object({
-  reason: z.string().min(1, 'Please select a cancellation reason'),
-  customReason: z.string().max(MAX_CUSTOM_REASON_LENGTH, `Reason must be ${MAX_CUSTOM_REASON_LENGTH} characters or less`).optional(),
-}).refine((data) => {
-  if (data.reason === 'Other' && !data.customReason?.trim()) {
-    return false
-  }
-  return true
-}, {
-  message: 'Please provide a reason when selecting "Other"',
-  path: ['customReason'],
-})
-
-type CancelFormData = z.infer<typeof cancelSchema>
-
-const getCancelReasons = (type: RequestType) => type === 'pending' ? CANCEL_REASONS_PENDING : CANCEL_REASONS_ACCEPTED
-
-// Both Session and TutorRequest have the same subject/tutor structure
-const getSubjectName = (request: RequestData) => request.subject
-const getTutorName = (request: RequestData) => request.tutor.fullName
-const getRequestId = (request: RequestData) => request.id
-
 export function CancellationBottomSheet({ request, requestType, isOpen, onClose, onSuccess }: CancellationBottomSheetProps) {
+  const { toast } = useToast()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitSuccess, setSubmitSuccess] = useState(false)
+  const customReasonRef = useRef<HTMLTextAreaElement>(null)
+  const isMountedRef = useRef(true)
 
   const cancelReasons = getCancelReasons(requestType)
 
@@ -74,16 +88,28 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
     handleSubmit,
     setValue,
     watch,
+    control,
     formState: { errors },
   } = useForm<CancelFormData>({
     resolver: zodResolver(cancelSchema),
     defaultValues: { reason: '', customReason: '' },
+    mode: 'onChange',
   })
 
   const selectedReason = watch('reason')
   const customReason = watch('customReason') ?? ''
   const showCustomReason = selectedReason === 'Other'
   const customReasonLength = customReason.length
+
+  // Auto-focus custom reason textarea when "Other" is selected
+  useEffect(() => {
+    if (showCustomReason && customReasonRef.current) {
+      // Small delay to allow render, then focus without hiding keyboard on mobile
+      setTimeout(() => {
+        customReasonRef.current?.focus({ preventScroll: true })
+      }, 100)
+    }
+  }, [showCustomReason])
 
   // Reset form when request changes
   useEffect(() => {
@@ -95,29 +121,51 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
     }
   }, [request, requestType, setValue])
 
-  const onSubmit = async (data: CancelFormData) => {
-    if (!request) return
+  // Cleanup on unmount
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
+
+  const onSubmit = useCallback(async (data: CancelFormData) => {
+    if (!request || isSubmitting) return
 
     setIsSubmitting(true)
     setSubmitError(null)
 
     try {
       const requestId = getRequestId(request)
-      const finalReason = data.reason === 'Other' ? (data.customReason ?? '').trim() : data.reason
+      const finalReason = data.reason === 'Other' ? sanitizeHtml(data.customReason ?? '').trim() : data.reason
 
-      // Use the sessions API for cancellation (works for both pending and accepted)
-      // The backend PATCH /api/sessions/:id handles status changes
-      await api.patch<{ session: Session; message: string }>(`/sessions/${requestId}`, {
-        status: 'Cancelled',
-        rejectionReason: finalReason,
+      // Call dedicated cancel endpoint
+      await api.post<{ session: Session; message: string }>(`/sessions/${requestId}/cancel`, {
+        reason: finalReason,
       })
 
       setSubmitSuccess(true)
+
+      // Show success toast
+      toast({
+        title: requestType === 'pending' ? 'Request withdrawn' : 'Session cancelled',
+        description: requestType === 'pending'
+          ? 'Your request has been withdrawn. The tutor has been notified.'
+          : 'The session has been cancelled. The tutor has been notified.',
+        variant: 'success',
+        onClose: () => {},
+      })
+
+      // Close sheet and trigger refresh after short delay
       setTimeout(() => {
-        onSuccess()
-        onClose()
-      }, 1500)
+        if (isMountedRef.current) {
+          onSuccess()
+          onClose()
+        }
+      }, 500)
     } catch (error) {
+      console.error('[CancellationBottomSheet] Cancel error:', error)
+
       if (error instanceof ApiError) {
         if (error.errors) {
           const messages = Object.values(error.errors).flat()
@@ -126,24 +174,31 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
           setSubmitError(error.message)
         }
       } else {
-        setSubmitError('Failed to cancel request. Please try again.')
+        setSubmitError('Failed to cancel. Please try again.')
       }
     } finally {
-      setIsSubmitting(false)
+      if (isMountedRef.current) {
+        setIsSubmitting(false)
+      }
     }
-  }
+  }, [request, requestType, onSuccess, onClose, toast])
 
   if (!isOpen || !request) return null
 
   const subjectName = getSubjectName(request)
   const tutorName = getTutorName(request)
 
+  // Check if session has already started (client-side check for Accepted)
+  const isSessionStarted = requestType === 'accepted' && request.scheduledAt
+    ? new Date() >= new Date(request.scheduledAt)
+    : false
+
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-labelledby="cancel-sheet-title">
-      {/* Backdrop */}
+      {/* Backdrop - click to close only when not submitting */}
       <div
         className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity"
-        onClick={onClose}
+        onClick={() => !isSubmitting && !submitSuccess && onClose()}
         aria-hidden="true"
       />
 
@@ -160,7 +215,7 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
             {requestType === 'pending' ? 'Cancel Request' : 'Cancel Session'}
           </h2>
           <button
-            onClick={onClose}
+            onClick={() => !isSubmitting && !submitSuccess && onClose()}
             disabled={isSubmitting || submitSuccess}
             className="p-2 text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary rounded-lg transition-colors disabled:opacity-50"
             aria-label="Close cancellation sheet"
@@ -169,8 +224,8 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
           </button>
         </div>
 
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
+        {/* Content - scrollable */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 pb-20">
           {/* Session Info */}
           <div className="bg-sl-bg-secondary rounded-xl p-4">
             <div className="flex items-center gap-3">
@@ -192,39 +247,46 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
             <div className="text-sm text-sl-text-secondary">
               <p className="font-medium text-sl-text-primary mb-1">
                 {requestType === 'pending'
-                  ? 'This will cancel your pending request and notify the tutor.'
+                  ? 'This will withdraw your request. The tutor will be notified.'
                   : 'This will cancel the confirmed session and notify the tutor.'}
               </p>
               <p>Please select a reason for cancellation. This will be shared with the tutor.</p>
             </div>
           </div>
 
+          {/* Session Already Started Error (for Accepted) */}
+          {isSessionStarted && (
+            <div className="flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-500 text-sm" role="alert">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>This session has already started. Ask your tutor to mark it as done.</span>
+            </div>
+          )}
+
           {/* Reason Selection */}
           <div>
             <label className="block text-sm font-medium text-sl-text-primary mb-3">
               Cancellation Reason <span className="text-sl-error">*</span>
             </label>
-            <div className="space-y-2" role="radiogroup" aria-label="Cancellation reason">
+            <div className="max-h-[40vh] overflow-y-auto space-y-2 pr-2 pb-4" role="radiogroup" aria-label="Cancellation reason">
               {cancelReasons.map((reason) => (
-                <button
+                <label
                   key={reason}
-                  type="button"
-                  onClick={() => {
-                    setValue('reason', reason)
-                    if (reason !== 'Other') {
-                      setValue('customReason', '')
-                    }
-                  }}
                   className={cn(
-                    'w-full px-4 py-3 text-left rounded-xl border transition-all duration-150',
+                    'w-full px-4 py-3 text-left rounded-xl border transition-all duration-150 cursor-pointer',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary',
                     selectedReason === reason
                       ? 'border-sl-accent-primary bg-sl-accent-primary/5 text-sl-text-primary'
                       : 'border-sl-border bg-sl-bg-input text-sl-text-primary hover:border-sl-accent-primary/50 hover:bg-sl-accent-primary/5'
                   )}
-                  role="radio"
-                  aria-checked={selectedReason === reason}
                 >
+                  <input
+                    type="radio"
+                    value={reason}
+                    {...register('reason')}
+                    className="sr-only"
+                    aria-checked={selectedReason === reason}
+                    disabled={isSubmitting || submitSuccess || isSessionStarted}
+                  />
                   <div className="flex items-center gap-3">
                     <div className={cn(
                       'w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors',
@@ -236,7 +298,7 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
                     </div>
                     <span className="text-sm">{reason}</span>
                   </div>
-                </button>
+                </label>
               ))}
             </div>
             {errors.reason && (
@@ -250,21 +312,39 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
               <label htmlFor="custom-cancel-reason" className="block text-sm font-medium text-sl-text-primary mb-2">
                 Please specify your reason
               </label>
-              <textarea
-                id="custom-cancel-reason"
-                {...register('customReason')}
-                rows={3}
-                className={cn(
-                  'w-full px-4 py-3 text-sm text-sl-text-primary bg-sl-bg-input border rounded-xl',
-                  'placeholder:text-sl-text-muted',
-                  'focus:outline-none focus:ring-2 focus:ring-sl-accent-primary focus:border-transparent',
-                  'disabled:opacity-50 disabled:cursor-not-allowed',
-                  'resize-y min-h-[80px] max-h-[120px]'
-                )}
-                placeholder="Enter your specific reason..."
-                maxLength={MAX_CUSTOM_REASON_LENGTH}
-                disabled={isSubmitting || submitSuccess}
-                aria-describedby="custom-reason-counter"
+              <Controller
+                name="customReason"
+                control={control}
+                render={({ field }) => {
+                  const { ref: fieldRef, ...rest } = field
+                  return (
+                    <textarea
+                      id="custom-cancel-reason"
+                      ref={(el) => {
+                        customReasonRef.current = el
+                        if (fieldRef) {
+                          if (typeof fieldRef === 'function') fieldRef(el)
+                          else if (fieldRef && typeof fieldRef === 'object') (fieldRef as React.MutableRefObject<HTMLTextAreaElement | null>).current = el
+                        }
+                      }}
+                      {...rest}
+                      onChange={(e) => field.onChange(sanitizeHtml(e.target.value))}
+                      rows={3}
+                    className={cn(
+                      'w-full px-4 py-3 text-sm text-sl-text-primary bg-sl-bg-input border rounded-xl',
+                      'placeholder:text-sl-text-muted',
+                      'focus:outline-none focus:ring-2 focus:ring-sl-accent-primary focus:border-transparent',
+                      'disabled:opacity-50 disabled:cursor-not-allowed',
+                      'resize-y min-h-[80px] max-h-[120px]',
+                      errors.customReason ? 'border-red-500' : ''
+                    )}
+                    placeholder="Enter your specific reason..."
+                    maxLength={MAX_CUSTOM_REASON_LENGTH}
+                    disabled={isSubmitting || submitSuccess || isSessionStarted}
+                    aria-describedby="custom-reason-counter"
+                  />
+                )
+              }}
               />
               <div className="flex justify-between items-center mt-2">
                 {errors.customReason && (
@@ -297,12 +377,12 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
           )}
         </div>
 
-        {/* Footer Actions */}
-        <div className="px-4 sm:px-6 pb-4 sm:pb-6 pt-2 border-t border-sl-border">
+        {/* Footer Actions - Sticky */}
+        <div className="px-4 sm:px-6 pb-4 sm:pb-6 pt-2 border-t border-sl-border sticky bottom-0 bg-sl-bg-card rounded-b-2xl">
           <div className="flex gap-3">
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => !isSubmitting && !submitSuccess && onClose()}
               disabled={isSubmitting || submitSuccess}
               className={cn(
                 'flex-1 py-3.5 px-6 rounded-xl font-semibold text-sm sm:text-base transition-all duration-200',
@@ -318,12 +398,12 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
             <button
               type="button"
               onClick={handleSubmit(onSubmit)}
-              disabled={isSubmitting || submitSuccess || !selectedReason || (showCustomReason && !customReason.trim())}
+              disabled={isSubmitting || submitSuccess || !selectedReason || (showCustomReason && !customReason.trim()) || isSessionStarted}
               className={cn(
                 'flex-1 py-3.5 px-6 rounded-xl font-semibold text-sm sm:text-base transition-all duration-200',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-error focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card',
                 'active:scale-[0.98]',
-                isSubmitting || submitSuccess || !selectedReason || (showCustomReason && !customReason.trim())
+                isSubmitting || submitSuccess || !selectedReason || (showCustomReason && !customReason.trim()) || isSessionStarted
                   ? 'bg-sl-border text-sl-text-muted cursor-not-allowed'
                   : 'bg-sl-error text-white hover:bg-sl-error/90 hover:shadow-[0_0_12px_rgba(239,68,68,0.4)] hover:-translate-y-0.5'
               )}

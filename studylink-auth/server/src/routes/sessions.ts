@@ -823,6 +823,141 @@ router.post('/:id/rate', authenticate, authorize('seeker', 'both'), validatePara
 }))
 
 /**
+ * POST /api/sessions/:id/cancel
+ * Cancel a session request (student only, for Pending or Accepted)
+ * Idempotent: returns current state if already cancelled
+ */
+const cancelSessionSchema = z.object({
+  reason: z.string().min(1, 'Cancellation reason is required').max(300, 'Reason must be 300 characters or less'),
+})
+
+router.post('/:id/cancel', authenticate, authorize('seeker', 'both'), validateParams(sessionParamsSchema), validateBody(cancelSessionSchema), asyncHandler(async (req, res) => {
+  const { id } = req.params
+  const userId = parseInt(req.user!.id, 10)
+  const { reason } = req.body
+
+  const request = await prisma.tutoring_requests.findUnique({
+    where: { request_id: parseInt(id, 10) },
+    include: {
+      users: { select: { user_id: true, email: true, user_profiles: { select: { first_name: true, last_name: true } } } },
+      tutor_profiles: { select: { user_id: true, tutor_profile_id: true, users: { select: { user_id: true, email: true, user_profiles: { select: { first_name: true, last_name: true } } } } } },
+      subjects: { select: { subject_name: true } },
+    },
+  })
+
+  if (!request) {
+    throw ApiError.notFound('Session request not found')
+  }
+
+  // Verify user is the student of THIS session (not role-based)
+  if (request.student_id !== userId) {
+    throw ApiError.forbidden('Only the student can cancel this session')
+  }
+
+  // Idempotency: if already cancelled, return current state
+  if (request.status === 'Cancelled') {
+    return res.json({
+      session: convertRequestToSession(request, userId),
+      message: 'Session is already cancelled',
+    })
+  }
+
+  // Validate status: only Pending or Accepted can be cancelled
+  if (!['Pending', 'Accepted'].includes(request.status)) {
+    throw ApiError.badRequest(`Cannot cancel a ${request.status.toLowerCase()} session`)
+  }
+
+  // For Accepted sessions, check if start time has passed
+  if (request.status === 'Accepted') {
+    const sessionDate = request.preferred_date.toISOString().split('T')[0] // YYYY-MM-DD
+    const sessionTime = request.preferred_start_time.toTimeString().slice(0, 5) // HH:MM
+    const sessionStart = new Date(`${sessionDate}T${sessionTime}Z`) // Treat as UTC
+    const now = new Date()
+    if (now >= sessionStart) {
+      throw ApiError.badRequest('This session has already started. Ask your tutor to mark it as done.')
+    }
+  }
+
+  // Validate reason: strip HTML, trim, check length
+  const sanitizedReason = reason.trim().replace(/<[^>]*>/g, '')
+  if (sanitizedReason.length < 1 || sanitizedReason.length > 300) {
+    throw ApiError.badRequest('Reason must be 1-300 characters after trimming')
+  }
+
+  // Use transaction for atomicity
+  const result = await prisma.$transaction(async (tx) => {
+    // Update request status
+    const updatedRequest = await tx.tutoring_requests.update({
+      where: { request_id: parseInt(id, 10) },
+      data: {
+        status: 'Cancelled',
+        cancelled_at: new Date(),
+        cancelled_by: userId,
+        cancellation_reason: sanitizedReason,
+        rejection_reason: sanitizedReason, // Also store in rejection_reason for backward compatibility
+      },
+      include: {
+        users: { select: { user_id: true, email: true, user_profiles: { select: { first_name: true, last_name: true } } } },
+        tutor_profiles: { select: { user_id: true, tutor_profile_id: true, users: { select: { user_id: true, email: true, user_profiles: { select: { first_name: true, last_name: true } } } } } },
+        subjects: { select: { subject_name: true } },
+      },
+    })
+
+    // Create request_status_history row
+    await tx.request_status_history.create({
+      data: {
+        request_id: request.request_id,
+        old_status: request.status,
+        new_status: 'Cancelled',
+        changed_by: userId,
+        reason: sanitizedReason,
+      },
+    })
+
+    // Create notification for tutor
+    const tutorUserId = request.tutor_profiles?.user_id
+    const studentName = request.users?.user_profiles
+      ? `${request.users.user_profiles.first_name} ${request.users.user_profiles.last_name}`.trim()
+      : 'A student'
+    const subjectName = request.subjects?.subject_name || 'a session'
+    // Format date/time for notification
+    const sessionDate = request.preferred_date.toISOString().split('T')[0]
+    const sessionTime = request.preferred_start_time.toTimeString().slice(0, 5)
+    const formattedDateTime = `${sessionDate} ${sessionTime}`
+
+    let notificationTitle: string
+    let notificationBody: string
+
+    if (request.status === 'Pending') {
+      notificationTitle = 'Request Withdrawn'
+      notificationBody = `${studentName} withdrew their request for ${subjectName} on ${formattedDateTime}. Reason: ${sanitizedReason}`
+    } else {
+      notificationTitle = 'Session Cancelled'
+      notificationBody = `${studentName} cancelled the session ${subjectName} on ${formattedDateTime}. Reason: ${sanitizedReason}`
+    }
+
+    if (tutorUserId) {
+      await tx.notifications.create({
+        data: {
+          user_id: tutorUserId,
+          notification_type: 'Request',
+          title: notificationTitle,
+          body: notificationBody,
+          request_id: request.request_id,
+        },
+      })
+    }
+
+    return updatedRequest
+  })
+
+  res.json({
+    session: convertRequestToSession(result, userId),
+    message: request.status === 'Pending' ? 'Request withdrawn successfully' : 'Session cancelled successfully',
+  })
+}))
+
+/**
  * DELETE /api/sessions/:id
  * Cancel/delete a session request (only if PENDING)
  */

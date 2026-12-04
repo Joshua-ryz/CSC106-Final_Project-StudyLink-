@@ -52,7 +52,6 @@ function DescriptionText({ text, label, emptyText }: { text: string; label: stri
 
   useEffect(() => {
     if (textRef.current) {
-      // Check if text overflows 3 lines (approximately 60px for 3 lines at 20px line height)
       const lineHeight = 20
       const maxHeight = lineHeight * 3
       setIsLong(textRef.current.scrollHeight > maxHeight)
@@ -100,6 +99,220 @@ function DescriptionText({ text, label, emptyText }: { text: string; label: stri
         )}
       </div>
     </div>
+  )
+}
+
+// Request Card Component - separated to avoid hooks in .map()
+interface RequestCardProps {
+  request: TutorRequest
+  statusConfig: ReturnType<typeof getStatusConfig>
+  onAccept: (id: string) => void
+  onDecline: (id: string) => void
+}
+
+function RequestCard({ request, statusConfig, onAccept, onDecline }: RequestCardProps) {
+  const isPending = request.status === 'PENDING'
+  const isAccepted = request.status === 'ACCEPTED'
+  const isDeclined = request.status === 'DECLINED'
+  const isCancelled = request.status === 'CANCELLED'
+  const isCompleted = request.status === 'COMPLETED'
+
+  // Determine if there's expandable content
+  const hasExpandableContent = request.topic || request.notes ||
+    isAccepted || isDeclined || isCancelled || isCompleted
+
+  // Default open state: pending requests open, others closed
+  const [isExpanded, setIsExpanded] = useState(isPending)
+
+  return (
+    <Card key={request.id} className="overflow-hidden">
+      <CardContent className="p-0">
+        {/* Card Header - always visible */}
+        <div className="p-3 sm:p-4">
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
+            {/* Student Info */}
+            <div className="flex items-start gap-3 flex-1 min-w-0">
+              <div className="w-11 h-11 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center flex-shrink-0">
+                <User className="w-5 h-5 text-sl-accent-primary" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-semibold text-sl-text-primary truncate flex-1 min-w-0">{request.student.fullName}</h3>
+                  <Badge variant={statusConfig.variant} className="flex-shrink-0 whitespace-nowrap">
+                    {statusConfig.icon}
+                    {statusConfig.label}
+                  </Badge>
+                </div>
+                <p className="text-sm text-sl-text-muted mt-1 truncate">{request.student.email}</p>
+                <div className="flex flex-wrap items-center gap-2 mt-2 text-sm text-sl-text-secondary">
+                  <span className="flex items-center gap-1">
+                    <BookOpen className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span className="truncate max-w-[200px]">{request.subject}</span>
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5 flex-shrink-0" />
+                    {formatDate(request.scheduledAt)}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5 flex-shrink-0" />
+                    {formatTime(request.scheduledAt)} • {request.duration}min
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Right side: Expand trigger (top right) or Pending Actions */}
+            <div className="flex-shrink-0 w-full sm:w-auto flex sm:items-center justify-end gap-2">
+              {/* Pending Actions - always visible, not in expandable section */}
+              {isPending && (
+                <div className="w-full sm:w-auto flex flex-col sm:flex-row gap-2 sm:ml-4">
+                  <Button
+                    variant="primary"
+                    onClick={(e) => { e.stopPropagation(); onAccept(request.id); }}
+                    className="w-full sm:flex-1 flex items-center justify-center gap-1.5 min-h-[44px]"
+                  >
+                    <CheckCircle className="w-4 h-4" />
+                    <span className="hidden sm:inline">Accept</span>
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    className="w-full sm:flex-1 flex items-center justify-center gap-1.5 bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30 min-h-[44px]"
+                    onClick={(e) => { e.stopPropagation(); onDecline(request.id); }}
+                  >
+                    <XCircle className="w-4 h-4" />
+                    <span className="hidden sm:inline">Decline</span>
+                  </Button>
+                </div>
+              )}
+
+              {/* Expand Trigger - only show if there's expandable content and not pending */}
+              {hasExpandableContent && !isPending && (
+                <button
+                  type="button"
+                  onClick={() => setIsExpanded(!isExpanded)}
+                  className="flex-shrink-0 p-2 rounded-lg text-sl-text-muted hover:text-sl-text-secondary hover:bg-sl-bg-secondary transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
+                  aria-expanded={isExpanded}
+                  aria-controls={`request-details-${request.id}`}
+                  aria-label={isExpanded ? 'Collapse details' : 'Expand details'}
+                >
+                  <ChevronDown
+                    className={cn(
+                      'w-5 h-5 transition-transform duration-200',
+                      isExpanded && 'rotate-180'
+                    )}
+                  />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Expandable Details Section */}
+        {hasExpandableContent && (
+          <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
+            <CollapsibleContent className="overflow-hidden transition-all duration-300 ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0">
+              <div className="px-3 sm:px-4 pb-3 sm:pb-4 border-t border-sl-border">
+                <div className="space-y-4">
+                  {/* Topic */}
+                  {request.topic && (
+                    <div className="pt-2">
+                      <p className="text-xs font-medium text-sl-text-muted uppercase tracking-wide mb-1">Topic</p>
+                      <p className="text-sl-text-primary break-words whitespace-pre-wrap">{request.topic}</p>
+                    </div>
+                  )}
+
+                  {/* Description / Student Message */}
+                  {(request.notes !== null && request.notes !== undefined) && (
+                    <DescriptionText
+                      text={request.notes || ''}
+                      label="Description"
+                      emptyText="No description provided"
+                    />
+                  )}
+
+                  {/* Status-specific content */}
+                  {isAccepted && (
+                    <div className="pt-2 border-t border-sl-border">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
+                        <div className="flex items-center gap-2 text-sm text-sl-text-secondary">
+                          <Calendar className="w-4 h-4 flex-shrink-0 text-sl-text-muted" />
+                          <span>{formatDateTime(request.scheduledAt)}</span>
+                        </div>
+                      </div>
+                      <Button
+                        variant="primary"
+                        className="w-full sm:w-auto min-h-[44px]"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <MessageSquare className="w-4 h-4 mr-2" />
+                        Join Session
+                      </Button>
+                    </div>
+                  )}
+
+                  {isCompleted && (
+                    <div className="pt-2 border-t border-sl-border">
+                      <div className="flex items-center gap-2 text-sm text-sl-text-secondary">
+                        <CheckCircle className="w-4 h-4 text-sl-success flex-shrink-0" />
+                        <span>Session completed</span>
+                        {request.completedAt && (
+                          <>
+                            <span className="text-sl-border">·</span>
+                            <span>{formatDateTime(request.completedAt)}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {isDeclined && (
+                    <div className="pt-2 border-t border-sl-border">
+                      <div className="flex items-center gap-2 text-sm text-sl-text-secondary">
+                        <XCircle className="w-4 h-4 text-sl-error flex-shrink-0" />
+                        <span>Request declined</span>
+                        {request.respondedAt && (
+                          <>
+                            <span className="text-sl-border">·</span>
+                            <span>{formatDateTime(request.respondedAt)}</span>
+                          </>
+                        )}
+                      </div>
+                      {request.rejectionReason && (
+                        <div className="mt-2 p-3 bg-sl-error/5 border border-sl-error/20 rounded-xl">
+                          <p className="text-xs font-medium text-sl-error mb-1">Reason</p>
+                          <p className="text-sl-text-primary text-sm break-words">{request.rejectionReason}</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {isCancelled && (
+                    <div className="pt-2 border-t border-sl-border">
+                      <div className="flex items-center gap-2 text-sm text-sl-text-secondary">
+                        <AlertCircle className="w-4 h-4 text-sl-warning flex-shrink-0" />
+                        <span>Request cancelled</span>
+                        {request.cancelledAt && (
+                          <>
+                            <span className="text-sl-border">·</span>
+                            <span>{formatDateTime(request.cancelledAt)}</span>
+                          </>
+                        )}
+                      </div>
+                      {request.cancellationReason && (
+                        <div className="mt-2 p-3 bg-sl-warning/5 border border-sl-warning/20 rounded-xl">
+                          <p className="text-xs font-medium text-sl-warning mb-1">Reason</p>
+                          <p className="text-sl-text-primary text-sm break-words">{request.cancellationReason}</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 
@@ -442,208 +655,14 @@ export function TutorRequests() {
           <div className="space-y-3 px-1">
             {requests.map((request) => {
               const statusConfig = getStatusConfig(request.status)
-              const isPending = request.status === 'PENDING'
-              const isAccepted = request.status === 'ACCEPTED'
-              const isDeclined = request.status === 'DECLINED'
-              const isCancelled = request.status === 'CANCELLED'
-              const isCompleted = request.status === 'COMPLETED'
-
-              // Determine if there's expandable content
-              const hasExpandableContent = request.topic || request.notes ||
-                isAccepted || isDeclined || isCancelled || isCompleted
-
-              // Default open state: pending requests open, others closed
-              const [isExpanded, setIsExpanded] = useState(isPending)
-
               return (
-                <Card key={request.id} className="overflow-hidden">
-                  <CardContent className="p-0">
-                    {/* Card Header - always visible */}
-                    <div className="p-3 sm:p-4">
-                      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
-                        {/* Student Info */}
-                        <div className="flex items-start gap-3 flex-1 min-w-0">
-                          <div className="w-11 h-11 rounded-xl bg-sl-accent-primary/20 flex items-center justify-center flex-shrink-0">
-                            <User className="w-5 h-5 text-sl-accent-primary" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <h3 className="font-semibold text-sl-text-primary truncate flex-1 min-w-0">{request.student.fullName}</h3>
-                              <Badge variant={statusConfig.variant} className="flex-shrink-0 whitespace-nowrap">
-                                {statusConfig.icon}
-                                {statusConfig.label}
-                              </Badge>
-                            </div>
-                            <p className="text-sm text-sl-text-muted mt-1 truncate">{request.student.email}</p>
-                            <div className="flex flex-wrap items-center gap-2 mt-2 text-sm text-sl-text-secondary">
-                              <span className="flex items-center gap-1">
-                                <BookOpen className="w-3.5 h-3.5 flex-shrink-0" />
-                                <span className="truncate max-w-[200px]">{request.subject}</span>
-                              </span>
-                              <span className="flex items-center gap-1">
-                                <Calendar className="w-3.5 h-3.5 flex-shrink-0" />
-                                {formatDate(request.scheduledAt)}
-                              </span>
-                              <span className="flex items-center gap-1">
-                                <Clock className="w-3.5 h-3.5 flex-shrink-0" />
-                                {formatTime(request.scheduledAt)} • {request.duration}min
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Right side: Expand trigger (top right) or Pending Actions */}
-                        <div className="flex-shrink-0 w-full sm:w-auto flex sm:items-center justify-end gap-2">
-                          {/* Pending Actions - always visible, not in expandable section */}
-                          {isPending && (
-                            <div className="w-full sm:w-auto flex flex-col sm:flex-row gap-2 sm:ml-4">
-                              <Button
-                                variant="primary"
-                                onClick={(e) => { e.stopPropagation(); handleAccept(request.id); }}
-                                className="w-full sm:flex-1 flex items-center justify-center gap-1.5 min-h-[44px]"
-                              >
-                                <CheckCircle className="w-4 h-4" />
-                                <span className="hidden sm:inline">Accept</span>
-                              </Button>
-                              <Button
-                                variant="secondary"
-                                className="w-full sm:flex-1 flex items-center justify-center gap-1.5 bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30 min-h-[44px]"
-                                onClick={(e) => { e.stopPropagation(); handleDecline(request.id); }}
-                              >
-                                <XCircle className="w-4 h-4" />
-                                <span className="hidden sm:inline">Decline</span>
-                              </Button>
-                            </div>
-                          )}
-
-                          {/* Expand Trigger - only show if there's expandable content and not pending */}
-                          {hasExpandableContent && !isPending && (
-                            <button
-                              type="button"
-                              onClick={() => setIsExpanded(!isExpanded)}
-                              className="flex-shrink-0 p-2 rounded-lg text-sl-text-muted hover:text-sl-text-secondary hover:bg-sl-bg-secondary transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
-                              aria-expanded={isExpanded}
-                              aria-controls={`request-details-${request.id}`}
-                              aria-label={isExpanded ? 'Collapse details' : 'Expand details'}
-                            >
-                              <ChevronDown
-                                className={cn(
-                                  'w-5 h-5 transition-transform duration-200',
-                                  isExpanded && 'rotate-180'
-                                )}
-                              />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Expandable Details Section */}
-                    {hasExpandableContent && (
-                      <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
-                        <CollapsibleContent className="overflow-hidden transition-all duration-300 ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0">
-                          <div className="px-3 sm:px-4 pb-3 sm:pb-4 border-t border-sl-border">
-                            <div className="space-y-4">
-                              {/* Topic */}
-                              {request.topic && (
-                                <div className="pt-2">
-                                  <p className="text-xs font-medium text-sl-text-muted uppercase tracking-wide mb-1">Topic</p>
-                                  <p className="text-sl-text-primary break-words whitespace-pre-wrap">{request.topic}</p>
-                                </div>
-                              )}
-
-                              {/* Description / Student Message */}
-                              {(request.notes !== null && request.notes !== undefined) && (
-                                <DescriptionText
-                                  text={request.notes || ''}
-                                  label="Description"
-                                  emptyText="No description provided"
-                                />
-                              )}
-
-                              {/* Status-specific content */}
-                              {isAccepted && (
-                                <div className="pt-2 border-t border-sl-border">
-                                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
-                                    <div className="flex items-center gap-2 text-sm text-sl-text-secondary">
-                                      <Calendar className="w-4 h-4 flex-shrink-0 text-sl-text-muted" />
-                                      <span>{formatDateTime(request.scheduledAt)}</span>
-                                    </div>
-                                  </div>
-                                  <Button
-                                    variant="primary"
-                                    className="w-full sm:w-auto min-h-[44px]"
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    <MessageSquare className="w-4 h-4 mr-2" />
-                                    Join Session
-                                  </Button>
-                                </div>
-                              )}
-
-                              {isCompleted && (
-                                <div className="pt-2 border-t border-sl-border">
-                                  <div className="flex items-center gap-2 text-sm text-sl-text-secondary">
-                                    <CheckCircle className="w-4 h-4 text-sl-success flex-shrink-0" />
-                                    <span>Session completed</span>
-                                    {request.completedAt && (
-                                      <>
-                                        <span className="text-sl-border">·</span>
-                                        <span>{formatDateTime(request.completedAt)}</span>
-                                      </>
-                                    )}
-                                  </div>
-                                </div>
-                              )}
-
-                              {isDeclined && (
-                                <div className="pt-2 border-t border-sl-border">
-                                  <div className="flex items-center gap-2 text-sm text-sl-text-secondary">
-                                    <XCircle className="w-4 h-4 text-sl-error flex-shrink-0" />
-                                    <span>Request declined</span>
-                                    {request.respondedAt && (
-                                      <>
-                                        <span className="text-sl-border">·</span>
-                                        <span>{formatDateTime(request.respondedAt)}</span>
-                                      </>
-                                    )}
-                                  </div>
-                                  {request.rejectionReason && (
-                                    <div className="mt-2 p-3 bg-sl-error/5 border border-sl-error/20 rounded-xl">
-                                      <p className="text-xs font-medium text-sl-error mb-1">Reason</p>
-                                      <p className="text-sl-text-primary text-sm break-words">{request.rejectionReason}</p>
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-
-                              {isCancelled && (
-                                <div className="pt-2 border-t border-sl-border">
-                                  <div className="flex items-center gap-2 text-sm text-sl-text-secondary">
-                                    <AlertCircle className="w-4 h-4 text-sl-warning flex-shrink-0" />
-                                    <span>Request cancelled</span>
-                                    {request.cancelledAt && (
-                                      <>
-                                        <span className="text-sl-border">·</span>
-                                        <span>{formatDateTime(request.cancelledAt)}</span>
-                                      </>
-                                    )}
-                                  </div>
-                                  {request.cancellationReason && (
-                                    <div className="mt-2 p-3 bg-sl-warning/5 border border-sl-warning/20 rounded-xl">
-                                      <p className="text-xs font-medium text-sl-warning mb-1">Reason</p>
-                                      <p className="text-sl-text-primary text-sm break-words">{request.cancellationReason}</p>
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </CollapsibleContent>
-                      </Collapsible>
-                    )}
-                  </CardContent>
-                </Card>
+                <RequestCard
+                  key={request.id}
+                  request={request}
+                  statusConfig={statusConfig}
+                  onAccept={handleAccept}
+                  onDecline={handleDecline}
+                />
               )
             })}
           </div>

@@ -47,6 +47,7 @@ export function Topbar() {
 
   const userMenuRef = useRef<HTMLDivElement>(null)
   const notificationsRef = useRef<HTMLDivElement>(null)
+  const notificationsDropdownRef = useRef<HTMLDivElement>(null)
 
   // Close dropdowns when clicking outside
   useEffect(() => {
@@ -54,7 +55,11 @@ export function Topbar() {
       if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
         setShowUserMenu(false)
       }
-      if (notificationsRef.current && !notificationsRef.current.contains(event.target as Node)) {
+      // Check both the bell button and the dropdown itself for click-outside
+      const clickedOutsideNotifications =
+        notificationsRef.current && !notificationsRef.current.contains(event.target as Node) &&
+        notificationsDropdownRef.current && !notificationsDropdownRef.current.contains(event.target as Node)
+      if (clickedOutsideNotifications) {
         setShowNotifications(false)
       }
     }
@@ -207,89 +212,6 @@ export function Topbar() {
                 </span>
               )}
             </button>
-
-            {showNotifications && (
-              <div className="absolute right-0 mt-2 w-full max-w-[calc(100vw-1rem)] max-w-sm bg-sl-bg-card border border-sl-border rounded-xl shadow-card overflow-hidden animate-in slide-down">
-                <div className="p-4 border-b border-sl-border flex items-center justify-between">
-                  <h3 className="font-semibold text-sl-text-primary">Notifications</h3>
-                  {unreadCount > 0 && (
-                    <button
-                      onClick={handleMarkAllRead}
-                      className="text-sm text-sl-accent-primary hover:underline disabled:opacity-50"
-                      disabled={isLoadingNotifications}
-                    >
-                      Mark all read
-                    </button>
-                  )}
-                </div>
-
-                {isLoadingNotifications ? (
-                  <div className="p-8 text-center text-sl-text-secondary">
-                    <div className="animate-spin rounded-full h-6 w-6 border-2 border-sl-accent-primary border-t-transparent mx-auto" />
-                    <p className="mt-2 text-sm">Loading notifications...</p>
-                  </div>
-                ) : notifications.length === 0 ? (
-                  <div className="p-8 text-center text-sl-text-secondary">
-                    <Bell className="w-10 h-10 mx-auto opacity-50" />
-                    <p className="mt-2 text-sm">No notifications yet</p>
-                  </div>
-                ) : (
-                  <div className="max-h-96 overflow-y-auto">
-                    {notifications.map((notification) => (
-                      <button
-                        key={notification.id}
-                        onClick={() => handleNotificationClick(notification)}
-                        className={cn(
-                          'w-full p-4 text-left hover:bg-sl-bg-secondary transition-colors border-b border-sl-border/50 last:border-0',
-                          !notification.isRead && 'bg-sl-accent-primary/5'
-                        )}
-                      >
-                        <div className="flex items-start gap-3">
-                          <span className="text-lg flex-shrink-0 mt-0.5" role="img" aria-label={getNotificationIcon(notification.type)}>
-                            {getNotificationIcon(notification.type)}
-                          </span>
-                          <div className="flex-1 min-w-0">
-                            <p className={cn(
-                              'font-medium text-sl-text-primary break-words whitespace-normal',
-                              !notification.isRead && 'font-semibold'
-                            )}>
-                              {notification.title}
-                            </p>
-                            <p className="text-sm text-sl-text-secondary mt-1 break-words whitespace-normal">
-                              {notification.body}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-2 mt-2 text-xs text-sl-text-muted">
-                              <span>{formatRelativeTime(notification.createdAt)}</span>
-                              {notification.requestId && (
-                                <>
-                                  <span className="text-sl-border">·</span>
-                                  <span>Requested: {new Date(notification.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                          {!notification.isRead && (
-                            <div className="flex-shrink-0 ml-2">
-                              <Check className="w-4 h-4 text-sl-accent-primary" aria-label="Unread" />
-                            </div>
-                          )}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                <div className="p-3 border-t border-sl-border">
-                  <Link
-                    to="/notifications"
-                    className="block text-center text-sm text-sl-accent-primary hover:underline"
-                    onClick={() => setShowNotifications(false)}
-                  >
-                    View all notifications
-                  </Link>
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Theme Toggle */}
@@ -367,6 +289,106 @@ export function Topbar() {
           </div>
         </div>
       </div>
+
+      {/* Notification Dropdown - positioned at header level for proper viewport-relative sizing */}
+      {showNotifications && (
+        <div
+          ref={notificationsDropdownRef}
+          className={cn(
+            'animate-in slide-down-from-top-2 z-50',
+            // Mobile: fixed, full viewport width with margins
+            'fixed left-3 right-3 top-16 lg:absolute lg:left-auto lg:right-0 lg:top-full lg:mt-2',
+            // Desktop: fixed width, right-aligned
+            'w-full lg:w-[380px] max-w-[380px]',
+            // Max height: viewport minus header (64px) and margins
+            'max-h-[calc(100vh-5.5rem)] lg:max-h-96',
+            'bg-sl-bg-card border border-sl-border rounded-xl shadow-card overflow-hidden'
+          )}
+          role="dialog"
+          aria-label="Notifications"
+        >
+          <div className="p-4 border-b border-sl-border flex items-center justify-between flex-shrink-0">
+            <h3 className="font-semibold text-sl-text-primary whitespace-nowrap truncate">Notifications</h3>
+            {unreadCount > 0 && (
+              <button
+                onClick={handleMarkAllRead}
+                className="text-sm text-sl-accent-primary hover:underline disabled:opacity-50 flex-shrink-0 whitespace-nowrap"
+                disabled={isLoadingNotifications}
+              >
+                Mark all read
+              </button>
+            )}
+          </div>
+
+          <div className="overflow-y-auto flex-1 min-h-0">
+            {isLoadingNotifications ? (
+              <div className="p-8 text-center text-sl-text-secondary">
+                <div className="animate-spin rounded-full h-6 w-6 border-2 border-sl-accent-primary border-t-transparent mx-auto" />
+                <p className="mt-2 text-sm">Loading notifications...</p>
+              </div>
+            ) : notifications.length === 0 ? (
+              <div className="p-8 text-center text-sl-text-secondary">
+                <Bell className="w-10 h-10 mx-auto opacity-50" />
+                <p className="mt-2 text-sm">No notifications yet</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-sl-border/50">
+                {notifications.map((notification) => (
+                  <button
+                    key={notification.id}
+                    onClick={() => handleNotificationClick(notification)}
+                    className={cn(
+                      'w-full p-4 text-left hover:bg-sl-bg-secondary transition-colors',
+                      !notification.isRead && 'bg-sl-accent-primary/5'
+                    )}
+                  >
+                    <div className="flex items-start gap-3">
+                      <span className="text-lg flex-shrink-0 mt-0.5" role="img" aria-label={getNotificationIcon(notification.type)}>
+                        {getNotificationIcon(notification.type)}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <p className={cn(
+                          'font-medium text-sl-text-primary break-words whitespace-normal',
+                          !notification.isRead && 'font-semibold'
+                        )}>
+                          {notification.title}
+                        </p>
+                        <p className="text-sm text-sl-text-secondary mt-1 break-words whitespace-normal">
+                          {notification.body}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 mt-2 text-xs text-sl-text-muted">
+                          <span>{formatRelativeTime(notification.createdAt)}</span>
+                          {notification.requestId && (
+                            <>
+                              <span className="text-sl-border">·</span>
+                              <span>Requested: {new Date(notification.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      {!notification.isRead && (
+                        <div className="flex-shrink-0 ml-2">
+                          <Check className="w-4 h-4 text-sl-accent-primary" aria-label="Unread" />
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="p-3 border-t border-sl-border flex-shrink-0">
+            <Link
+              to="/notifications"
+              className="block text-center text-sm text-sl-accent-primary hover:underline whitespace-nowrap"
+              onClick={() => setShowNotifications(false)}
+            >
+              View all notifications
+            </Link>
+          </div>
+        </div>
+      )}
     </header>
   )
 }

@@ -272,31 +272,31 @@ export function CancellationBottomSheet({ request, requestType, isOpen, onClose,
                 <label
                   key={reason}
                   className={cn(
-                    'w-full px-4 py-3 text-left rounded-xl border transition-all duration-150 cursor-pointer',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary',
+                    'relative w-full px-4 py-3 text-left rounded-xl border transition-all duration-150 cursor-pointer',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card',
                     selectedReason === reason
                       ? 'border-sl-accent-primary bg-sl-accent-primary/5 text-sl-text-primary'
-                      : 'border-sl-border bg-sl-bg-input text-sl-text-primary hover:border-sl-accent-primary/50 hover:bg-sl-accent-primary/5'
+                      : 'border-sl-border bg-sl-bg-input text-sl-text-primary hover:border-sl-accent-primary/50 hover:bg-sl-accent-primary/5 active:bg-sl-accent-primary/10'
                   )}
                 >
                   <input
                     type="radio"
                     value={reason}
                     {...register('reason')}
-                    className="sr-only"
+                    className="sr-only absolute -translate-y-1/2 top-1/2 left-0 h-5 w-5 opacity-0 pointer-events-none"
                     aria-checked={selectedReason === reason}
                     disabled={isSubmitting || submitSuccess || isSessionStarted}
                   />
                   <div className="flex items-center gap-3">
                     <div className={cn(
-                      'w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors',
+                      'w-5 h-5 shrink-0 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors',
                       selectedReason === reason
                         ? 'border-sl-accent-primary bg-sl-accent-primary'
                         : 'border-sl-border'
                     )}>
-                      {selectedReason === reason && <CheckCircle className="w-3 h-3 text-white" />}
+                      {selectedReason === reason && <CheckCircle className="w-3 h-3 text-white shrink-0" />}
                     </div>
-                    <span className="text-sm">{reason}</span>
+                    <span className="text-sm leading-relaxed">{reason}</span>
                   </div>
                 </label>
               ))}

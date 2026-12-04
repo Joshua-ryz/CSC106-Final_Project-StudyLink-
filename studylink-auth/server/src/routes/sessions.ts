@@ -429,16 +429,32 @@ router.post('/', authenticate, authorize('seeker', 'both'), validateBody(createS
     },
   })
 
-  // Create notification for tutor
-  await prisma.notifications.create({
-    data: {
+  // Create notification for tutor (with deduplication check)
+  const studentProfile = request.users?.user_profiles
+  const studentName = studentProfile ? `${studentProfile.first_name} ${studentProfile.last_name}`.trim() : 'A student'
+  const topicPart = topic ? ` – ${topic}` : ''
+
+  // Check if notification already exists for this request to this tutor
+  const existingNotification = await prisma.notifications.findFirst({
+    where: {
       user_id: tutorProfile.user_id,
+      request_id: request.request_id,
       notification_type: 'Request',
       title: 'New Session Request',
-      body: `You have a new session request for ${subject}`,
-      request_id: request.request_id,
     },
   })
+
+  if (!existingNotification) {
+    await prisma.notifications.create({
+      data: {
+        user_id: tutorProfile.user_id,
+        notification_type: 'Request',
+        title: 'New Session Request',
+        body: `${studentName} requested a session on ${subject}${topicPart}`,
+        request_id: request.request_id,
+      },
+    })
+  }
 
   res.status(201).json({
     session: convertRequestToSession(request, userId),
@@ -532,53 +548,68 @@ router.patch('/:id', authenticate, validateParams(sessionParamsSchema), validate
       updateData.cancelled_at = new Date()
     }
 
+    // Helper: create notification with deduplication
+    async function createNotificationIfNotExists(
+      userId: number,
+      type: 'Request' | 'Message' | 'Review' | 'Report' | 'System',
+      title: string,
+      body: string,
+      requestId: number
+    ) {
+      const existing = await prisma.notifications.findFirst({
+        where: { user_id: userId, request_id: requestId, notification_type: type, title },
+      })
+      if (!existing) {
+        await prisma.notifications.create({
+          data: { user_id: userId, notification_type: type, title, body, request_id: requestId },
+        })
+      }
+    }
+
+    // Build subject+topic string
+    const subjectName = request.subjects?.subject_name || 'a session'
+    const topicName = request.topic || ''
+    const subjectWithTopic = topicName ? `${subjectName} – ${topicName}` : subjectName
+
     // Create notification for student
     if (data.status === 'Accepted') {
-      await prisma.notifications.create({
-        data: {
-          user_id: request.student_id,
-          notification_type: 'Request',
-          title: 'Request Accepted',
-          body: `Your session request for ${request.subjects?.subject_name} has been accepted`,
-          request_id: request.request_id,
-        },
-      })
+      await createNotificationIfNotExists(
+        request.student_id,
+        'Request',
+        'Request Accepted',
+        `Your session request for ${subjectWithTopic} has been accepted`,
+        request.request_id
+      )
     } else if (data.status === 'Rejected') {
-      await prisma.notifications.create({
-        data: {
-          user_id: request.student_id,
-          notification_type: 'Request',
-          title: 'Request Declined',
-          body: `Your session request for ${request.subjects?.subject_name} was declined`,
-          request_id: request.request_id,
-        },
-      })
+      await createNotificationIfNotExists(
+        request.student_id,
+        'Request',
+        'Request Declined',
+        `Your session request for ${subjectWithTopic} was declined${data.rejectionReason ? `: ${data.rejectionReason}` : ''}`,
+        request.request_id
+      )
     } else if (data.status === 'Cancelled') {
       const otherUserId = isStudent ? request.tutor_profiles?.user_id : request.student_id
       const cancelledBy = isStudent ? 'student' : 'tutor'
       const reason = data.rejectionReason ? ` Reason: ${data.rejectionReason}` : ''
       if (otherUserId) {
-        await prisma.notifications.create({
-          data: {
-            user_id: otherUserId,
-            notification_type: 'Request',
-            title: 'Request Cancelled',
-            body: `The session request for ${request.subjects?.subject_name} was cancelled by the ${cancelledBy}.${reason}`,
-            request_id: request.request_id,
-          },
-        })
+        await createNotificationIfNotExists(
+          otherUserId,
+          'Request',
+          'Request Cancelled',
+          `The session request for ${subjectWithTopic} was cancelled by the ${cancelledBy}.${reason}`,
+          request.request_id
+        )
       }
     } else if (data.status === 'Completed') {
       // Notify student that tutor marked session as completed
-      await prisma.notifications.create({
-        data: {
-          user_id: request.student_id,
-          notification_type: 'Request',
-          title: 'Session Completed',
-          body: `Your session for ${request.subjects?.subject_name} has been marked as completed by the tutor. You can now leave a review.`,
-          request_id: request.request_id,
-        },
-      })
+      await createNotificationIfNotExists(
+        request.student_id,
+        'Request',
+        'Session Completed',
+        `Your session for ${subjectWithTopic} has been marked as completed by the tutor. You can now leave a review.`,
+        request.request_id
+      )
     }
 
     // Create request_status_history row for status changes
@@ -794,17 +825,32 @@ router.post('/:id/rate', authenticate, authorize('seeker', 'both'), validatePara
     // Get tutor user_id from tutor_profile
     const tutorUserId = request.tutor_profiles?.user_id
 
-    // Create notification for tutor
+    // Create notification for tutor (with deduplication check)
+    const subjectName = request.subjects?.subject_name || 'your session'
+    const topicName = request.topic || ''
+    const subjectWithTopic = topicName ? `${subjectName} – ${topicName}` : subjectName
+
     if (tutorUserId) {
-      await tx.notifications.create({
-        data: {
+      const existingReviewNotification = await tx.notifications.findFirst({
+        where: {
           user_id: tutorUserId,
+          request_id: request.request_id,
           notification_type: 'Review',
           title: 'New Review Received',
-          body: `You received a ${score}-star review for ${request.subjects?.subject_name || 'your session'}`,
-          request_id: request.request_id,
         },
       })
+
+      if (!existingReviewNotification) {
+        await tx.notifications.create({
+          data: {
+            user_id: tutorUserId,
+            notification_type: 'Review',
+            title: 'New Review Received',
+            body: `You received a ${score}-star review for ${subjectWithTopic}`,
+            request_id: request.request_id,
+          },
+        })
+      }
     }
 
     return review
@@ -914,12 +960,14 @@ router.post('/:id/cancel', authenticate, authorize('seeker', 'both'), validatePa
       },
     })
 
-    // Create notification for tutor
+    // Create notification for tutor (with deduplication check)
     const tutorUserId = request.tutor_profiles?.user_id
     const studentName = request.users?.user_profiles
       ? `${request.users.user_profiles.first_name} ${request.users.user_profiles.last_name}`.trim()
       : 'A student'
     const subjectName = request.subjects?.subject_name || 'a session'
+    const topicName = request.topic || ''
+    const subjectWithTopic = topicName ? `${subjectName} – ${topicName}` : subjectName
     // Format date/time for notification
     const sessionDate = request.preferred_date.toISOString().split('T')[0]
     const sessionTime = request.preferred_start_time.toTimeString().slice(0, 5)
@@ -930,22 +978,33 @@ router.post('/:id/cancel', authenticate, authorize('seeker', 'both'), validatePa
 
     if (request.status === 'Pending') {
       notificationTitle = 'Request Withdrawn'
-      notificationBody = `${studentName} withdrew their request for ${subjectName} on ${formattedDateTime}. Reason: ${sanitizedReason}`
+      notificationBody = `${studentName} withdrew their request for ${subjectWithTopic} on ${formattedDateTime}. Reason: ${sanitizedReason}`
     } else {
       notificationTitle = 'Session Cancelled'
-      notificationBody = `${studentName} cancelled the session ${subjectName} on ${formattedDateTime}. Reason: ${sanitizedReason}`
+      notificationBody = `${studentName} cancelled the session ${subjectWithTopic} on ${formattedDateTime}. Reason: ${sanitizedReason}`
     }
 
     if (tutorUserId) {
-      await tx.notifications.create({
-        data: {
+      const existingNotification = await tx.notifications.findFirst({
+        where: {
           user_id: tutorUserId,
+          request_id: request.request_id,
           notification_type: 'Request',
           title: notificationTitle,
-          body: notificationBody,
-          request_id: request.request_id,
         },
       })
+
+      if (!existingNotification) {
+        await tx.notifications.create({
+          data: {
+            user_id: tutorUserId,
+            notification_type: 'Request',
+            title: notificationTitle,
+            body: notificationBody,
+            request_id: request.request_id,
+          },
+        })
+      }
     }
 
     return updatedRequest

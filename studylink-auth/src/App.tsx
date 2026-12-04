@@ -21,6 +21,7 @@ import { Profile } from '@/pages/Profile'
 import { Settings } from '@/pages/Settings'
 import { Messages } from '@/pages/Messages'
 import { TutorProfile } from '@/pages/TutorProfile'
+import { Notifications } from '@/pages/Notifications'
 
 function App() {
   return (
@@ -41,6 +42,7 @@ function App() {
             <Route path="/messages" element={<Messages />} />
             <Route path="/messages/:conversationId" element={<Messages />} />
             <Route path="/my-sessions" element={<MySessions />} />
+            <Route path="/notifications" element={<Notifications />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/settings" element={<Settings />} />
           </Route>

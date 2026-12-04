@@ -209,7 +209,7 @@ export function Topbar() {
             </button>
 
             {showNotifications && (
-              <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-1rem)] bg-sl-bg-card border border-sl-border rounded-xl shadow-card overflow-hidden animate-in slide-down">
+              <div className="absolute right-0 mt-2 w-full max-w-[calc(100vw-1rem)] max-w-sm bg-sl-bg-card border border-sl-border rounded-xl shadow-card overflow-hidden animate-in slide-down">
                 <div className="p-4 border-b border-sl-border flex items-center justify-between">
                   <h3 className="font-semibold text-sl-text-primary">Notifications</h3>
                   {unreadCount > 0 && (
@@ -250,17 +250,23 @@ export function Topbar() {
                           </span>
                           <div className="flex-1 min-w-0">
                             <p className={cn(
-                              'font-medium text-sl-text-primary truncate',
+                              'font-medium text-sl-text-primary break-words whitespace-normal',
                               !notification.isRead && 'font-semibold'
                             )}>
                               {notification.title}
                             </p>
-                            <p className="text-sm text-sl-text-secondary mt-1 truncate">
+                            <p className="text-sm text-sl-text-secondary mt-1 break-words whitespace-normal">
                               {notification.body}
                             </p>
-                            <p className="text-xs text-sl-text-muted mt-2">
-                              {formatRelativeTime(notification.createdAt)}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-2 mt-2 text-xs text-sl-text-muted">
+                              <span>{formatRelativeTime(notification.createdAt)}</span>
+                              {notification.requestId && (
+                                <>
+                                  <span className="text-sl-border">·</span>
+                                  <span>Requested: {new Date(notification.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                                </>
+                              )}
+                            </div>
                           </div>
                           {!notification.isRead && (
                             <div className="flex-shrink-0 ml-2">

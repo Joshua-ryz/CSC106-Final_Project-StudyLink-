@@ -480,7 +480,7 @@ router.post('/:id/messages', authenticate, validateParams(conversationParamsSche
     data: { last_message_at: new Date() },
   })
 
-  // Create notification for the other participant
+  // Create notification for the other participant (with deduplication check)
   const otherParticipantId = conversation.participant_one === userId
     ? conversation.participant_two
     : conversation.participant_one
@@ -494,16 +494,29 @@ router.post('/:id/messages', authenticate, validateParams(conversationParamsSche
     ? `${sender.user_profiles.first_name} ${sender.user_profiles.last_name}`.trim()
     : 'Someone'
 
-  await prisma.notifications.create({
-    data: {
+  // Check for existing notification for this conversation to avoid duplicates
+  const existingMessageNotification = await prisma.notifications.findFirst({
+    where: {
       user_id: otherParticipantId,
       notification_type: 'Message',
-      title: 'New message',
-      body: `${senderName}: ${content.substring(0, 100)}${content.length > 100 ? '...' : ''}`,
       request_id: conversation.request_id ?? null,
-      is_read: false,
+      // Only deduplicate if same conversation (within last few seconds)
+      created_at: { gte: new Date(Date.now() - 5000) },
     },
   })
+
+  if (!existingMessageNotification) {
+    await prisma.notifications.create({
+      data: {
+        user_id: otherParticipantId,
+        notification_type: 'Message',
+        title: 'New message',
+        body: `${senderName}: ${content.substring(0, 100)}${content.length > 100 ? '...' : ''}`,
+        request_id: conversation.request_id ?? null,
+        is_read: false,
+      },
+    })
+  }
 
   const formatted = {
     id: String(message.message_id),

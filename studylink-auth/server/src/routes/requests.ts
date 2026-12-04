@@ -428,32 +428,47 @@ router.patch('/:id', authenticate, authorize('tutor', 'both'), validateParams(re
     },
   })
 
-  // Create notification for student
+  // Create notification for student (with deduplication check)
+  const subjectName = request.subjects?.subject_name || 'a session'
+  const topicName = request.topic || ''
+  const subjectWithTopic = topicName ? `${subjectName} – ${topicName}` : subjectName
+
   const notificationMessages: Record<string, { title: string; body: string }> = {
     Accepted: {
       title: 'Request Accepted',
-      body: `Your session request for ${request.subjects?.subject_name} has been accepted`,
+      body: `Your session request for ${subjectWithTopic} has been accepted`,
     },
     Rejected: {
       title: 'Request Declined',
-      body: `Your session request for ${request.subjects?.subject_name} was declined${rejectionReason ? `: ${rejectionReason}` : ''}`,
+      body: `Your session request for ${subjectWithTopic} was declined${rejectionReason ? `: ${rejectionReason}` : ''}`,
     },
     Cancelled: {
       title: 'Request Cancelled',
-      body: `The session request for ${request.subjects?.subject_name} was cancelled by the tutor`,
+      body: `The session request for ${subjectWithTopic} was cancelled by the tutor`,
     },
   }
 
   if (notificationMessages[status]) {
-    await prisma.notifications.create({
-      data: {
+    const existingNotification = await prisma.notifications.findFirst({
+      where: {
         user_id: request.student_id,
+        request_id: request.request_id,
         notification_type: 'Request',
         title: notificationMessages[status].title,
-        body: notificationMessages[status].body,
-        request_id: request.request_id,
       },
     })
+
+    if (!existingNotification) {
+      await prisma.notifications.create({
+        data: {
+          user_id: request.student_id,
+          notification_type: 'Request',
+          title: notificationMessages[status].title,
+          body: notificationMessages[status].body,
+          request_id: request.request_id,
+        },
+      })
+    }
   }
 
   res.json({

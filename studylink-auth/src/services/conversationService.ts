@@ -18,6 +18,7 @@ export interface ConversationParticipant {
   fullName: string
   avatar: string | null
   role: 'seeker' | 'tutor' | 'both'
+  tutorProfileId: string | null
 }
 
 export interface Conversation {

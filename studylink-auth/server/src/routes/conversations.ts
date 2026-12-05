@@ -98,6 +98,18 @@ async function formatConversation(conversation: any, currentUserId: number) {
   // Get last message
   const lastMessage = conversation.messages[0] // Already ordered by sent_at desc
 
+  // Get tutor profile ID if participant is a tutor
+  let tutorProfileId: string | null = null
+  if (otherParticipant?.is_tutor) {
+    const tutorProfile = await prisma.tutorProfile.findUnique({
+      where: { user_id: otherParticipant.user_id },
+      select: { tutor_profile_id: true },
+    })
+    if (tutorProfile) {
+      tutorProfileId = String(tutorProfile.tutor_profile_id)
+    }
+  }
+
   return {
     id: String(conversation.conversation_id),
     participant: otherParticipant ? {
@@ -108,6 +120,7 @@ async function formatConversation(conversation: any, currentUserId: number) {
       avatar: otherParticipant.user_profiles?.profile_picture || null,
       role: otherParticipant.is_tutor && otherParticipant.is_tutee ? 'both' :
             otherParticipant.is_tutor ? 'tutor' : 'seeker',
+      tutorProfileId,
     } : null,
     lastMessage: lastMessage ? {
       id: String(lastMessage.message_id),

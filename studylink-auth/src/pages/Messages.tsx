@@ -579,7 +579,12 @@ export function Messages() {
 
   const handleViewProfile = () => {
     if (selectedConversation?.participant) {
-      navigate(`/tutor/${selectedConversation.participant.id}`)
+      const participant = selectedConversation.participant
+      // If participant is a tutor (or both), use tutorProfileId for the tutor profile page
+      if ((participant.role === 'tutor' || participant.role === 'both') && participant.tutorProfileId) {
+        navigate(`/tutor/${participant.tutorProfileId}`)
+      }
+      // For seekers (tutees) without tutor profile, we don't navigate (View Profile is hidden)
     }
   }
 
@@ -677,14 +682,14 @@ export function Messages() {
 
             {/* Search */}
             <div className="p-3 sm:p-4 shrink-0 border-b border-sl-border">
-              <div className="relative">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted pointer-events-none" />
+              <div className="flex items-center gap-3 h-13 px-4 border border-sl-border rounded-xl bg-sl-bg-input focus-within:ring-2 focus-within:ring-sl-accent-primary/50 focus-within:border-sl-accent-primary transition-all duration-200">
+                <Search className="shrink-0 w-4 h-4 text-sl-text-muted" aria-hidden="true" />
                 <Input
                   type="text"
                   placeholder="Search conversations..."
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
-                  className="pl-12 pr-4 bg-sl-bg-input"
+                  className="flex-1 min-w-0 bg-transparent border-0 placeholder-sl-text-secondary/60 text-sl-text-primary focus:ring-0 focus:border-0 focus:outline-none"
                 />
               </div>
             </div>
@@ -692,24 +697,24 @@ export function Messages() {
             {/* List */}
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar">
               {isLoadingConversations ? (
-                <div className="p-8 text-center text-sl-text-secondary">
+                <div className="flex-1 flex flex-col items-center justify-center text-sl-text-secondary">
                   <Loader2 className="animate-spin w-6 h-6 mx-auto text-sl-accent-primary" />
                   <p className="mt-2 text-sm">Loading conversations...</p>
                 </div>
               ) : conversationsError ? (
-                <div className="p-8 text-center text-sl-text-muted">
+                <div className="flex-1 flex flex-col items-center justify-center text-sl-text-muted p-4">
                   <AlertCircle className="w-12 h-12 mx-auto text-sl-error/50 mb-3" />
                   <p className="text-base font-medium text-sl-text-secondary mb-1">
                     Could not load conversations
                   </p>
-                  <p className="text-sm mb-4 break-words">{conversationsError}</p>
+                  <p className="text-sm mb-4 break-words text-center">{conversationsError}</p>
                   <Button variant="primary" onClick={fetchConversations}>
                     <RefreshCw className="w-4 h-4 mr-2" />
                     Try Again
                   </Button>
                 </div>
               ) : filteredConversations.length === 0 ? (
-                <div className="p-8 text-center text-sl-text-muted">
+                <div className="flex-1 flex flex-col items-center justify-center text-sl-text-muted p-4">
                   <MessageSquare className="w-16 h-16 mx-auto opacity-20 mb-4" />
                   {conversations.length > 0 && searchQuery ? (
                     <p className="text-base font-medium text-sl-text-secondary mb-1 break-words">
@@ -869,11 +874,15 @@ export function Messages() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-48">
-                      <DropdownMenuItem onClick={handleViewProfile}>
-                        <User className="w-4 h-4 mr-2" />
-                        View Profile
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
+                      {participant && ((participant.role === 'tutor' || participant.role === 'both') && participant.tutorProfileId) && (
+                        <>
+                          <DropdownMenuItem onClick={handleViewProfile}>
+                            <User className="w-4 h-4 mr-2" />
+                            View Profile
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                        </>
+                      )}
                       <DropdownMenuItem onClick={handleBlockUser} className="text-sl-error focus:text-sl-error">
                         <Flag className="w-4 h-4 mr-2" />
                         Block User

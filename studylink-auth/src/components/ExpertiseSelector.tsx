@@ -12,12 +12,13 @@ import { CheckCircle } from 'lucide-react'
 interface ExpertiseLevel {
   value: 'beginner' | 'intermediate' | 'advanced'
   label: string
+  emoji: string
 }
 
 const expertiseLevels: ExpertiseLevel[] = [
-  { value: 'beginner', label: 'Beginner' },
-  { value: 'intermediate', label: 'Intermediate' },
-  { value: 'advanced', label: 'Advanced' },
+  { value: 'beginner', label: 'Beginner', emoji: '🌱' },
+  { value: 'intermediate', label: 'Intermediate', emoji: '📈' },
+  { value: 'advanced', label: 'Advanced', emoji: '🏆' },
 ]
 
 interface ExpertiseSelectorProps {
@@ -59,7 +60,7 @@ export const ExpertiseSelector = forwardRef<HTMLDivElement, ExpertiseSelectorPro
           Select all expertise levels you can teach
         </p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" role="group" aria-label="Expertise levels">
+        <div className="grid grid-cols-1 gap-2" role="group" aria-label="Expertise levels">
           {expertiseLevels.map((level) => {
             const isSelected = value[level.value] || false
 
@@ -67,7 +68,7 @@ export const ExpertiseSelector = forwardRef<HTMLDivElement, ExpertiseSelectorPro
               <label
                 key={level.value}
                 className={cn(
-                  'relative flex flex-col items-center gap-2 cursor-pointer p-4 rounded-xl border-2 transition-all duration-200',
+                  'relative flex items-center gap-3 px-4 py-3 min-h-[56px] rounded-xl border-2 cursor-pointer transition-all duration-200',
                   'hover:border-sl-accent-secondary/50 hover:bg-sl-accent-secondary/10',
                   'focus-within:ring-2 focus-within:ring-sl-accent-secondary focus-within:ring-offset-2 focus-within:ring-offset-sl-bg-main',
                   isSelected && 'border-sl-accent-secondary bg-sl-accent-secondary/20',
@@ -80,16 +81,17 @@ export const ExpertiseSelector = forwardRef<HTMLDivElement, ExpertiseSelectorPro
                   onChange={() => !disabled && handleToggle(level.value)}
                   disabled={disabled}
                   className={cn(
-                    'appearance-none h-5 w-5 rounded-md border transition-all duration-200',
+                    'appearance-none h-5 w-5 rounded-md border transition-all duration-200 flex-shrink-0',
                     'checked:bg-sl-accent-secondary checked:border-sl-accent-secondary',
                     'focus:outline-none focus:ring-2 focus:ring-sl-accent-secondary focus:ring-offset-2 focus:ring-offset-sl-bg-main',
                   )}
                   aria-label={`${level.label} expertise`}
                   aria-checked={isSelected}
                 />
-                <span className="text-sm font-medium text-sl-text-primary text-center">{level.label}</span>
+                <span className="text-2xl" aria-hidden="true">{level.emoji}</span>
+                <span className="text-sm font-medium text-sl-text-primary flex-1">{level.label}</span>
                 {isSelected && (
-                  <CheckCircle className="absolute top-2 right-2 w-5 h-5 text-sl-accent-secondary animate-in scale-in" aria-hidden="true" />
+                  <CheckCircle className="w-5 h-5 text-sl-accent-secondary animate-in scale-in" aria-hidden="true" />
                 )}
               </label>
             )

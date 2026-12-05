@@ -4,6 +4,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   BookOpen,
   User,
@@ -23,7 +24,7 @@ import { Badge } from '@/components/ui/badge'
 import { cn, formatDate, formatTime, formatDateTime } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { useToast } from '@/components/ui/toaster'
-import { getRequests, getRequestStats, updateRequest, type TutorRequest, type RequestStatus, type UpdateRequestRequest } from '@/services/requestService'
+import { getRequests, getRequestStats, getRequestById, updateRequest, type TutorRequest, type RequestStatus, type UpdateRequestRequest } from '@/services/requestService'
 import { RequestStatusBackend } from '@/constants/status'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -111,9 +112,10 @@ interface RequestCardProps {
   onDecline: (id: string) => void
   acceptingId: string | null
   decliningId: string | null // uses declineRequestId from parent
+  isHighlighted?: boolean
 }
 
-function RequestCard({ request, statusConfig, onAccept, onDecline, acceptingId, decliningId }: RequestCardProps) {
+function RequestCard({ request, statusConfig, onAccept, onDecline, acceptingId, decliningId, isHighlighted }: RequestCardProps) {
   const isPending = request.status === 'PENDING'
   const isAccepted = request.status === 'ACCEPTED'
   const isDeclined = request.status === 'DECLINED'
@@ -128,7 +130,7 @@ function RequestCard({ request, statusConfig, onAccept, onDecline, acceptingId, 
   const [isExpanded, setIsExpanded] = useState(isPending)
 
   return (
-    <Card key={request.id} className="overflow-hidden">
+    <Card key={request.id} className={cn('overflow-hidden', isHighlighted && 'ring-2 ring-sl-accent-primary bg-sl-accent-primary/5 animate-in pulse')}>
       <CardContent className="p-0">
         {/* Card Header - always visible */}
         <div className="p-3 sm:p-4">
@@ -361,6 +363,7 @@ function StatCard({ label, count, icon, color }: { label: string; count: number;
 export function TutorRequests() {
   const { user } = useAuth()
   const { toast } = useToast()
+  const [searchParams] = useSearchParams()
   const [requests, setRequests] = useState<TutorRequest[]>([])
   const [stats, setStats] = useState<{
     pendingRequests: number
@@ -386,6 +389,8 @@ export function TutorRequests() {
   // Added 'completed' and 'cancelled' filters
   const [activeFilter, setActiveFilter] = useState<'all' | 'pending' | 'accepted' | 'declined' | 'completed' | 'cancelled'>('all')
   const tabsRef = useRef<HTMLDivElement>(null)
+  const [highlightedRequestId, setHighlightedRequestId] = useState<string | null>(null)
+  const requestIdHandled = useRef(false)
 
   // Decline modal state
   const [declineModalOpen, setDeclineModalOpen] = useState(false)
@@ -406,20 +411,59 @@ export function TutorRequests() {
     'Other',
   ]
 
-  // Check if user has tutor role
-  if (user?.role !== 'tutor' && user?.role !== 'both') {
-    return (
-      <Card className="text-center py-12">
-        <CardContent>
-          <BookOpen className="w-12 h-12 text-sl-border mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-sl-text-primary mb-2">Tutor Access Required</h3>
-          <p className="text-sl-text-secondary mb-6">
-            This page is only available for tutors. Switch your role to 'Tutor' or 'Both' in Settings to access tutor features.
-          </p>
-        </CardContent>
-      </Card>
-    )
-  }
+  // Check if user has tutor role - do this BEFORE hooks that depend on user role
+  const isTutorRole = user?.role === 'tutor' || user?.role === 'both'
+
+  // Handle requestId from URL - find and highlight the request
+  useEffect(() => {
+    if (!isTutorRole) return
+    const requestId = searchParams.get('requestId')
+    if (requestId && !requestIdHandled.current) {
+      requestIdHandled.current = true
+      // Fetch the specific request by ID
+      getRequestById(requestId).then(foundRequest => {
+        if (foundRequest) {
+          // Ensure the correct filter is active to show this request
+          let targetFilter: typeof activeFilter
+          if (foundRequest.status === 'PENDING') {
+            targetFilter = 'pending'
+          } else if (foundRequest.status === 'ACCEPTED') {
+            targetFilter = 'accepted'
+          } else if (foundRequest.status === 'DECLINED') {
+            targetFilter = 'declined'
+          } else if (foundRequest.status === 'COMPLETED') {
+            targetFilter = 'completed'
+          } else {
+            targetFilter = 'cancelled'
+          }
+          setActiveFilter(targetFilter)
+          // The loadRequests effect will fire due to activeFilter change
+          // After requests load, highlight the request
+          setHighlightedRequestId(requestId)
+        } else {
+          // Request not found or not user's
+          toast({
+            title: 'Request not found',
+            description: 'The requested session could not be found or you do not have access to it.',
+            variant: 'warning',
+          })
+        }
+      }).catch(() => {
+        toast({
+          title: 'Error',
+          description: 'Failed to locate the request.',
+          variant: 'error',
+        })
+      })
+    }
+  }, [searchParams, toast, isTutorRole])
+
+  // Reset requestIdHandled when searchParams changes (e.g., different requestId)
+  useEffect(() => {
+    if (searchParams.get('requestId')) {
+      requestIdHandled.current = false
+    }
+  }, [searchParams])
 
   // Load requests
   const loadRequests = useCallback(async () => {
@@ -550,6 +594,21 @@ export function TutorRequests() {
     } finally {
       setDeclineSubmitting(false)
     }
+  }
+
+  // Early return for non-tutor users (after all hooks)
+  if (!isTutorRole) {
+    return (
+      <Card className="text-center py-12">
+        <CardContent>
+          <BookOpen className="w-12 h-12 text-sl-border mx-auto mb-4" />
+          <h3 className="text-lg font-medium text-sl-text-primary mb-2">Tutor Access Required</h3>
+          <p className="text-sl-text-secondary mb-6">
+            This page is only available for tutors. Switch your role to 'Tutor' or 'Both' in Settings to access tutor features.
+          </p>
+        </CardContent>
+      </Card>
+    )
   }
 
   if (loading) {
@@ -684,6 +743,7 @@ export function TutorRequests() {
           <div className="space-y-3 px-1">
             {requests.map((request) => {
               const statusConfig = getStatusConfig(request.status)
+              const isHighlighted = highlightedRequestId === request.id
               return (
                 <RequestCard
                   key={request.id}
@@ -693,6 +753,7 @@ export function TutorRequests() {
                   onDecline={handleDecline}
                   acceptingId={acceptingRequestId}
                   decliningId={declineRequestId}
+                  isHighlighted={isHighlighted}
                 />
               )
             })}

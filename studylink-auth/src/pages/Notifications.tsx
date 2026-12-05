@@ -121,8 +121,29 @@ export function Notifications() {
     }
   }
 
-  const handleViewSession = (requestId: string) => {
-    navigate(`/my-sessions?requestId=${requestId}`)
+  const handleViewSession = (notification: Notification) => {
+    if (!notification.requestId) return
+
+    // Determine the correct route based on user's role in the request and status
+    // If we have sessionDetails, use that to determine role and status
+    if (notification.sessionDetails) {
+      const { tutor, status } = notification.sessionDetails
+      const isTutor = tutor.isCurrentUser
+
+      // Tutor with pending request -> Tutor Requests page
+      if (isTutor && status === 'Pending') {
+        navigate(`/tutor-requests?requestId=${notification.requestId}`)
+        return
+      }
+    } else if (notification.type === 'SESSION_REQUEST') {
+      // New session request notification - tutor should go to Tutor Requests
+      // We don't have sessionDetails yet, but SESSION_REQUEST type means it's a new request for a tutor
+      navigate(`/tutor-requests?requestId=${notification.requestId}`)
+      return
+    }
+
+    // Default: My Sessions page (handles all other cases)
+    navigate(`/my-sessions?requestId=${notification.requestId}`)
   }
 
   const handleMessage = async (notification: Notification) => {
@@ -288,7 +309,7 @@ export function Notifications() {
                                   <Button
                                     variant="primary"
                                     size="sm"
-                                    onClick={() => handleViewSession(notification.requestId!)}
+                                    onClick={() => handleViewSession(notification)}
                                     className="flex items-center gap-1.5 min-h-[40px] justify-center"
                                   >
                                     <ExternalLink className="w-3.5 h-3.5" />

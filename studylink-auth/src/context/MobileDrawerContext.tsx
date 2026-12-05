@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, ReactNode } from 'react'
+import { createContext, useContext, useState, useCallback, useMemo, ReactNode } from 'react'
 
 interface MobileDrawerContextType {
   isOpen: boolean
@@ -11,11 +11,13 @@ const MobileDrawerContext = createContext<MobileDrawerContextType | undefined>(u
 export function MobileDrawerProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false)
 
-  const openDrawer = () => setIsOpen(true)
-  const closeDrawer = () => setIsOpen(false)
+  const openDrawer = useCallback(() => setIsOpen(true), [])
+  const closeDrawer = useCallback(() => setIsOpen(false), [])
+
+  const value = useMemo(() => ({ isOpen, openDrawer, closeDrawer }), [isOpen, openDrawer, closeDrawer])
 
   return (
-    <MobileDrawerContext.Provider value={{ isOpen, openDrawer, closeDrawer }}>
+    <MobileDrawerContext.Provider value={value}>
       {children}
     </MobileDrawerContext.Provider>
   )

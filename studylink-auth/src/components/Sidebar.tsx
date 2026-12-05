@@ -114,7 +114,8 @@ export function Sidebar() {
   // Close mobile drawer on route change
   useEffect(() => {
     closeDrawer()
-  }, [location.pathname, closeDrawer])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname])
 
   // Don't render the persistent sidebar on mobile at all
   // Mobile uses the drawer (mobileOpen) which is a separate overlay

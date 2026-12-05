@@ -637,7 +637,7 @@ export function BookSession() {
                 value={watchedDuration}
                 onValueChange={(v: string) => setValue('duration', v as '60' | '90' | '120')}
                 items={durationItems as unknown as SegmentedControlItem[]}
-                className="w-full"
+                variant="grid"
               />
               {errors.duration && <p className="mt-1 text-sm text-sl-error">{errors.duration.message}</p>}
             </div>

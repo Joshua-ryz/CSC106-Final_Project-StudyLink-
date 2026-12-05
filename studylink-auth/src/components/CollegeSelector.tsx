@@ -6,7 +6,7 @@
 
 import { forwardRef } from 'react'
 import { cn } from '@/utils'
-import { ChevronDown, GraduationCap } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 
 interface College {
   code: string
@@ -33,7 +33,6 @@ interface CollegeSelectorProps {
   required?: boolean
   id?: string
   placeholder?: string
-  leftIcon?: React.ReactNode
 }
 
 export const CollegeSelector = forwardRef<HTMLSelectElement, CollegeSelectorProps>(
@@ -47,13 +46,11 @@ export const CollegeSelector = forwardRef<HTMLSelectElement, CollegeSelectorProp
       required,
       id,
       placeholder = 'Select your college',
-      leftIcon = <GraduationCap className="w-5 h-5" />,
       ...props
     },
     ref
   ) => {
     const selectId = id || label.toLowerCase().replace(/\s+/g, '-')
-    const hasLeftIcon = !!leftIcon
 
     return (
       <div className="w-full">
@@ -92,11 +89,6 @@ export const CollegeSelector = forwardRef<HTMLSelectElement, CollegeSelectorProp
           <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none flex items-center">
             <ChevronDown className="w-5 h-5 text-sl-text-secondary/60 flex-shrink-0" aria-hidden="true" />
           </div>
-          {hasLeftIcon && (
-            <div className="absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none flex items-center" aria-hidden="true">
-              {leftIcon}
-            </div>
-          )}
         </div>
         {error && (
           <p id={`${selectId}-error`} className="mt-1.5 text-sm text-sl-error flex items-center gap-1" role="alert">

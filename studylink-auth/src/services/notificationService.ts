@@ -24,6 +24,7 @@ export interface SessionDetails {
   when: string // formatted date/time in Asia/Manila
   type: 'Online' | 'In-person'
   subject: string
+  topic: string | null
   details: string | null
   status: string
   tutor: Participant

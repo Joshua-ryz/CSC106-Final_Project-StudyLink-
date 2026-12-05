@@ -304,6 +304,7 @@ router.get('/:id/details', authenticate, validateParams(notificationParamsSchema
       : 'Not specified',
     type: request.session_mode === 'In_person' ? 'In-person' : 'Online',
     subject: request.subjects?.subject_name || 'Not specified',
+    topic: request.topic || null,
     details: request.details || null,
     status: request.status,
     tutor,
@@ -325,6 +326,7 @@ interface SessionDetails {
   when: string
   type: 'Online' | 'In-person'
   subject: string
+  topic: string | null
   details: string | null
   status: string
   tutor: Participant

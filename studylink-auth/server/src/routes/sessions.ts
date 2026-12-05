@@ -433,7 +433,8 @@ router.post('/', authenticate, authorize('seeker', 'both'), validateBody(createS
   const studentProfile = request.users?.user_profiles
   const studentName = studentProfile ? `${studentProfile.first_name} ${studentProfile.last_name}`.trim() : 'A student'
   const topicPart = topic ? ` – ${topic}` : ''
-  const title = `${studentName} requested a session for ${subject}${topicPart}`
+  const title = 'New Tutoring Request'
+  const body = `${studentName} requested a session for ${subject}${topicPart}`
 
   // Check if notification already exists for this request to this tutor
   const existingNotification = await prisma.notifications.findFirst({
@@ -451,7 +452,7 @@ router.post('/', authenticate, authorize('seeker', 'both'), validateBody(createS
         user_id: tutorProfile.user_id,
         notification_type: 'Request',
         title,
-        body: title,
+        body,
         request_id: request.request_id,
       },
     })

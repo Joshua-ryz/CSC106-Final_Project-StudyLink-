@@ -304,7 +304,7 @@ export function Notifications() {
                     {/* Expandable content */}
                     {open && (
                       <div className="border-t border-sl-border/50 animate-in slide-down fade-in-0 duration-200">
-                        <div className="pt-4 pb-4">
+                        <div className="pt-4 pb-4 px-4">
                           {loadingDetailsId === notification.id ? (
                             <div className="flex items-center justify-center gap-2 p-4 text-sl-text-secondary">
                               <Loader2 className="w-4 h-4 animate-spin" />
@@ -328,18 +328,19 @@ export function Notifications() {
                                 {renderDetailRow('When:', notification.sessionDetails.when)}
                                 {renderDetailRow('Type:', notification.sessionDetails.type)}
                                 {renderDetailRow('Subject:', notification.sessionDetails.subject)}
+                                {renderDetailRow('Topic:', notification.sessionDetails.topic)}
                                 {renderDetailRow('Details:', notification.sessionDetails.details)}
                                 {renderDetailRow('Status:', notification.sessionDetails.status)}
                               </div>
 
-                              {/* Actions */}
-                              <div className="flex flex-wrap gap-2 mt-4 pt-3 border-t border-sl-border/50">
+                              {/* Actions - 2 column grid */}
+                              <div className="grid grid-cols-2 gap-2 mt-4 pt-3 border-t border-sl-border/50">
                                 {notification.requestId && (
                                   <Button
                                     variant="primary"
                                     size="sm"
                                     onClick={() => handleViewSession(notification.requestId!)}
-                                    className="flex items-center gap-1.5 min-h-[40px]"
+                                    className="flex items-center gap-1.5 min-h-[40px] justify-center"
                                   >
                                     <ExternalLink className="w-3.5 h-3.5" />
                                     <span>View Session</span>
@@ -350,7 +351,7 @@ export function Notifications() {
                                     variant="outline"
                                     size="sm"
                                     onClick={() => handleMessage(notification)}
-                                    className="flex items-center gap-1.5 min-h-[40px]"
+                                    className="flex items-center gap-1.5 min-h-[40px] justify-center"
                                   >
                                     <MessageSquare className="w-3.5 h-3.5" />
                                     <span>Message</span>
@@ -364,7 +365,7 @@ export function Notifications() {
                                         variant="primary"
                                         size="sm"
                                         onClick={() => handleAccept(notification)}
-                                        className="flex items-center gap-1.5 min-h-[40px] flex-1 sm:flex-initial"
+                                        className="flex items-center gap-1.5 min-h-[40px] justify-center"
                                       >
                                         <CheckCircle className="w-3.5 h-3.5" />
                                         <span>Accept</span>
@@ -373,7 +374,7 @@ export function Notifications() {
                                         variant="secondary"
                                         size="sm"
                                         onClick={() => handleReject(notification)}
-                                        className="flex items-center gap-1.5 min-h-[40px] flex-1 sm:flex-initial bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30"
+                                        className="flex items-center gap-1.5 min-h-[40px] justify-center bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30"
                                       >
                                         <XCircle className="w-3.5 h-3.5" />
                                         <span>Reject</span>

@@ -251,7 +251,7 @@ function MessageGroup({ messages, isOwn, participantName, participantAvatar }: M
             <div key={message.id} className="w-full">
               <div
                 className={cn(
-                  'px-4 py-2 rounded-2xl text-sm whitespace-pre-wrap break-words max-w-full',
+                  'px-4 py-2 rounded-2xl text-sm whitespace-pre-wrap break-words',
                   isOwn
                     ? 'bg-sl-accent-primary text-white rounded-br-md shadow-sm'
                     : 'bg-sl-bg-secondary text-sl-text-primary rounded-bl-md border border-sl-border/50',
@@ -261,7 +261,7 @@ function MessageGroup({ messages, isOwn, participantName, participantAvatar }: M
                     ? 'rounded-tr-md'
                     : ''
                 )}
-                style={{ overflowWrap: 'anywhere' }}
+                style={{ width: 'fit-content', maxWidth: '80%' }}
               >
                 {message.content}
               </div>
@@ -303,7 +303,7 @@ export function Messages() {
 
   // Keep the latest toast function in a ref
   const toastRef = useRef(toast)
-  toastRef.current = toast
+  useEffect(() => { toastRef.current = toast }, [toast])
 
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [messages, setMessages] = useState<Message[]>([])
@@ -319,13 +319,13 @@ export function Messages() {
   )
   const [showJumpToLatest, setShowJumpToLatest] = useState(false)
   const [isNearBottom, setIsNearBottom] = useState(true)
+  const [pendingMessage, setPendingMessage] = useState<string | null>(null)
 
   // Prevents an older request from overwriting a newer one
   const fetchIdRef = useRef(0)
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const messageInputRef = useRef<HTMLTextAreaElement>(null)
   const isSendingRef = useRef(false)
-  const pendingMessageRef = useRef<string | null>(null)
 
   /* ---------------------------------------------------------------- */
   /* Selected conversation (derived from the URL, never stored twice)  */
@@ -534,18 +534,18 @@ export function Messages() {
     setNewMessage('')
     isSendingRef.current = true
     setIsSending(true)
-    pendingMessageRef.current = content
+    setPendingMessage(content)
 
     try {
       const res = await sendMessage(selectedConversation.id, { content })
-      pendingMessageRef.current = null
+      setPendingMessage(null)
       if (res?.data) {
         setMessages(prev => [...prev, res.data])
       } else {
         await fetchMessages(selectedConversation.id)
       }
     } catch (error) {
-      pendingMessageRef.current = null
+      setPendingMessage(null)
       toastRef.current({
         title: 'Failed to send',
         description: getErrorMessage(error, 'Failed to send message'),
@@ -559,10 +559,10 @@ export function Messages() {
   }, [selectedConversation, fetchMessages, newMessage])
 
   const handleRetrySend = useCallback(() => {
-    if (pendingMessageRef.current) {
-      const content = pendingMessageRef.current
+    if (pendingMessage) {
+      const content = pendingMessage
       setNewMessage(content)
-      pendingMessageRef.current = null
+      setPendingMessage(null)
       handleSendMessage()
     }
   }, [handleSendMessage])
@@ -654,371 +654,379 @@ export function Messages() {
   /* Render                                                            */
   /* ---------------------------------------------------------------- */
 
+  // This page manages its own full-viewport layout, not the DashboardLayout
+  // h-dvh flex flex-col overflow-hidden
+  // Header (Topbar) is handled by DashboardLayout, so we start from the page content
+  // We need: m-3, border all sides, rounded-2xl, overflow-hidden, flex-1 flex flex-col min-h-0
+
   return (
-    <div className="flex flex-col lg:flex-row h-dvh min-h-0 bg-sl-bg-main" style={{ overflow: 'hidden' }}>
-      {/* ===== CONVERSATION LIST ===== */}
-      {showList && (
-        <aside className="flex flex-col flex-1 min-h-0 w-full lg:flex-none lg:w-[340px] lg:shrink-0 border-r border-sl-border bg-sl-bg-card overflow-hidden custom-scrollbar">
-          {/* Header */}
-          <div className="flex items-center justify-between h-16 shrink-0 px-3 sm:px-4 border-b border-sl-border">
-            <h2 className="text-lg font-semibold text-sl-text-primary">Messages</h2>
-            <Button variant="ghost" size="sm" onClick={handleNewConversation} aria-label="New conversation">
-              <MessageSquare className="w-4 h-4 sm:mr-1" />
-              <span className="hidden sm:inline">New</span>
-            </Button>
-          </div>
-
-          {/* Search */}
-          <div className="p-3 sm:p-4 shrink-0 border-b border-sl-border">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted pointer-events-none" />
-              <Input
-                type="text"
-                placeholder="Search conversations..."
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                className="pl-11 pr-4 bg-sl-bg-input"
-              />
+    <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+      {/* Full viewport panel with border on all sides */}
+      <div className="m-3 flex-1 flex flex-col min-h-0 bg-sl-bg-card border border-sl-border rounded-2xl overflow-hidden custom-scrollbar">
+        {/* ===== CONVERSATION LIST (left pane on desktop, full on mobile when no chat) ===== */}
+        {showList && (
+          <aside className="flex flex-col flex-1 min-h-0 w-full lg:flex-none lg:w-[340px] lg:shrink-0 border-r border-sl-border overflow-hidden custom-scrollbar">
+            {/* Header */}
+            <div className="flex items-center justify-between h-16 shrink-0 px-3 sm:px-4 border-b border-sl-border">
+              <h2 className="text-lg font-semibold text-sl-text-primary">Messages</h2>
+              <Button variant="ghost" size="sm" onClick={handleNewConversation} aria-label="New conversation">
+                <MessageSquare className="w-4 h-4 sm:mr-1" />
+                <span className="hidden sm:inline">New</span>
+              </Button>
             </div>
-          </div>
 
-          {/* List */}
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar">
-            {isLoadingConversations ? (
-              <div className="p-8 text-center text-sl-text-secondary">
-                <Loader2 className="animate-spin w-6 h-6 mx-auto text-sl-accent-primary" />
-                <p className="mt-2 text-sm">Loading conversations...</p>
+            {/* Search */}
+            <div className="p-3 sm:p-4 shrink-0 border-b border-sl-border">
+              <div className="relative">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted pointer-events-none" />
+                <Input
+                  type="text"
+                  placeholder="Search conversations..."
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  className="pl-12 pr-4 bg-sl-bg-input"
+                />
               </div>
-            ) : conversationsError ? (
-              <div className="p-8 text-center text-sl-text-muted">
-                <AlertCircle className="w-12 h-12 mx-auto text-sl-error/50 mb-3" />
-                <p className="text-base font-medium text-sl-text-secondary mb-1">
-                  Could not load conversations
-                </p>
-                <p className="text-sm mb-4 break-words">{conversationsError}</p>
-                <Button variant="primary" onClick={fetchConversations}>
-                  <RefreshCw className="w-4 h-4 mr-2" />
-                  Try Again
-                </Button>
-              </div>
-            ) : filteredConversations.length === 0 ? (
-              <div className="p-8 text-center text-sl-text-muted">
-                <MessageSquare className="w-16 h-16 mx-auto opacity-20 mb-4" />
-                {conversations.length > 0 && searchQuery ? (
-                  <p className="text-base font-medium text-sl-text-secondary mb-1 break-words">
-                    No results for &quot;{searchQuery}&quot;
+            </div>
+
+            {/* List */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar">
+              {isLoadingConversations ? (
+                <div className="p-8 text-center text-sl-text-secondary">
+                  <Loader2 className="animate-spin w-6 h-6 mx-auto text-sl-accent-primary" />
+                  <p className="mt-2 text-sm">Loading conversations...</p>
+                </div>
+              ) : conversationsError ? (
+                <div className="p-8 text-center text-sl-text-muted">
+                  <AlertCircle className="w-12 h-12 mx-auto text-sl-error/50 mb-3" />
+                  <p className="text-base font-medium text-sl-text-secondary mb-1">
+                    Could not load conversations
                   </p>
-                ) : (
-                  <>
-                    <p className="text-base font-medium text-sl-text-secondary mb-1">
-                      No messages yet
+                  <p className="text-sm mb-4 break-words">{conversationsError}</p>
+                  <Button variant="primary" onClick={fetchConversations}>
+                    <RefreshCw className="w-4 h-4 mr-2" />
+                    Try Again
+                  </Button>
+                </div>
+              ) : filteredConversations.length === 0 ? (
+                <div className="p-8 text-center text-sl-text-muted">
+                  <MessageSquare className="w-16 h-16 mx-auto opacity-20 mb-4" />
+                  {conversations.length > 0 && searchQuery ? (
+                    <p className="text-base font-medium text-sl-text-secondary mb-1 break-words">
+                      No results for &quot;{searchQuery}&quot;
                     </p>
-                    <p className="text-sm">Start messaging from a confirmed session</p>
-                  </>
-                )}
-              </div>
-            ) : (
-              <ul className="divide-y divide-sl-border/50" role="list">
-                {filteredConversations.map(conversation => {
-                  const isSelected = selectedId === conversation.id
-                  const otherUser = conversation.participant
-                  const lastMessage = conversation.lastMessage
-                  return (
-                    <li key={conversation.id}>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectConversation(conversation)}
-                        className={cn(
-                          'w-full px-4 py-4 text-left transition-all duration-200',
-                          'hover:bg-sl-accent-primary/5',
-                          isSelected && 'bg-sl-accent-primary/10 relative'
-                        )}
-                        style={{
-                          borderLeft: isSelected
-                            ? '3px solid var(--color-sl-accent-primary)'
-                            : '3px solid transparent',
-                        }}
-                      >
-                        <div className="flex items-start gap-3">
-                          {/* Avatar */}
-                          <div className="relative flex-shrink-0">
-                            <Avatar
-                              src={otherUser?.avatar || undefined}
-                              alt={otherUser?.fullName || 'User'}
-                              fallback={getInitials(otherUser?.fullName)}
-                              size="lg"
-                            />
-                            {conversation.unreadCount > 0 && (
-                              <span className="absolute -bottom-1 -right-1 w-5 h-5 bg-sl-accent-primary text-white text-[10px] font-medium rounded-full flex items-center justify-center ring-2 ring-sl-bg-card">
-                                {conversation.unreadCount > 9 ? '9+' : conversation.unreadCount}
-                              </span>
-                            )}
-                            {otherUser?.role === 'tutor' && (
-                              <span
-                                className="absolute -top-1 -right-1 w-4 h-4 bg-sl-accent-primary text-white text-[9px] font-medium rounded-full flex items-center justify-center ring-2 ring-sl-bg-card"
-                                aria-label="Tutor"
-                              >
-                                <Sparkles className="w-3 h-3" />
-                              </span>
-                            )}
-                          </div>
+                  ) : (
+                    <>
+                      <p className="text-base font-medium text-sl-text-secondary mb-1">
+                        No messages yet
+                      </p>
+                      <p className="text-sm">Start messaging from a confirmed session</p>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <ul className="divide-y divide-sl-border/50" role="list">
+                  {filteredConversations.map(conversation => {
+                    const isSelected = selectedId === conversation.id
+                    const otherUser = conversation.participant
+                    const lastMessage = conversation.lastMessage
+                    return (
+                      <li key={conversation.id}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectConversation(conversation)}
+                          className={cn(
+                            'w-full px-4 py-4 text-left transition-all duration-200',
+                            'hover:bg-sl-accent-primary/5',
+                            isSelected && 'bg-sl-accent-primary/10 relative'
+                          )}
+                          style={{
+                            borderLeft: isSelected
+                              ? '3px solid var(--color-sl-accent-primary)'
+                              : '3px solid transparent',
+                          }}
+                        >
+                          <div className="flex items-start gap-3">
+                            {/* Avatar */}
+                            <div className="relative flex-shrink-0">
+                              <Avatar
+                                src={otherUser?.avatar || undefined}
+                                alt={otherUser?.fullName || 'User'}
+                                fallback={getInitials(otherUser?.fullName)}
+                                size="lg"
+                              />
+                              {conversation.unreadCount > 0 && (
+                                <span className="absolute -bottom-1 -right-1 w-5 h-5 bg-sl-accent-primary text-white text-[10px] font-medium rounded-full flex items-center justify-center ring-2 ring-sl-bg-card">
+                                  {conversation.unreadCount > 9 ? '9+' : conversation.unreadCount}
+                                </span>
+                              )}
+                              {otherUser?.role === 'tutor' && (
+                                <span
+                                  className="absolute -top-1 -right-1 w-4 h-4 bg-sl-accent-primary text-white text-[9px] font-medium rounded-full flex items-center justify-center ring-2 ring-sl-bg-card"
+                                  aria-label="Tutor"
+                                >
+                                  <Sparkles className="w-3 h-3" />
+                                </span>
+                              )}
+                            </div>
 
-                          {/* Info */}
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="flex-1 min-w-0">
+                            {/* Info */}
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex-1 min-w-0">
+                                  <p
+                                    className={cn(
+                                      'font-semibold truncate text-sl-text-primary',
+                                      conversation.unreadCount > 0 && 'font-bold'
+                                    )}
+                                  >
+                                    {otherUser?.fullName || 'Unknown User'}
+                                  </p>
+                                  {otherUser?.role && (
+                                    <Badge
+                                      variant={roleBadgeVariants[otherUser.role] || 'outline'}
+                                      className="mt-1.5 capitalize"
+                                    >
+                                      {otherUser.role}
+                                    </Badge>
+                                  )}
+                                </div>
                                 <p
                                   className={cn(
-                                    'font-semibold truncate text-sl-text-primary',
-                                    conversation.unreadCount > 0 && 'font-bold'
+                                    'text-xs flex-shrink-0 whitespace-nowrap ml-2',
+                                    isSelected ? 'text-sl-accent-primary' : 'text-sl-text-muted'
                                   )}
                                 >
-                                  {otherUser?.fullName || 'Unknown User'}
+                                  {lastMessage ? safeConversationTime(lastMessage.sentAt) : ''}
                                 </p>
-                                {otherUser?.role && (
-                                  <Badge
-                                    variant={roleBadgeVariants[otherUser.role] || 'outline'}
-                                    className="mt-1.5 capitalize"
-                                  >
-                                    {otherUser.role}
-                                  </Badge>
-                                )}
                               </div>
                               <p
                                 className={cn(
-                                  'text-xs flex-shrink-0 whitespace-nowrap ml-2',
-                                  isSelected ? 'text-sl-accent-primary' : 'text-sl-text-muted'
+                                  'text-sm truncate mt-1.5',
+                                  conversation.unreadCount > 0
+                                    ? 'text-sl-text-secondary font-medium'
+                                    : 'text-sl-text-muted'
                                 )}
                               >
-                                {lastMessage ? safeConversationTime(lastMessage.sentAt) : ''}
+                                {lastMessage
+                                  ? (lastMessage.senderId === user?.id ? 'You: ' : '') +
+                                    (lastMessage.content || '')
+                                  : 'No messages yet'}
                               </p>
                             </div>
-                            <p
-                              className={cn(
-                                'text-sm truncate mt-1.5',
-                                conversation.unreadCount > 0
-                                  ? 'text-sl-text-secondary font-medium'
-                                  : 'text-sl-text-muted'
-                              )}
-                            >
-                              {lastMessage
-                                ? (lastMessage.senderId === user?.id ? 'You: ' : '') +
-                                  (lastMessage.content || '')
-                                : 'No messages yet'}
-                            </p>
                           </div>
-                        </div>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </div>
-        </aside>
-      )}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          </aside>
+        )}
 
-      {/* ===== CHAT AREA ===== */}
-      {showChat && (
-        <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-sl-bg-main overflow-hidden">
-          {selectedConversation ? (
-            <>
-              {/* Chat Header */}
-              <div className="flex items-center justify-between h-16 shrink-0 px-2 sm:px-4 border-b border-sl-border bg-sl-bg-card">
-                <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-                  <button
-                    type="button"
-                    onClick={handleBackToList}
-                    className="p-2 rounded-lg text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors lg:hidden"
-                    aria-label="Back to conversations"
-                  >
-                    <ChevronLeft className="w-5 h-5" />
-                  </button>
-                  <Avatar
-                    src={participant?.avatar || undefined}
-                    alt={participant?.fullName || 'User'}
-                    fallback={getInitials(participant?.fullName)}
-                    size="md"
-                  />
-                  <div className="min-w-0">
-                    <p className="font-semibold text-sl-text-primary truncate">
-                      {participant?.fullName || (isLoadingConversations ? 'Loading...' : 'Conversation')}
-                    </p>
-                    {participant?.role && (
-                      <Badge
-                        variant={roleBadgeVariants[participant.role] || 'outline'}
-                        className="capitalize text-xs"
-                      >
-                        {participant.role}
-                      </Badge>
-                    )}
+        {/* ===== CHAT AREA (right pane on desktop, full on mobile when chat open) ===== */}
+        {showChat && (
+          <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-sl-bg-main overflow-hidden">
+            {selectedConversation ? (
+              <>
+                {/* Chat Header */}
+                <div className="flex items-center justify-between h-16 shrink-0 px-2 sm:px-4 border-b border-sl-border bg-sl-bg-card">
+                  <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                    <button
+                      type="button"
+                      onClick={handleBackToList}
+                      className="p-2 rounded-lg text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors lg:hidden"
+                      aria-label="Back to conversations"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <Avatar
+                      src={participant?.avatar || undefined}
+                      alt={participant?.fullName || 'User'}
+                      fallback={getInitials(participant?.fullName)}
+                      size="md"
+                    />
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sl-text-primary truncate">
+                        {participant?.fullName || (isLoadingConversations ? 'Loading...' : 'Conversation')}
+                      </p>
+                      {participant?.role && (
+                        <Badge
+                          variant={roleBadgeVariants[participant.role] || 'outline'}
+                          className="capitalize text-xs"
+                        >
+                          {participant.role}
+                        </Badge>
+                      )}
+                    </div>
                   </div>
+
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="sm" aria-label="More options">
+                        <MoreVertical className="w-5 h-5" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-48">
+                      <DropdownMenuItem onClick={handleViewProfile}>
+                        <User className="w-4 h-4 mr-2" />
+                        View Profile
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onClick={handleBlockUser} className="text-sl-error focus:text-sl-error">
+                        <Flag className="w-4 h-4 mr-2" />
+                        Block User
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={handleClearConversation}
+                        className="text-sl-warning focus:text-sl-warning"
+                      >
+                        <Trash2 className="w-4 h-4 mr-2" />
+                        Clear Conversation
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
 
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="sm" aria-label="More options">
-                      <MoreVertical className="w-5 h-5" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-48">
-                    <DropdownMenuItem onClick={handleViewProfile}>
-                      <User className="w-4 h-4 mr-2" />
-                      View Profile
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={handleBlockUser} className="text-sl-error focus:text-sl-error">
-                      <Flag className="w-4 h-4 mr-2" />
-                      Block User
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={handleClearConversation}
-                      className="text-sl-warning focus:text-sl-warning"
+                {/* Messages */}
+                <div
+                  ref={messagesContainerRef}
+                  onScroll={handleScroll}
+                  className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-4 custom-scrollbar"
+                  role="log"
+                  aria-live="polite"
+                >
+                  {isLoadingMessages ? (
+                    <div className="flex justify-center items-center h-full">
+                      <Loader2 className="animate-spin w-8 h-8 text-sl-accent-primary" />
+                      <span className="sr-only">Loading messages...</span>
+                    </div>
+                  ) : messagesError ? (
+                    <div className="flex flex-col items-center justify-center h-full text-sl-text-muted py-12 px-4 text-center">
+                      <AlertCircle className="w-16 h-16 text-sl-error/50 mb-4" />
+                      <p className="text-base font-medium text-sl-text-secondary mb-2">
+                        Could not load messages
+                      </p>
+                      <p className="text-sm text-sl-text-muted mb-4 max-w-xs break-words">
+                        {messagesError}
+                      </p>
+                      <Button variant="primary" onClick={() => fetchMessages(selectedConversation.id)}>
+                        <RefreshCw className="w-4 h-4 mr-2" />
+                        Try Again
+                      </Button>
+                    </div>
+                  ) : messages.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center h-full text-sl-text-muted py-12 px-4 text-center">
+                      <MessageSquare className="w-16 h-16 opacity-20 mb-4" />
+                      <p className="text-base font-medium text-sl-text-secondary mb-1">
+                        {participant?.fullName
+                          ? `No messages yet. Say hi to ${participant.fullName}!`
+                          : 'No messages yet'}
+                      </p>
+                      <p className="text-sm">Start the conversation!</p>
+                    </div>
+                  ) : (
+                    <>
+                      {groupedMessages.map((group, groupIndex) => {
+                        const firstMsg = group.messages[0]
+                        const previousGroup = groupIndex > 0 ? groupedMessages[groupIndex - 1] : null
+                        const showDateSeparator = !previousGroup ||
+                          formatManilaDate(firstMsg.sentAt) !== formatManilaDate(previousGroup.messages[previousGroup.messages.length - 1].sentAt)
+
+                        return (
+                          <div key={groupIndex}>
+                            {showDateSeparator && <DateSeparator date={formatManilaDate(firstMsg.sentAt)} />}
+                            <MessageGroup
+                              messages={group.messages}
+                              isOwn={group.isOwn}
+                              participantName={group.senderName}
+                              participantAvatar={group.senderAvatar}
+                            />
+                          </div>
+                        )
+                      })}
+
+                      {/* Bottom anchor for scroll */}
+                      <div ref={el => { if (el) el.scrollIntoView({ behavior: 'instant' }) }} />
+                    </>
+                  )}
+
+                  {/* Jump to latest button */}
+                  {showJumpToLatest && (
+                    <JumpToLatest onClick={scrollToBottom} />
+                  )}
+                </div>
+
+                {/* Message Input */}
+                <div className="p-2 sm:p-4 shrink-0 border-t border-sl-border bg-sl-bg-card pb-safe">
+                  <form onSubmit={handleSendMessage} className="flex items-end gap-1 sm:gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="hidden sm:inline-flex p-2 text-sl-text-muted hover:text-sl-accent-primary hover:bg-sl-accent-primary/10 transition-colors min-h-[44px] min-w-[44px]"
+                      aria-label="Attach file"
                     >
-                      <Trash2 className="w-4 h-4 mr-2" />
-                      Clear Conversation
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-
-              {/* Messages */}
-              <div
-                ref={messagesContainerRef}
-                onScroll={handleScroll}
-                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-4 custom-scrollbar"
-                role="log"
-                aria-live="polite"
-              >
-                {isLoadingMessages ? (
-                  <div className="flex justify-center items-center h-full">
-                    <Loader2 className="animate-spin w-8 h-8 text-sl-accent-primary" />
-                    <span className="sr-only">Loading messages...</span>
-                  </div>
-                ) : messagesError ? (
-                  <div className="flex flex-col items-center justify-center h-full text-sl-text-muted py-12 px-4 text-center">
-                    <AlertCircle className="w-16 h-16 text-sl-error/50 mb-4" />
-                    <p className="text-base font-medium text-sl-text-secondary mb-2">
-                      Could not load messages
-                    </p>
-                    <p className="text-sm text-sl-text-muted mb-4 max-w-xs break-words">
-                      {messagesError}
-                    </p>
-                    <Button variant="primary" onClick={() => fetchMessages(selectedConversation.id)}>
-                      <RefreshCw className="w-4 h-4 mr-2" />
-                      Try Again
+                      <Paperclip className="w-5 h-5" />
                     </Button>
-                  </div>
-                ) : messages.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center h-full text-sl-text-muted py-12 px-4 text-center">
-                    <MessageSquare className="w-16 h-16 opacity-20 mb-4" />
-                    <p className="text-base font-medium text-sl-text-secondary mb-1">
-                      {participant?.fullName
-                        ? `No messages yet. Say hi to ${participant.fullName}!`
-                        : 'No messages yet'}
-                    </p>
-                    <p className="text-sm">Start the conversation!</p>
-                  </div>
-                ) : (
-                  <>
-                    {groupedMessages.map((group, groupIndex) => {
-                      const firstMsg = group.messages[0]
-                      const previousGroup = groupIndex > 0 ? groupedMessages[groupIndex - 1] : null
-                      const showDateSeparator = !previousGroup ||
-                        formatManilaDate(firstMsg.sentAt) !== formatManilaDate(previousGroup.messages[previousGroup.messages.length - 1].sentAt)
-
-                      return (
-                        <div key={groupIndex}>
-                          {showDateSeparator && <DateSeparator date={formatManilaDate(firstMsg.sentAt)} />}
-                          <MessageGroup
-                            messages={group.messages}
-                            isOwn={group.isOwn}
-                            participantName={group.senderName}
-                            participantAvatar={group.senderAvatar}
-                          />
-                        </div>
-                      )
-                    })}
-
-                    {/* Bottom anchor for scroll */}
-                    <div ref={el => { if (el) el.scrollIntoView({ behavior: 'instant' }) }} />
-                  </>
-                )}
-
-                {/* Jump to latest button */}
-                {showJumpToLatest && (
-                  <JumpToLatest onClick={scrollToBottom} />
-                )}
-              </div>
-
-              {/* Message Input */}
-              <div className="p-2 sm:p-4 shrink-0 border-t border-sl-border bg-sl-bg-card pb-safe">
-                <form onSubmit={handleSendMessage} className="flex items-end gap-1 sm:gap-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="hidden sm:inline-flex p-2 text-sl-text-muted hover:text-sl-accent-primary hover:bg-sl-accent-primary/10 transition-colors min-h-[44px] min-w-[44px]"
-                    aria-label="Attach file"
-                  >
-                    <Paperclip className="w-5 h-5" />
-                  </Button>
-                  <div className="flex-1 min-w-0">
-                    <MessageTextarea
-                      ref={messageInputRef}
-                      value={newMessage}
-                      onChange={setNewMessage}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter' && !e.shiftKey && !isMobile) {
-                          e.preventDefault()
-                          handleSendMessage()
-                        }
-                      }}
-                      disabled={isSending}
-                      placeholder="Type a message..."
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="hidden sm:inline-flex p-2 text-sl-text-muted hover:text-sl-accent-primary hover:bg-sl-accent-primary/10 transition-colors min-h-[44px] min-w-[44px]"
-                    aria-label="Add emoji"
-                  >
-                    <Smile className="w-5 h-5" />
-                  </Button>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="sm"
-                    loading={isSending}
-                    disabled={!newMessage.trim() || isSending}
-                    aria-label="Send message"
-                    className="h-12 w-12 lg:h-12 lg:w-12 p-0 flex-shrink-0 transition-all duration-200"
-                  >
-                    <Send className="w-5 h-5" />
-                  </Button>
-                </form>
-                {pendingMessageRef.current && (
-                  <div className="mt-2 flex items-center gap-2 text-sm text-sl-error">
-                    <AlertCircle className="w-4 h-4" />
-                    <span>Failed to send. Tap to retry.</span>
-                    <Button variant="ghost" size="sm" onClick={handleRetrySend} className="h-8 px-3">
-                      Retry
+                    <div className="flex-1 min-w-0">
+                      <MessageTextarea
+                        ref={messageInputRef}
+                        value={newMessage}
+                        onChange={setNewMessage}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter' && !e.shiftKey && !isMobile) {
+                            e.preventDefault()
+                            handleSendMessage()
+                          }
+                        }}
+                        disabled={isSending}
+                        placeholder="Type a message..."
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="hidden sm:inline-flex p-2 text-sl-text-muted hover:text-sl-accent-primary hover:bg-sl-accent-primary/10 transition-colors min-h-[44px] min-w-[44px]"
+                      aria-label="Add emoji"
+                    >
+                      <Smile className="w-5 h-5" />
                     </Button>
-                  </div>
-                )}
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      loading={isSending}
+                      disabled={!newMessage.trim() || isSending}
+                      aria-label="Send message"
+                      className="h-12 w-12 lg:h-12 lg:w-12 p-0 flex-shrink-0 transition-all duration-200"
+                    >
+                      <Send className="w-5 h-5" />
+                    </Button>
+                  </form>
+                  {pendingMessage && (
+                    <div className="mt-2 flex items-center gap-2 text-sm text-sl-error">
+                      <AlertCircle className="w-4 h-4" />
+                      <span>Failed to send. Tap to retry.</span>
+                      <Button variant="ghost" size="sm" onClick={handleRetrySend} className="h-8 px-3">
+                        Retry
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center text-sl-text-muted py-12">
+                <MessageSquare className="w-24 h-24 opacity-20 mb-6" />
+                <h3 className="text-lg font-medium text-sl-text-secondary">Select a conversation</h3>
+                <p className="mt-2 text-sm">Choose a conversation from the list to start messaging</p>
               </div>
-            </>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-sl-text-muted py-12">
-              <MessageSquare className="w-24 h-24 opacity-20 mb-6" />
-              <h3 className="text-lg font-medium text-sl-text-secondary">Select a conversation</h3>
-              <p className="mt-2 text-sm">Choose a conversation from the list to start messaging</p>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

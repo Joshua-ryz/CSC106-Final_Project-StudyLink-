@@ -24,11 +24,9 @@ import { cn } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { getConversationsUnreadCount } from '@/services/conversationService'
 import { useMobileDrawer } from '@/context/MobileDrawerContext'
+import { useSidebar } from '@/context/SidebarContext'
 
 import { UserRole } from '@/types/auth'
-
-// Mobile breakpoint constant to match Tailwind's lg: (1024px)
-const MOBILE_BREAKPOINT = 1024
 
 interface NavItem {
   label: string
@@ -98,20 +96,11 @@ export function Sidebar() {
   const { user } = useAuth()
   const location = useLocation()
   const { isOpen: mobileOpen, closeDrawer } = useMobileDrawer()
-  const [collapsed, setCollapsed] = useState(false)
+  const { collapsed, isMobile, toggleCollapsed } = useSidebar()
   const [unreadMessages, setUnreadMessages] = useState(0)
-  const [isMobile, setIsMobile] = useState(false)
 
   const userRole: UserRole = user?.role || 'seeker'
   const filteredNavItems = navItems.filter((item) => item.roles.includes(userRole))
-
-  // Track mobile viewport
-  useEffect(() => {
-    const checkMobile = () => setIsMobile(window.innerWidth < MOBILE_BREAKPOINT)
-    checkMobile()
-    window.addEventListener('resize', checkMobile)
-    return () => window.removeEventListener('resize', checkMobile)
-  }, [])
 
   // Fetch unread message count
   useEffect(() => {
@@ -125,21 +114,7 @@ export function Sidebar() {
   // Close mobile drawer on route change
   useEffect(() => {
     closeDrawer()
-  }, [location.pathname])
-
-  // Reset collapsed state when switching to mobile
-  useEffect(() => {
-    if (isMobile) {
-      setCollapsed(false)
-    }
-  }, [isMobile])
-
-  const toggleCollapse = () => {
-    // Don't allow collapsing on mobile - mobile uses drawer instead
-    if (!isMobile) {
-      setCollapsed(!collapsed)
-    }
-  }
+  }, [location.pathname, closeDrawer])
 
   // Don't render the persistent sidebar on mobile at all
   // Mobile uses the drawer (mobileOpen) which is a separate overlay
@@ -169,15 +144,15 @@ export function Sidebar() {
           <div className={cn('flex items-center justify-between h-16 px-4 border-b border-sl-border', collapsed && 'justify-center')}>
             {!collapsed && (
               <Link to="/dashboard" className="flex items-center gap-2" aria-label="StudyLink Dashboard">
-                <div className="w-8 h-8 rounded-xl bg-sl-accent-primary flex items-center justify-center">
+                <div className="w-8 h-8 rounded-xl bg-sl-accent-primary flex items-center justify-center flex-shrink-0">
                   <BookOpen className="w-5 h-5 text-white" />
                 </div>
-                <span className="font-bold text-xl text-sl-text-primary">StudyLink</span>
+                <span className="font-bold text-xl text-sl-text-primary truncate">StudyLink</span>
               </Link>
             )}
             {collapsed && (
               <Link to="/dashboard" className="flex items-center justify-center" aria-label="StudyLink Dashboard">
-                <div className="w-8 h-8 rounded-xl bg-sl-accent-primary flex items-center justify-center">
+                <div className="w-8 h-8 rounded-xl bg-sl-accent-primary flex items-center justify-center flex-shrink-0">
                   <BookOpen className="w-5 h-5 text-white" />
                 </div>
               </Link>
@@ -189,7 +164,7 @@ export function Sidebar() {
                 'p-1.5 rounded-lg text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors',
                 'lg:flex hidden'
               )}
-              onClick={toggleCollapse}
+              onClick={toggleCollapsed}
               aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               aria-expanded={!collapsed}
             >
@@ -215,6 +190,7 @@ export function Sidebar() {
                     collapsed && 'justify-center px-2'
                   )}
                   title={collapsed ? item.label : undefined}
+                  aria-label={collapsed ? item.label : undefined}
                   aria-current={isActive ? 'page' : undefined}
                 >
                   <span className={cn('flex-shrink-0 relative', collapsed && 'w-5 h-5')}>

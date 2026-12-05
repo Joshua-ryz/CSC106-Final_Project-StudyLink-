@@ -10,6 +10,7 @@ import { Outlet } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 import { MobileDrawerProvider } from '@/context/MobileDrawerContext'
+import { SidebarProvider, useSidebar } from '@/context/SidebarContext'
 import { ErrorBoundary } from './ErrorBoundary'
 import { cn } from '@/utils'
 
@@ -41,29 +42,43 @@ interface DashboardLayoutProps {
 
 export function DashboardLayout({ className }: DashboardLayoutProps) {
   return (
-    <MobileDrawerProvider>
-      <div className={cn('min-h-screen bg-sl-bg-main flex overflow-x-hidden', className)}>
-        {/* Sidebar - rendered by Sidebar component (handles desktop/mobile internally) */}
-        <Sidebar />
+    <SidebarProvider>
+      <MobileDrawerProvider>
+        <div className={cn('min-h-screen bg-sl-bg-main flex overflow-x-hidden', className)}>
+          {/* Sidebar - rendered by Sidebar component (handles desktop/mobile internally) */}
+          <Sidebar />
 
-        {/* Main Content - starts at left edge on mobile, has margin on desktop */}
-        <div className="flex-1 flex flex-col lg:ml-64 transition-all duration-300 min-w-0">
-          {/* Topbar - sticky header */}
-          <Topbar />
-
-          {/* Page Content - pt-16 accounts for sticky header height (h-16 = 64px) on desktop only.
-              Mobile: pt-4 (16px) below header since header is shorter on mobile with compact padding */}
-          <main className="flex-1 pt-4 sm:pt-16 p-3 sm:p-4 lg:p-6 xl:p-8 overflow-auto min-w-0 pb-safe">
-            <ErrorBoundary
-              fallback={(_error, resetErrorBoundary) => (
-                <PageErrorFallback resetErrorBoundary={resetErrorBoundary} />
-              )}
-               >
-              <Outlet />
-            </ErrorBoundary>
-          </main>
+          {/* Main Content - starts at left edge on mobile, has margin on desktop based on collapse state */}
+          <MainContent />
         </div>
-      </div>
-    </MobileDrawerProvider>
+      </MobileDrawerProvider>
+    </SidebarProvider>
+  )
+}
+
+// Separate component to consume sidebar context for dynamic margin
+function MainContent() {
+  const { collapsed, isMobile } = useSidebar()
+
+  return (
+    <div className={cn(
+      'flex-1 flex flex-col transition-all duration-300 min-w-0',
+      !isMobile && (collapsed ? 'lg:ml-16' : 'lg:ml-64')
+    )}>
+      {/* Topbar - sticky header */}
+      <Topbar />
+
+      {/* Page Content - pt-16 accounts for sticky header height (h-16 = 64px) on desktop only.
+          Mobile: pt-4 (16px) below header since header is shorter on mobile with compact padding */}
+      <main className="flex-1 pt-4 sm:pt-16 p-3 sm:p-4 lg:p-6 xl:p-8 overflow-auto min-w-0 pb-safe">
+        <ErrorBoundary
+          fallback={(_error, resetErrorBoundary) => (
+            <PageErrorFallback resetErrorBoundary={resetErrorBoundary} />
+          )}
+        >
+          <Outlet />
+        </ErrorBoundary>
+      </main>
+    </div>
   )
 }

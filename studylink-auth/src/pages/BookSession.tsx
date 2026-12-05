@@ -353,9 +353,9 @@ export function BookSession() {
 
   return (
     <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6 animate-in slide-up">
-      {/* Header */}
-      <div className="flex items-center gap-3 sm:gap-4">
-        <Link to="/find-tutor" className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-lg transition-all duration-200 min-h-[44px]">
+      {/* Header - Back link on its own line above title */}
+      <div className="space-y-3 sm:space-y-4">
+        <Link to="/find-tutor" className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-lg transition-all duration-200 min-h-[44px]">
           <ArrowLeft className="w-4 h-4" />
           <span className="hidden sm:inline">Back to Tutors</span>
         </Link>
@@ -467,24 +467,24 @@ export function BookSession() {
             <button
               type="button"
               onClick={() => setShowTutorPicker(true)}
-              className="w-full min-h-[72px] p-4 rounded-xl border-2 border-dashed border-sl-border/50 bg-sl-bg-secondary/30 flex items-center gap-4 transition-all duration-200 hover:border-sl-accent-primary/50 hover:bg-sl-accent-primary/5 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card"
+              className="w-full min-h-[72px] p-4 rounded-xl border-2 border-dashed border-sl-border/50 bg-sl-bg-secondary/30 flex items-center gap-4 transition-all duration-300 hover:border-sl-accent-primary hover:bg-sl-accent-primary/10 hover:shadow-glow-primary active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card group"
               aria-label="Choose a tutor"
             >
               {/* Gradient circle with search icon */}
-              <div className="flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center relative overflow-hidden"
+              <div className="flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center relative overflow-hidden group-hover:scale-110 transition-transform duration-300"
                 style={{
                   background: 'linear-gradient(135deg, hsl(var(--sl-accent-primary)) 0%, hsl(var(--sl-accent-secondary)) 100%)',
                 }}
               >
-                <Search className="w-6 h-6 text-white" aria-hidden="true" />
+                <Search className="w-6 h-6 text-white group-hover:rotate-12 transition-transform duration-300" aria-hidden="true" />
               </div>
 
               <div className="flex-1 text-left min-w-0">
-                <p className="font-semibold text-sl-text-primary">Choose your tutor</p>
+                <p className="font-semibold text-sl-text-primary group-hover:text-sl-accent-primary transition-colors duration-300">Choose your tutor</p>
                 <p className="text-sm text-sl-text-secondary mt-0.5">Search by name or subject</p>
               </div>
 
-              <ChevronDown className="w-5 h-5 text-sl-text-muted flex-shrink-0" aria-hidden="true" />
+              <ChevronDown className="w-5 h-5 text-sl-text-muted flex-shrink-0 group-hover:text-sl-accent-primary group-hover:translate-y-0.5 transition-all duration-300" aria-hidden="true" />
             </button>
           )}
           {errors.tutorId && (
@@ -502,47 +502,54 @@ export function BookSession() {
           className="animate-in slide-up"
           contentClassName="pt-0"
         >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-            <div>
-              <Label htmlFor="subject">Subject</Label>
-              <FormSelect
-                value={watchedSubject}
-                onValueChange={(value: string) => setValue('subject', value)}
-                placeholder={selectedTutor ? "Select subject" : "Select a tutor first"}
-                disabled={!selectedTutor}
-              >
-                {selectedTutor?.subjects.map((s) => (
-                  <SelectItem key={s} value={s}>{s}</SelectItem>
-                ))}
-              </FormSelect>
-              {errors.subject && <p className="mt-1 text-sm text-sl-error">{errors.subject.message}</p>}
+          <div className="space-y-4 sm:space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+              <div>
+                <Label htmlFor="subject">Subject</Label>
+                <FormSelect
+                  value={watchedSubject}
+                  onValueChange={(value: string) => setValue('subject', value)}
+                  placeholder={selectedTutor ? "Select subject" : "Select a tutor first"}
+                  disabled={!selectedTutor}
+                  aria-describedby={!selectedTutor ? "subject-hint" : undefined}
+                >
+                  {selectedTutor?.subjects.map((s) => (
+                    <SelectItem key={s} value={s}>{s}</SelectItem>
+                  ))}
+                </FormSelect>
+                {!selectedTutor && (
+                  <p id="subject-hint" className="mt-1.5 text-sm text-sl-text-muted">
+                    Choose a tutor first to see available subjects
+                  </p>
+                )}
+                {errors.subject && <p className="mt-1 text-sm text-sl-error">{errors.subject.message}</p>}
+              </div>
+
+              <div>
+                <Label htmlFor="topic">Topic / Focus Area</Label>
+                <Input
+                  id="topic"
+                  placeholder="e.g., Derivatives, Limits, Chain Rule"
+                  {...register('topic')}
+                  className="h-13"
+                />
+                {errors.topic && <p className="mt-1 text-sm text-sl-error">{errors.topic.message}</p>}
+              </div>
             </div>
 
             <div>
-              <Label htmlFor="topic">Topic / Focus Area</Label>
-              <Input
-                id="topic"
-                placeholder="e.g., Derivatives, Limits, Chain Rule"
-                {...register('topic')}
-                className="h-13"
+              <Label htmlFor="notes">Notes (Optional)</Label>
+              <Textarea
+                id="notes"
+                placeholder="What would you like to focus on? Any specific problems or materials to review?"
+                {...register('notes')}
+                rows={4}
+                className="min-h-32 py-3 resize-y"
               />
-              {errors.topic && <p className="mt-1 text-sm text-sl-error">{errors.topic.message}</p>}
             </div>
-          </div>
 
-          <div>
-            <Label htmlFor="notes">Notes (Optional)</Label>
-            <Textarea
-              id="notes"
-              placeholder="What would you like to focus on? Any specific problems or materials to review?"
-              {...register('notes')}
-              rows={4}
-              className="min-h-32 py-3 resize-y"
-            />
-          </div>
-
-          <div>
-            <Label>Meeting Type</Label>
+            <div>
+              <Label>Meeting Type</Label>
             <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 mt-2">
               <label className={cn(
                 'flex-1 flex items-center justify-center gap-2 p-3 sm:p-4 rounded-xl border-2 cursor-pointer transition-all min-h-[44px]',
@@ -582,6 +589,7 @@ export function BookSession() {
               </label>
             </div>
           </div>
+        </div>
         </SectionCard>
 
         {/* Schedule */}

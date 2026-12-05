@@ -7,6 +7,7 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import { ToastProvider } from '@/components/ui/toaster'
 import { ProtectedRoute, PublicRoute, RoleProtectedRoute } from '@/components'
 import { DashboardLayout } from '@/components/DashboardLayout'
+import { NotificationProvider } from '@/context/NotificationContext'
 import { Login } from '@/pages/Login'
 import { SignUp } from '@/pages/SignUp'
 import { ForgotPassword } from '@/pages/ForgotPassword'
@@ -25,7 +26,8 @@ import { Notifications } from '@/pages/Notifications'
 function App() {
   return (
     <ToastProvider>
-      <Routes>
+      <NotificationProvider>
+        <Routes>
         {/* Public routes (require NO authentication) */}
         <Route element={<PublicRoute />}>
           <Route path="/login" element={<Login />} />
@@ -71,6 +73,7 @@ function App() {
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
+      </NotificationProvider>
     </ToastProvider>
   )
 }

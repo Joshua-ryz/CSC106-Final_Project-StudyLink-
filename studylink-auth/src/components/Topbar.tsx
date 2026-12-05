@@ -3,7 +3,7 @@
  * Top navigation bar with user menu, notifications link, and logout
  */
 
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
   Bell,
@@ -20,15 +20,15 @@ import { cn } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { useTheme } from '@/hooks/useTheme'
 import { useMobileDrawer } from '@/context/MobileDrawerContext'
-import { getUnreadCount } from '@/services/notificationService'
+import { useNotifications } from '@/context/NotificationContext'
 export function Topbar() {
   const { user, logout } = useAuth()
   const { openDrawer } = useMobileDrawer()
   const { theme, resolvedTheme, toggleTheme } = useTheme()
+  const { unreadCount } = useNotifications()
   const location = useLocation()
 
   const [showUserMenu, setShowUserMenu] = useState(false)
-  const [unreadCount, setUnreadCount] = useState(0)
 
   const userMenuRef = useRef<HTMLDivElement>(null)
 
@@ -43,22 +43,6 @@ export function Topbar() {
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
-
-  // Fetch unread count for badge
-  const fetchUnreadCount = useCallback(async () => {
-    if (!user) return
-    try {
-      const unreadRes = await getUnreadCount()
-      setUnreadCount(unreadRes.unreadCount)
-    } catch (error) {
-      console.error('Failed to fetch unread count:', error)
-    }
-  }, [user])
-
-  // Fetch on mount and when user changes
-  useEffect(() => {
-    fetchUnreadCount()
-  }, [fetchUnreadCount])
 
   const handleLogout = async () => {
     await logout()

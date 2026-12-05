@@ -4,16 +4,14 @@
  */
 
 import { useState, useEffect, useCallback } from 'react'
-import { Bell, Check, ChevronLeft, ChevronRight, MessageSquare, ExternalLink, Loader2, ChevronDown } from 'lucide-react'
+import { Bell, ChevronLeft, ChevronRight, MessageSquare, ExternalLink, Loader2, ChevronDown } from 'lucide-react'
 import { cn } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { SectionCard } from '@/components/ui/section-card'
 import { Button } from '@/components/ui/button'
 import {
   getNotifications,
-  getUnreadCount,
   getNotificationDetails,
-  markAllRead,
   markAsRead,
   formatRelativeTime,
   getNotificationIcon,
@@ -22,31 +20,29 @@ import {
 } from '@/services/notificationService'
 import { useToast } from '@/components/ui/toaster'
 import { useNavigate } from 'react-router-dom'
+import { useNotifications } from '@/context/NotificationContext'
 
 export function Notifications() {
   const { user } = useAuth()
   const { toast } = useToast()
   const navigate = useNavigate()
+  const { unreadCount, markAllAsRead, decrementUnreadCount } = useNotifications()
 
   const [notifications, setNotifications] = useState<Notification[]>([])
-  const [unreadCount, setUnreadCount] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
   const [openId, setOpenId] = useState<string | null>(null)
   const [loadingDetailsId, setLoadingDetailsId] = useState<string | null>(null)
+  const [hasMarkedAllRead, setHasMarkedAllRead] = useState(false)
   const limit = 20
 
   const fetchNotifications = useCallback(async () => {
     if (!user) return
     try {
       setIsLoading(true)
-      const [notifsRes, unreadRes] = await Promise.all([
-        getNotifications({ page, limit }),
-        getUnreadCount(),
-      ])
+      const notifsRes = await getNotifications({ page, limit })
       setNotifications(notifsRes.data)
-      setUnreadCount(unreadRes.unreadCount)
       setTotalPages(notifsRes.pagination.totalPages)
     } catch (error) {
       console.error('Failed to fetch notifications:', error)
@@ -63,22 +59,18 @@ export function Notifications() {
     fetchNotifications()
   }, [fetchNotifications])
 
-  const handleMarkAllRead = async () => {
-    try {
-      await markAllRead()
-      setNotifications(prev => prev.map(n => ({ ...n, isRead: true })))
-      setUnreadCount(0)
-      toast({
-        title: 'All notifications marked as read',
-        variant: 'success',
-      })
-    } catch (error) {
-      toast({
-        title: 'Failed to mark all as read',
-        variant: 'error',
-      })
+  // Mark all as read once when page loads successfully (but not on pagination changes)
+  useEffect(() => {
+    if (!isLoading && !hasMarkedAllRead && unreadCount > 0) {
+      markAllAsRead()
+      setHasMarkedAllRead(true)
     }
-  }
+  }, [isLoading, hasMarkedAllRead, unreadCount, markAllAsRead])
+
+  // Reset hasMarkedAllRead when user changes or navigates away and back
+  useEffect(() => {
+    setHasMarkedAllRead(false)
+  }, [user])
 
   const handleMarkAsRead = async (notificationId: string) => {
     try {
@@ -86,7 +78,7 @@ export function Notifications() {
       setNotifications(prev => prev.map(n =>
         n.id === notificationId ? { ...n, isRead: true } : n
       ))
-      setUnreadCount(prev => Math.max(0, prev - 1))
+      decrementUnreadCount(1)
     } catch (error) {
       toast({
         title: 'Failed to mark as read',
@@ -185,18 +177,6 @@ export function Notifications() {
           <h1 className="text-xl sm:text-2xl font-bold text-sl-text-primary truncate">Notifications</h1>
           <p className="text-sl-text-secondary">All your notifications in one place</p>
         </div>
-        {unreadCount > 0 && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleMarkAllRead}
-            disabled={isLoading}
-            className="flex items-center gap-2 min-h-[40px] min-w-[40px] flex-shrink-0 whitespace-nowrap"
-          >
-            <Check className="w-4 h-4" />
-            <span>Mark all read</span>
-          </Button>
-        )}
       </div>
 
       {/* Notifications List */}

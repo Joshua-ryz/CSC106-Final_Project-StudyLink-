@@ -433,6 +433,7 @@ router.post('/', authenticate, authorize('seeker', 'both'), validateBody(createS
   const studentProfile = request.users?.user_profiles
   const studentName = studentProfile ? `${studentProfile.first_name} ${studentProfile.last_name}`.trim() : 'A student'
   const topicPart = topic ? ` – ${topic}` : ''
+  const title = `${studentName} requested a session for ${subject}${topicPart}`
 
   // Check if notification already exists for this request to this tutor
   const existingNotification = await prisma.notifications.findFirst({
@@ -440,7 +441,7 @@ router.post('/', authenticate, authorize('seeker', 'both'), validateBody(createS
       user_id: tutorProfile.user_id,
       request_id: request.request_id,
       notification_type: 'Request',
-      title: 'New Session Request',
+      title,
     },
   })
 
@@ -449,8 +450,8 @@ router.post('/', authenticate, authorize('seeker', 'both'), validateBody(createS
       data: {
         user_id: tutorProfile.user_id,
         notification_type: 'Request',
-        title: 'New Session Request',
-        body: `${studentName} requested a session on ${subject}${topicPart}`,
+        title,
+        body: title,
         request_id: request.request_id,
       },
     })
@@ -581,41 +582,45 @@ router.patch('/:id', authenticate, validateParams(sessionParamsSchema), validate
 
     // Create notification for student
     if (data.status === 'Accepted') {
+      const title = `Your session request for ${subjectWithTopic} has been accepted`
       await createNotificationIfNotExists(
         request.student_id,
         'Request',
-        'Request Accepted',
-        `Your session request for ${subjectWithTopic} has been accepted`,
+        title,
+        title,
         request.request_id
       )
     } else if (data.status === 'Rejected') {
+      const title = `Your session request for ${subjectWithTopic} was declined${data.rejectionReason ? `: ${data.rejectionReason}` : ''}`
       await createNotificationIfNotExists(
         request.student_id,
         'Request',
-        'Request Declined',
-        `Your session request for ${subjectWithTopic} was declined${data.rejectionReason ? `: ${data.rejectionReason}` : ''}`,
+        title,
+        title,
         request.request_id
       )
     } else if (data.status === 'Cancelled') {
       const otherUserId = isStudent ? request.tutor_profiles?.user_id : request.student_id
       const cancelledBy = isStudent ? 'student' : 'tutor'
       const reason = data.rejectionReason ? ` Reason: ${data.rejectionReason}` : ''
+      const title = `The session request for ${subjectWithTopic} was cancelled by the ${cancelledBy}.${reason}`
       if (otherUserId) {
         await createNotificationIfNotExists(
           otherUserId,
           'Request',
-          'Request Cancelled',
-          `The session request for ${subjectWithTopic} was cancelled by the ${cancelledBy}.${reason}`,
+          title,
+          title,
           request.request_id
         )
       }
     } else if (data.status === 'Completed') {
       // Notify student that tutor marked session as completed
+      const title = `Your session for ${subjectWithTopic} has been marked as completed by the tutor. You can now leave a review.`
       await createNotificationIfNotExists(
         request.student_id,
         'Request',
-        'Session Completed',
-        `Your session for ${subjectWithTopic} has been marked as completed by the tutor. You can now leave a review.`,
+        title,
+        title,
         request.request_id
       )
     }

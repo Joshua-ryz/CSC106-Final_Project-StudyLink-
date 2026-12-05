@@ -53,7 +53,7 @@ export const YearLevelSelect = forwardRef<HTMLSelectElement, YearLevelSelectProp
             aria-invalid={error ? 'true' : 'false'}
             aria-describedby={error ? `${selectId}-error` : undefined}
             className={cn(
-          'input-field appearance-none pr-12 cursor-pointer',
+          'input-field appearance-none pr-12 cursor-pointer min-h-13',
           hasLeftIcon && 'pl-12',
           error && 'border-sl-error focus:border-sl-error focus:ring-sl-error/20 pr-14',
           disabled && 'opacity-50 cursor-not-allowed',

@@ -78,8 +78,9 @@ export function RoleSelector({ value, onChange, error, disabled }: RoleSelectorP
         Choose how you want to use StudyLink. You can change this later in your profile.
       </p>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" role="radiogroup" aria-label="Account role options">
-        {ROLE_OPTIONS.map((option, index) => {
+      <div className="@container" role="radiogroup" aria-label="Account role options">
+        <div className="grid grid-cols-1 gap-3 @sm:grid-cols-3">
+          {ROLE_OPTIONS.map((option, index) => {
           const Icon = roleIcons[option.value]
           const isSelected = value === option.value
           // When no role is selected, make the first card focusable
@@ -136,6 +137,7 @@ export function RoleSelector({ value, onChange, error, disabled }: RoleSelectorP
             </button>
           )
         })}
+      </div>
       </div>
 
       {error && (

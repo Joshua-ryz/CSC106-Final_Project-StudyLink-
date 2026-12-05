@@ -175,9 +175,9 @@ export const SubjectSelector = forwardRef<HTMLDivElement, SubjectSelectorProps>(
         {/* Helper text */}
         <p className="mb-3 text-sm text-sl-text-secondary">{currentLabels.helperText}</p>
 
-        {/* Predefined subject chips - 2 column grid */}
+        {/* Predefined subject chips - responsive grid */}
         <div
-          className="grid grid-cols-2 gap-3 mb-4"
+          className="grid grid-cols-1 min-[341px]:grid-cols-2 gap-3 mb-4"
           role="listbox"
           aria-label="Available subjects"
         >
@@ -197,9 +197,9 @@ export const SubjectSelector = forwardRef<HTMLDivElement, SubjectSelectorProps>(
                 disabled={disabled}
                 onClick={() => handlePredefinedToggle(subject)}
                 className={cn(
-                  'relative p-3.5 rounded-xl transition-all duration-200',
-                  'border-2 flex items-center gap-3',
-                  'min-h-[64px]', // Consistent height for 2-line text
+                  'relative p-3 rounded-xl transition-all duration-200',
+                  'border-2 flex flex-col items-center gap-2 min-[341px]:flex-row min-[341px]:items-center min-[341px]:gap-3',
+                  'min-w-0 wrap-anywhere',
                   'hover:border-sl-accent-primary/50 hover:bg-sl-accent-primary/10',
                   'focus:outline-none focus:ring-2 focus:ring-sl-accent-primary focus:ring-offset-2 focus:ring-offset-sl-bg-main',
                   selected && 'bg-sl-accent-primary/20 border-sl-accent-primary shadow-[0_0_0_2px_rgba(119,117,245,0.3)]',
@@ -209,11 +209,11 @@ export const SubjectSelector = forwardRef<HTMLDivElement, SubjectSelectorProps>(
                 aria-label={selected ? `Deselect ${subject}` : `Select ${subject}`}
               >
                 <Icon className="w-5 h-5 flex-shrink-0" aria-hidden="true" />
-                <span className="text-sm font-medium whitespace-normal break-words leading-snug text-balance">
+                <span className="text-sm font-medium text-center min-[341px]:text-left whitespace-normal break-words leading-snug text-balance">
                   {subject}
                 </span>
                 {selected && (
-                  <CheckCircle className="ml-auto w-5 h-5 text-sl-accent-primary animate-in scale-in flex-shrink-0" aria-hidden="true" />
+                  <CheckCircle className="mt-2 min-[341px]:mt-0 ml-auto min-[341px]:ml-2 w-5 h-5 text-sl-accent-primary animate-in scale-in flex-shrink-0" aria-hidden="true" />
                 )}
               </button>
             )

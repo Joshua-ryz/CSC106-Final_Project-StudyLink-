@@ -403,7 +403,7 @@ export function SignUp() {
     const showCollege = isSeeker || isTutor || isBoth
 
     return (
-      <div className="space-y-6 animate-in slide-up" ref={formPanelRef}>
+      <div className="space-y-4 sm:space-y-5 animate-in slide-up" ref={formPanelRef}>
         <p className="text-sm text-sl-text-secondary mb-2">{subtitle}</p>
 
         {/* College / Academic Affiliation - shown for all roles */}
@@ -426,8 +426,8 @@ export function SignUp() {
 
         {/* Student Details Section - shown for seeker and both */}
         {(isSeeker || isBoth) && (
-          <fieldset className="space-y-4 sm:space-y-6 p-4 sm:p-6 bg-sl-bg-input/30 border border-sl-border/50 rounded-xl" data-error-path="subjectsNeedHelp">
-            <legend className="flex items-center gap-2 text-base font-semibold text-sl-text-primary">
+          <fieldset className="space-y-4 p-3 sm:p-4 bg-sl-bg-input/30 border border-sl-border/50 rounded-xl" data-error-path="subjectsNeedHelp">
+            <legend className="flex items-center gap-2 text-base font-semibold text-sl-text-primary mb-2">
               <GraduationCap className="w-5 h-5 text-sl-accent-primary" aria-hidden="true" />
               Student Details
             </legend>
@@ -488,8 +488,8 @@ export function SignUp() {
 
         {/* Tutor Details Section - shown for tutor and both */}
         {(isTutor || isBoth) && (
-          <fieldset className="space-y-4 sm:space-y-6 p-4 sm:p-6 bg-sl-bg-input/30 border border-sl-border/50 rounded-xl" data-error-path="subjectsCanTutor">
-            <legend className="flex items-center gap-2 text-base font-semibold text-sl-text-primary">
+          <fieldset className="space-y-4 p-3 sm:p-4 bg-sl-bg-input/30 border border-sl-border/50 rounded-xl" data-error-path="subjectsCanTutor">
+            <legend className="flex items-center gap-2 text-base font-semibold text-sl-text-primary mb-2">
               <UserCheck className="w-5 h-5 text-sl-accent-secondary" aria-hidden="true" />
               Tutor Details
             </legend>
@@ -682,13 +682,13 @@ export function SignUp() {
           </p>
         </div>
 
-        <AuthTabs />
+        {currentStep === 1 && <AuthTabs />}
 
         <form onSubmit={handleSubmit(onSubmit, onSubmitError)} className="space-y-4 sm:space-y-5" noValidate>
           {renderStepContent()}
 
           {/* Navigation Buttons - Sticky Footer */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 sm:pt-4 mt-3 sm:mt-4 border-t border-sl-border animate-in slide-up sticky bottom-0 bg-sl-bg-card pb-3 sm:pb-4 z-10 pointer-events-none" style={{ marginBottom: '-1.5rem', marginLeft: '-2rem', marginRight: '-2rem', paddingLeft: '2rem', paddingRight: '2rem' }}>
+          <div className="grid grid-cols-[1fr_2fr] gap-3 p-3 pt-0 mt-4 border-t border-sl-border animate-in slide-up sticky bottom-0 bg-sl-bg-card z-10 pointer-events-none safe-bottom" style={{ marginBottom: '-1rem', marginLeft: '-1rem', marginRight: '-1rem', paddingLeft: '1rem', paddingRight: '1rem', paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
             {currentStep > 1 && (
               <Button
                 type="button"
@@ -697,13 +697,11 @@ export function SignUp() {
                 onClick={prevStep}
                 disabled={isSubmitting}
                 iconLeft={<ArrowLeft className="w-4 h-4" aria-hidden="true" />}
-                className="pointer-events-auto w-full sm:w-auto min-h-[44px]"
+                className="pointer-events-auto w-full min-h-13"
               >
                 Back
               </Button>
             )}
-
-            <div className="flex-1"></div>
 
             {currentStep < steps.length ? (
               <Button
@@ -713,7 +711,7 @@ export function SignUp() {
                 onClick={nextStep}
                 disabled={isSubmitting}
                 iconRight={<ArrowRight className="w-4 h-4" aria-hidden="true" />}
-                className="pointer-events-auto w-full sm:w-auto min-h-[44px]"
+                className="pointer-events-auto w-full min-h-13"
               >
                 Continue
               </Button>
@@ -721,7 +719,7 @@ export function SignUp() {
               <PrimaryButton
                 type="submit"
                 loading={isSubmitting}
-                className="w-full sm:w-auto pointer-events-auto min-h-[44px]"
+                className="pointer-events-auto w-full min-h-13"
               >
                 Create Account
               </PrimaryButton>

@@ -464,7 +464,10 @@ export function SignUp() {
                 {...register('goal')}
                 placeholder="e.g., Improve my grades in Calculus, Prepare for final exams"
                 className={cn(
-                  'input-field min-h-[100px] resize-y',
+                  'w-full px-4 py-3 box-border leading-6 text-base resize-y min-h-28 bg-sl-bg-input border border-sl-border rounded-xl text-sl-text-primary placeholder-sl-text-secondary/60',
+                  'transition-all duration-200',
+                  'focus:border-sl-accent-primary focus:ring-2 focus:ring-sl-accent-primary/20 focus:outline-none',
+                  'disabled:opacity-50 disabled:cursor-not-allowed',
                   errors.goal && 'border-sl-error focus:border-sl-error focus:ring-sl-error/20'
                 )}
                 rows={3}
@@ -533,7 +536,10 @@ export function SignUp() {
                 {...register('about')}
                 placeholder="e.g., Dean's Lister, 3.8 GPA, Teaching Assistant for CS101, 2 years tutoring experience"
                 className={cn(
-                  'input-field min-h-[100px] resize-y',
+                  'w-full px-4 py-3 box-border leading-6 text-base resize-y min-h-28 bg-sl-bg-input border border-sl-border rounded-xl text-sl-text-primary placeholder-sl-text-secondary/60',
+                  'transition-all duration-200',
+                  'focus:border-sl-accent-primary focus:ring-2 focus:ring-sl-accent-primary/20 focus:outline-none',
+                  'disabled:opacity-50 disabled:cursor-not-allowed',
                   errors.about && 'border-sl-error focus:border-sl-error focus:ring-sl-error/20'
                 )}
                 rows={3}

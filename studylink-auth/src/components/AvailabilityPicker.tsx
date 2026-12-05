@@ -12,13 +12,14 @@ import { CheckCircle } from 'lucide-react'
 interface TimeSlot {
   value: 'morning' | 'afternoon' | 'evening'
   label: string
+  fullLabel: string
   emoji: string
 }
 
 const timeSlots: TimeSlot[] = [
-  { value: 'morning', label: 'Morning', emoji: '🌅' },
-  { value: 'afternoon', label: 'Afternoon', emoji: '☀️' },
-  { value: 'evening', label: 'Evening', emoji: '🌙' },
+  { value: 'morning', label: 'Morning', fullLabel: 'Morning (8AM - 12PM)', emoji: '🌅' },
+  { value: 'afternoon', label: 'Afternoon', fullLabel: 'Afternoon (1PM - 5PM)', emoji: '☀️' },
+  { value: 'evening', label: 'Evening', fullLabel: 'Evening (6PM - 10PM)', emoji: '🌙' },
 ]
 
 interface AvailabilityPickerProps {
@@ -94,7 +95,7 @@ export const AvailabilityPicker = forwardRef<HTMLDivElement, AvailabilityPickerP
                   aria-checked={isSelected}
                 />
                 <span className="text-2xl" aria-hidden="true">{slot.emoji}</span>
-                <span className="text-sm font-medium text-sl-text-primary flex-1">{slot.label}</span>
+                <span className="text-sm font-medium text-sl-text-primary flex-1">{slot.fullLabel}</span>
                 {isSelected && (
                   <CheckCircle className="w-5 h-5 text-sl-accent-secondary animate-in scale-in" aria-hidden="true" />
                 )}

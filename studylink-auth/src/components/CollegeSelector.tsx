@@ -56,43 +56,47 @@ export const CollegeSelector = forwardRef<HTMLSelectElement, CollegeSelectorProp
     const hasLeftIcon = !!leftIcon
 
     return (
-      <div className="w-full relative">
+      <div className="w-full">
         <label htmlFor={selectId} className="block mb-2 text-sm font-medium text-sl-text-primary">
           {label} {required && <span className="text-sl-error" aria-hidden="true">*</span>}
         </label>
-        {hasLeftIcon && (
-          <div className="absolute left-4 top-1/2 -translate-y-1/2 text-sl-text-secondary/60 pointer-events-none" aria-hidden="true">
-            {leftIcon}
-          </div>
-        )}
-        <select
-          ref={ref}
-          id={selectId}
-          value={value}
-          onChange={e => onChange(e.target.value)}
-          disabled={disabled}
-          required={required}
-          aria-invalid={error ? 'true' : 'false'}
-          aria-describedby={error ? `${selectId}-error` : undefined}
-          className={cn(
-            'input-field appearance-none pr-12 cursor-pointer min-h-13',
-            hasLeftIcon && 'pl-12',
-            error && 'border-sl-error focus:border-sl-error focus:ring-sl-error/20 pr-14',
-            disabled && 'opacity-50 cursor-not-allowed'
-          )}
-          {...props}
-        >
-          <option value="" disabled={required}>
-            {placeholder}
-          </option>
-          {colleges.map((college) => (
-            <option key={college.code} value={college.display}>
-              {college.display}
+        <div className="relative">
+          <select
+            ref={ref}
+            id={selectId}
+            value={value}
+            onChange={e => onChange(e.target.value)}
+            disabled={disabled}
+            required={required}
+            aria-invalid={error ? 'true' : 'false'}
+            aria-describedby={error ? `${selectId}-error` : undefined}
+            className={cn(
+              'appearance-none w-full h-13 px-4 py-0 bg-sl-bg-input border border-sl-border rounded-xl text-sl-text-primary placeholder-sl-text-secondary/60',
+              'transition-all duration-200',
+              'focus:border-sl-accent-primary focus:ring-2 focus:ring-sl-accent-primary/20 focus:outline-none',
+              'disabled:opacity-50 disabled:cursor-not-allowed',
+              'cursor-pointer pr-12',
+              error && 'border-sl-error focus:border-sl-error focus:ring-sl-error/20',
+            )}
+            {...props}
+          >
+            <option value="" disabled={required}>
+              {placeholder}
             </option>
-          ))}
-        </select>
-        <div className="absolute right-4 top-0 h-full flex items-center pointer-events-none">
-          <ChevronDown className="w-4 h-4 text-sl-text-secondary/60" aria-hidden="true" />
+            {colleges.map((college) => (
+              <option key={college.code} value={college.display}>
+                {college.display}
+              </option>
+            ))}
+          </select>
+          <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none flex items-center">
+            <ChevronDown className="w-5 h-5 text-sl-text-secondary/60 flex-shrink-0" aria-hidden="true" />
+          </div>
+          {hasLeftIcon && (
+            <div className="absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none flex items-center" aria-hidden="true">
+              {leftIcon}
+            </div>
+          )}
         </div>
         {error && (
           <p id={`${selectId}-error`} className="mt-1.5 text-sm text-sl-error flex items-center gap-1" role="alert">

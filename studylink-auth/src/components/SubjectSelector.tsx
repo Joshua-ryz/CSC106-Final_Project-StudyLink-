@@ -197,9 +197,9 @@ export const SubjectSelector = forwardRef<HTMLDivElement, SubjectSelectorProps>(
                 disabled={disabled}
                 onClick={() => handlePredefinedToggle(subject)}
                 className={cn(
-                  'relative p-3 rounded-xl transition-all duration-200',
+                  'relative rounded-xl transition-all duration-200',
                   'border-2 flex flex-col items-center gap-2 min-[341px]:flex-row min-[341px]:items-center min-[341px]:gap-3',
-                  'min-w-0 wrap-anywhere',
+                  'min-w-0 wrap-anywhere px-2 py-3 text-sm',
                   'hover:border-sl-accent-primary/50 hover:bg-sl-accent-primary/10',
                   'focus:outline-none focus:ring-2 focus:ring-sl-accent-primary focus:ring-offset-2 focus:ring-offset-sl-bg-main',
                   selected && 'bg-sl-accent-primary/20 border-sl-accent-primary shadow-[0_0_0_2px_rgba(119,117,245,0.3)]',
@@ -209,7 +209,7 @@ export const SubjectSelector = forwardRef<HTMLDivElement, SubjectSelectorProps>(
                 aria-label={selected ? `Deselect ${subject}` : `Select ${subject}`}
               >
                 <Icon className="w-5 h-5 flex-shrink-0" aria-hidden="true" />
-                <span className="text-sm font-medium text-center min-[341px]:text-left whitespace-normal break-words leading-snug text-balance">
+                <span className="font-medium text-center min-[341px]:text-left whitespace-normal break-words leading-snug text-balance min-w-0 wrap-anywhere">
                   {subject}
                 </span>
                 {selected && (

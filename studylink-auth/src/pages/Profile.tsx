@@ -3,7 +3,7 @@
  * View and edit user profile information
  */
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import {
   User,
@@ -15,6 +15,9 @@ import {
   X,
   Calendar,
   Link as LinkIcon,
+  Plus,
+  Trash2,
+  Loader2,
 } from 'lucide-react'
 import { SectionCard } from '@/components/ui/section-card'
 import { Button } from '@/components/ui/button'
@@ -22,13 +25,14 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
+import { Avatar } from '@/components/ui/avatar'
 import { cn, getInitials } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
-import { useForm } from 'react-hook-form'
+import { useForm, useFieldArray } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useToast } from '@/components/ui/toaster'
-import { getProfile, updateProfile, updateTutorProfile, type UserProfile, type UpdateProfileRequest, type UpdateTutorProfileRequest } from '@/services/profileService'
+import { getProfile, updateProfile, updateTutorProfile, uploadProfilePhoto, removeProfilePhoto, type UserProfile, type UpdateProfileRequest, type UpdateTutorProfileRequest } from '@/services/profileService'
 
 // Color coding for expertise levels
 const expertiseColors: Record<string, { bg: string; text: string; border: string; icon: string }> = {
@@ -41,7 +45,7 @@ const profileSchema = z.object({
   fullName: z.string().min(2, 'Full name must be at least 2 characters').max(100),
   course: z.string().min(2, 'Course must be at least 2 characters').max(100),
   bio: z.string().max(500, 'Bio must be less than 500 characters').optional(),
-  subjects: z.string().optional(),
+  subjects: z.array(z.string()).optional(),
   expertise: z.enum(['beginner', 'intermediate', 'advanced']).optional(),
 })
 
@@ -52,27 +56,42 @@ export function Profile() {
   const { toast } = useToast()
   const [isEditing, setIsEditing] = useState(false)
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null)
+  const [avatarFile, setAvatarFile] = useState<File | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(0)
+  const [removingAvatar, setRemovingAvatar] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [profileData, setProfileData] = useState<UserProfile | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const {
     register,
     handleSubmit,
+    control,
     formState: { errors, isSubmitting },
     reset,
+    setValue,
+    watch,
   } = useForm<ProfileFormData>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
       fullName: '',
       course: '',
       bio: '',
-      subjects: '',
+      subjects: [],
       expertise: 'intermediate',
     },
   })
 
+  const { fields: subjectFields, append, remove } = useFieldArray({
+    control,
+    // @ts-expect-error - useFieldArray name type inference issue
+    name: 'subjects',
+  })
+
   const isTutor = user?.role === 'tutor' || user?.role === 'both'
+  const watchedSubjects = watch('subjects') || []
 
   // Load profile data on mount
   useEffect(() => {
@@ -86,16 +105,18 @@ export function Profile() {
           fullName: profile.fullName || '',
           course: profile.course || '',
           bio: profile.tutorProfile?.bio || profile.bio || '',
-          subjects: profile.tutorProfile?.subjects.join(', ') || '',
+          subjects: profile.tutorProfile?.subjects || [],
           expertise: profile.tutorProfile?.expertise || 'intermediate',
         })
+        if (profile.profilePicture) {
+          setAvatarPreview(profile.profilePicture)
+        }
       } catch (err) {
         console.error('Failed to load profile:', err)
         toast({
           title: 'Error',
           description: 'Failed to load profile. Please refresh the page.',
           variant: 'error',
-          
         })
       } finally {
         setLoading(false)
@@ -104,9 +125,47 @@ export function Profile() {
     loadProfile()
   }, [reset, toast])
 
+  const handleAddSubject = () => {
+    append('')
+  }
+
+  const handleSubjectChange = (index: number, value: string) => {
+    const subjects = [...watchedSubjects]
+    subjects[index] = value
+    setValue('subjects', subjects, { shouldValidate: true })
+  }
+
+  const handleRemoveSubject = (index: number) => {
+    remove(index)
+  }
+
   const onSubmit = async (data: ProfileFormData) => {
     setSaving(true)
     try {
+      // Upload avatar first if there's a new file
+      let newAvatarUrl: string | null = null
+      if (avatarFile) {
+        setUploading(true)
+        setUploadProgress(0)
+        // Simulate progress updates
+        const progressInterval = setInterval(() => {
+          setUploadProgress(prev => Math.min(prev + 10, 90))
+        }, 100)
+
+        try {
+          const result = await uploadProfilePhoto(avatarFile)
+          newAvatarUrl = result.profilePicture
+          clearInterval(progressInterval)
+          setUploadProgress(100)
+        } catch (uploadError) {
+          clearInterval(progressInterval)
+          setUploading(false)
+          setUploadProgress(0)
+          throw uploadError
+        }
+        setUploading(false)
+      }
+
       // Update basic profile
       const profileUpdate: UpdateProfileRequest = {
         fullName: data.fullName,
@@ -118,17 +177,25 @@ export function Profile() {
       updateUser({
         fullName: data.fullName,
         course: data.course,
+        ...(newAvatarUrl && { avatar: newAvatarUrl }),
       })
 
       // Update tutor profile if applicable
       if (isTutor) {
         const tutorUpdate: UpdateTutorProfileRequest = {
-          subjects: (data.subjects || '').split(',').map(s => s.trim()).filter(Boolean),
+          subjects: data.subjects?.filter(Boolean) || [],
           expertise: data.expertise as 'beginner' | 'intermediate' | 'advanced',
           bio: data.bio,
         }
         await updateTutorProfile(tutorUpdate)
       }
+
+      // Update avatar preview if uploaded
+      if (newAvatarUrl) {
+        setAvatarPreview(newAvatarUrl)
+      }
+      setAvatarFile(null)
+      setUploadProgress(0)
 
       setIsEditing(false)
       setSaving(false)
@@ -136,15 +203,15 @@ export function Profile() {
         title: 'Profile Updated',
         description: 'Your profile has been saved successfully.',
         variant: 'success',
-        
       })
     } catch (error) {
       setSaving(false)
+      setUploading(false)
+      setUploadProgress(0)
       toast({
         title: 'Update Failed',
         description: error instanceof Error ? error.message : 'Something went wrong. Please try again.',
         variant: 'error',
-        
       })
     }
   }
@@ -155,22 +222,72 @@ export function Profile() {
         fullName: profileData.fullName || '',
         course: profileData.course || '',
         bio: profileData.tutorProfile?.bio || profileData.bio || '',
-        subjects: profileData.tutorProfile?.subjects.join(', ') || '',
+        subjects: profileData.tutorProfile?.subjects || [],
         expertise: profileData.tutorProfile?.expertise || 'intermediate',
       })
     }
     setIsEditing(false)
-    setAvatarPreview(null)
+    setAvatarPreview(profileData?.profilePicture || null)
+    setAvatarFile(null)
+    setUploadProgress(0)
   }
 
   const handleAvatarChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     if (file) {
+      // Client-side validation
+      const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
+      const maxSize = 2 * 1024 * 1024 // 2MB
+
+      if (!allowedTypes.includes(file.type)) {
+        toast({
+          title: 'Invalid File Type',
+          description: 'Please select a JPG, PNG, or WebP image.',
+          variant: 'error',
+        })
+        return
+      }
+
+      if (file.size > maxSize) {
+        toast({
+          title: 'File Too Large',
+          description: 'Profile photo must be under 2MB.',
+          variant: 'error',
+        })
+        return
+      }
+
+      setAvatarFile(file)
       const reader = new FileReader()
       reader.onload = (e) => {
         setAvatarPreview(e.target?.result as string)
       }
       reader.readAsDataURL(file)
+    }
+  }
+
+  const handleRemoveAvatar = async () => {
+    if (!window.confirm('Remove your profile photo?')) return
+
+    setRemovingAvatar(true)
+    try {
+      const result = await removeProfilePhoto()
+      setAvatarPreview(result.profilePicture)
+      setAvatarFile(null)
+      updateUser({ avatar: result.profilePicture })
+      toast({
+        title: 'Photo Removed',
+        description: 'Your profile photo has been removed.',
+        variant: 'success',
+      })
+    } catch (error) {
+      toast({
+        title: 'Failed to Remove',
+        description: error instanceof Error ? error.message : 'Could not remove photo.',
+        variant: 'error',
+      })
+    } finally {
+      setRemovingAvatar(false)
     }
   }
 
@@ -189,6 +306,8 @@ export function Profile() {
     )
   }
 
+  const avatarSrc = avatarPreview || profileData?.profilePicture || undefined
+
   return (
     <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6 animate-in slide-up">
       {/* Header */}
@@ -205,264 +324,278 @@ export function Profile() {
         icon={<User className="w-5 h-5" />}
         className="animate-in slide-up"
       >
-          <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
-            {/* Avatar */}
-            <div className="relative flex-shrink-0">
-              <div className={cn(
-                'w-20 h-20 sm:w-24 sm:h-24 rounded-2xl flex items-center justify-center text-2xl sm:text-3xl font-bold',
-                avatarPreview
-                  ? 'bg-cover bg-center'
-                  : 'bg-sl-accent-primary/20 text-sl-accent-primary'
-              )}>
-                {avatarPreview ? (
-                  <img
-                    src={avatarPreview}
-                    alt={user?.fullName || 'Avatar'}
-                    className="w-full h-full rounded-2xl object-cover"
-                  />
-                ) : (
-                  initials
-                )}
-              </div>
+        <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
+          {/* Avatar */}
+          <div className="relative flex-shrink-0">
+            <div className="relative">
+              <Avatar
+                src={avatarSrc}
+                alt={user?.fullName || 'Avatar'}
+                fallback={initials}
+                size="xl"
+                className="ring-4 ring-sl-bg-card shadow-[0_0_0_1px_rgba(119,117,245,0.2)] transition-all duration-300"
+                shape="circle"
+              />
               {isEditing && (
-                <label className="absolute bottom-0 right-0 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-sl-accent-primary flex items-center justify-center cursor-pointer hover:bg-sl-accent-primary/90 transition-colors">
-                  <Camera className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleAvatarChange}
-                    className="sr-only"
-                  />
-                </label>
+                <>
+                  {/* Camera button */}
+                  <label className="absolute bottom-0 right-0 w-10 h-10 rounded-full bg-sl-accent-primary flex items-center justify-center cursor-pointer hover:bg-sl-accent-primary/90 transition-colors ring-4 ring-sl-bg-card shadow-lg">
+                    <Camera className="w-5 h-5 text-white" />
+                    <input
+                      type="file"
+                      ref={fileInputRef}
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleAvatarChange}
+                      className="sr-only"
+                      disabled={uploading || saving}
+                    />
+                  </label>
+                  {/* Remove button when there's an avatar */}
+                  {(avatarSrc || avatarFile) && (
+                    <button
+                      type="button"
+                      onClick={handleRemoveAvatar}
+                      disabled={removingAvatar || uploading || saving}
+                      className="absolute -top-2 -right-2 w-8 h-8 rounded-full bg-sl-error/90 flex items-center justify-center text-white hover:bg-sl-error transition-colors ring-4 ring-sl-bg-card shadow-lg"
+                      aria-label="Remove profile photo"
+                    >
+                      {removingAvatar ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-4 h-4" />
+                      )}
+                    </button>
+                  )}
+                  {/* Upload progress overlay */}
+                  {uploading && (
+                    <div className="absolute inset-0 rounded-full bg-black/50 flex flex-col items-center justify-center ring-4 ring-sl-bg-card">
+                      <Loader2 className="w-8 h-8 text-white animate-spin mb-2" />
+                      <div className="w-24 bg-white/20 rounded-full h-2 overflow-hidden">
+                        <div
+                          className="bg-sl-accent-primary h-full rounded-full transition-all duration-300"
+                          style={{ width: `${uploadProgress}%` }}
+                        />
+                      </div>
+                      <span className="text-white text-xs mt-1">{uploadProgress}%</span>
+                    </div>
+                  )}
+                </>
               )}
             </div>
+          </div>
 
-            {/* Basic Info */}
-            <div className="flex-1 text-center sm:text-left min-w-0">
-              <div className="flex items-center justify-center sm:justify-start gap-2 sm:gap-3 mb-2 sm:mb-3 flex-wrap">
-                <h2 className="text-xl sm:text-2xl font-bold text-sl-text-primary truncate">{user?.fullName}</h2>
-                {isEditing && (
-                  <Button variant="ghost" size="sm" onClick={handleCancel} className="min-h-[44px]">
+          {/* Basic Info */}
+          <div className="flex-1 text-center sm:text-left min-w-0">
+            {isEditing ? (
+              // Edit mode - show form fields inline
+              <div className="space-y-3 w-full sm:w-auto">
+                <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
+                  <h2 className="text-xl sm:text-2xl font-bold text-sl-text-primary truncate">
+                    <Input
+                      {...register('fullName')}
+                      className="bg-transparent border-0 focus:ring-0 focus:border-0 text-xl sm:text-2xl font-bold text-sl-text-primary truncate min-w-[150px]"
+                      disabled={saving}
+                    />
+                  </h2>
+                  <Button variant="ghost" size="sm" onClick={handleCancel} className="min-h-[44px]" disabled={saving}>
                     <X className="w-4 h-4 mr-1" />
                     Cancel
                   </Button>
-                )}
+                </div>
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 sm:gap-2">
+                  <Input
+                    {...register('course')}
+                    placeholder="Course / Program"
+                    className="bg-sl-bg-input border-sl-border min-w-[150px] max-w-[250px] text-sm"
+                    disabled={saving}
+                  />
+                </div>
               </div>
-              <p className="text-sm sm:text-base text-sl-text-secondary truncate">{user?.email}</p>
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 sm:gap-2 mt-2 sm:mt-3">
-                <Badge variant="outline" className="gap-1.5">
-                  <GraduationCap className="w-3 h-3" />
-                  {user?.course}
-                </Badge>
-                <Badge
-                  variant={
-                    user?.role === 'tutor' ? 'success' :
-                    user?.role === 'both' ? 'warning' : 'default'
-                  }
-                  className="gap-1.5"
-                >
-                  <BookOpen className="w-3 h-3" />
-                  {user?.role === 'seeker' ? 'Seeker' : user?.role === 'tutor' ? 'Tutor' : 'Both'}
-                </Badge>
-                <Badge variant="secondary" className="gap-1.5">
-                  <Calendar className="w-3 h-3" />
-                  Member since {new Date().getFullYear()}
-                </Badge>
+            ) : (
+              // View mode - plain text
+              <div>
+                <div className="flex items-center justify-center sm:justify-start gap-2 sm:gap-3 mb-2 sm:mb-3 flex-wrap">
+                  <h2 className="text-xl sm:text-2xl font-bold text-sl-text-primary truncate">{user?.fullName}</h2>
+                  <Button variant="ghost" size="sm" onClick={() => setIsEditing(true)} className="min-h-[44px]">
+                    <Edit className="w-4 h-4 mr-1" />
+                    Edit Profile
+                  </Button>
+                </div>
+                <p className="text-sm sm:text-base text-sl-text-secondary truncate">{user?.email}</p>
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 sm:gap-2 mt-2 sm:mt-3">
+                  <Badge variant="outline" className="gap-1.5">
+                    <GraduationCap className="w-3 h-3" />
+                    {user?.course}
+                  </Badge>
+                  <Badge
+                    variant={
+                      user?.role === 'tutor' ? 'success' :
+                      user?.role === 'both' ? 'warning' : 'default'
+                    }
+                    className="gap-1.5"
+                  >
+                    <BookOpen className="w-3 h-3" />
+                    {user?.role === 'seeker' ? 'Seeker' : user?.role === 'tutor' ? 'Tutor' : 'Both'}
+                  </Badge>
+                  <Badge variant="secondary" className="gap-1.5">
+                    <Calendar className="w-3 h-3" />
+                    Member since {new Date().getFullYear()}
+                  </Badge>
+                </div>
               </div>
-            </div>
-
-            {isEditing && !avatarPreview && (
-              <Button variant="secondary" onClick={() => document.getElementById('avatar-input')?.click()} className="min-h-[44px]">
-                <Camera className="w-4 h-4 mr-2" />
-                Change Photo
-              </Button>
             )}
           </div>
-        </SectionCard>
-
-      {/* Editable Profile Form */}
-      <SectionCard
-        title="Profile Information"
-        icon={<User className="w-5 h-5" />}
-        className="animate-in slide-up"
-      >
-        <div className="flex flex-row items-center justify-between mb-3 sm:mb-4">
-          <h2 className="font-semibold text-sl-text-primary text-base sm:text-lg">Profile Information</h2>
-          {isEditing ? (
-            <Button type="submit" form="profile-form" loading={saving || isSubmitting} disabled={saving} className="min-h-[44px]">
-              <Save className="w-4 h-4 mr-2" />
-              Save Changes
-            </Button>
-          ) : (
-            <Button variant="ghost" size="sm" onClick={() => setIsEditing(true)} className="min-h-[44px]">
-              <Edit className="w-4 h-4 mr-1" />
-              Edit Profile
-            </Button>
-          )}
         </div>
-          <form id="profile-form" onSubmit={handleSubmit(onSubmit)} className="space-y-4 sm:space-y-6" noValidate>
-            {/* Basic Fields */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
-              <div>
-                <Label htmlFor="fullName">Full Name</Label>
-                <Input
-                  id="fullName"
-                  {...register('fullName')}
-                  disabled={!isEditing || saving}
-                  className={cn(!isEditing ? 'bg-sl-bg-secondary' : '', 'min-h-[44px]')}
-                />
-                {errors.fullName && <p className="mt-1 text-sm text-sl-error">{errors.fullName.message}</p>}
-              </div>
+      </SectionCard>
 
-              <div>
-                <Label htmlFor="email">Email Address</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  value={user?.email}
-                  disabled
-                  className="bg-sl-bg-secondary cursor-not-allowed min-h-[44px]"
-                />
-                <p className="mt-1 text-xs text-sl-text-muted">Email cannot be changed</p>
-              </div>
-
-              <div>
-                <Label htmlFor="course">Course / Program</Label>
-                <Input
-                  id="course"
-                  {...register('course')}
-                  disabled={!isEditing || saving}
-                  className={cn(!isEditing ? 'bg-sl-bg-secondary' : '', 'min-h-[44px]')}
-                />
-                {errors.course && <p className="mt-1 text-sm text-sl-error">{errors.course.message}</p>}
-              </div>
-
-              <div>
-                <Label htmlFor="role">Role</Label>
-                <Input
-                  id="role"
-                  value={
-                    user?.role === 'seeker' ? 'I need tutoring' :
-                    user?.role === 'tutor' ? 'I want to be a tutor' : 'Both'
-                  }
-                  disabled
-                  className="bg-sl-bg-secondary cursor-not-allowed min-h-[44px]"
-                />
-                <p className="mt-1 text-xs text-sl-text-muted">Change role in Settings</p>
-              </div>
-            </div>
-
-            {/* Tutor-specific fields */}
-            {isTutor && (
-              <div className="border-t border-sl-border pt-4 sm:pt-6">
-                <h3 className="text-base sm:text-lg font-semibold text-sl-text-primary mb-3 sm:mb-4 flex items-center gap-2">
-                  <BookOpen className="w-5 h-5" />
-                  Tutor Profile
-                </h3>
-
-                <div className="space-y-3 sm:space-y-4">
-                  <div>
-                    <Label htmlFor="bio">Bio</Label>
-                    <Textarea
-                      id="bio"
-                      placeholder="Tell students about yourself, your teaching style, and experience..."
-                      {...register('bio')}
-                      rows={4}
-                      disabled={!isEditing || saving}
-                      className={cn(!isEditing ? 'bg-sl-bg-secondary' : '', 'min-h-[44px]')}
-                    />
-                    <p className="mt-1 text-xs text-sl-text-muted">Max 500 characters</p>
-                    {errors.bio && <p className="mt-1 text-sm text-sl-error">{errors.bio.message}</p>}
-                  </div>
-
-                  <div>
-                    <Label htmlFor="subjects">Subjects (comma-separated)</Label>
-                    <Input
-                      id="subjects"
-                      placeholder="e.g., Calculus I, Physics, Chemistry"
-                      {...register('subjects')}
-                      disabled={!isEditing || saving}
-                      className={cn(!isEditing ? 'bg-sl-bg-secondary' : '', 'min-h-[44px]')}
-                    />
-                    <p className="mt-1 text-xs text-sl-text-muted">Separate subjects with commas</p>
-                  </div>
-
-                  <div>
-                    <Label htmlFor="expertise">Overall Expertise Level</Label>
-                    <select
-                      id="expertise"
-                      {...register('expertise')}
-                      disabled={!isEditing || saving}
-                      className={cn('input-field min-h-[44px]', !isEditing && 'bg-sl-bg-secondary')}
-                    >
-                      <option value="beginner">Beginner</option>
-                      <option value="intermediate">Intermediate</option>
-                      <option value="advanced">Advanced</option>
-                    </select>
-                    {errors.expertise && <p className="mt-1 text-sm text-sl-error">{errors.expertise.message}</p>}
+      {/* Editable Profile Form - Tutor Profile Section */}
+      {isTutor && (
+        <SectionCard
+          title="Tutor Profile"
+          icon={<BookOpen className="w-5 h-5" />}
+          className="animate-in slide-up"
+        >
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 sm:space-y-6" noValidate>
+            {/* Read-only view when not editing */}
+            {!isEditing && profileData?.tutorProfile && (
+              <div className="space-y-4 sm:space-y-5 text-sm">
+                <div>
+                  <p className="text-sl-text-muted mb-1">Bio</p>
+                  <p className="text-sl-text-primary whitespace-pre-wrap">{profileData.tutorProfile.bio || 'Not set'}</p>
+                </div>
+                <div>
+                  <p className="text-sl-text-muted mb-1">Subjects & Expertise</p>
+                  <div className="flex flex-wrap gap-2">
+                    {profileData.tutorProfile.subjects.map((subject) => {
+                      const tutorProfile = profileData.tutorProfile!
+                      const subjectExpertise = tutorProfile.expertiseLevels?.[subject] || tutorProfile.expertise
+                      const colors = expertiseColors[subjectExpertise] || expertiseColors.intermediate
+                      return (
+                        <span
+                          key={subject}
+                          className={cn(
+                            'inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium rounded-full',
+                            colors.bg,
+                            colors.text,
+                            colors.border
+                          )}
+                        >
+                          {colors.icon}
+                          <span className="capitalize">{subjectExpertise}</span>
+                          <span className="text-[11px] opacity-70">{subject}</span>
+                        </span>
+                      )
+                    })}
                   </div>
                 </div>
               </div>
             )}
 
-            {/* Read-only view for tutor fields when not editing */}
-            {isTutor && !isEditing && profileData?.tutorProfile && (
-              <div className="border-t border-sl-border pt-4 sm:pt-6 space-y-3 sm:space-y-4">
-                <h3 className="text-base sm:text-lg font-semibold text-sl-text-primary mb-3 sm:mb-4 flex items-center gap-2">
-                  <BookOpen className="w-5 h-5" />
-                  Tutor Profile
-                </h3>
-                <div className="space-y-3 sm:space-y-4 text-sm">
-                  <div>
-                    <p className="text-sl-text-muted">Bio</p>
-                    <p className="text-sl-text-primary">{profileData.tutorProfile.bio || 'Not set'}</p>
-                  </div>
-                  <div>
-                    <p className="text-sl-text-muted">Subjects</p>
-                    <p className="text-sl-text-primary">{profileData.tutorProfile.subjects.join(', ') || 'Not set'}</p>
-                  </div>
-                  <div>
-                    <p className="text-sl-text-muted">Expertise Levels</p>
-                    <div className="flex flex-wrap gap-2 mt-1">
-                      {profileData.tutorProfile.subjects.map((subject) => {
-                        const tutorProfile = profileData.tutorProfile!
-                        const subjectExpertise = tutorProfile.expertiseLevels?.[subject] || tutorProfile.expertise
-                        const colors = expertiseColors[subjectExpertise] || expertiseColors.intermediate
-                        return (
-                          <span
-                            key={subject}
-                            className={cn(
-                              'inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-full',
-                              colors.bg,
-                              colors.text,
-                              colors.border
-                            )}
-                          >
-                            {colors.icon}
-                            <span className="capitalize">{subjectExpertise}</span>
-                            <span className="text-[10px] opacity-70">{subject}</span>
-                          </span>
-                        )
-                      })}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
+            {/* Edit form when editing */}
             {isEditing && (
-              <div className="flex flex-col sm:flex-row gap-3 pt-3 sm:pt-4 border-t border-sl-border">
-                <Button type="submit" loading={saving || isSubmitting} disabled={saving} className="min-h-[44px] w-full sm:w-auto">
-                  <Save className="w-4 h-4 mr-2" />
-                  Save Changes
-                </Button>
-                <Button type="button" variant="secondary" onClick={handleCancel} disabled={saving} className="min-h-[44px] w-full sm:w-auto">
-                  Cancel
+              <div className="space-y-4 sm:space-y-5">
+                <div>
+                  <Label htmlFor="bio">Bio</Label>
+                  <Textarea
+                    id="bio"
+                    placeholder="Tell students about yourself, your teaching style, and experience..."
+                    {...register('bio')}
+                    rows={4}
+                    disabled={saving}
+                    className={cn('min-h-[44px]', saving && 'opacity-50')}
+                  />
+                  <p className="mt-1 text-xs text-sl-text-muted">Max 500 characters</p>
+                  {errors.bio && <p className="mt-1 text-sm text-sl-error">{errors.bio.message}</p>}
+                </div>
+
+                <div>
+                  <Label htmlFor="subjects">Subjects</Label>
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap gap-2 min-h-[44px] items-center">
+                      {(subjectFields as { id: string }[]).map((field, index) => (
+                        <div key={field.id} className="flex items-center gap-1.5">
+                          <span className={cn(
+                            'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-full bg-sl-bg-input border border-sl-border',
+                            errors.subjects?.message && index >= watchedSubjects.filter(s => s.trim()).length && 'border-sl-error'
+                          )}>
+                            <Input
+                              {...register(`subjects.${index}`)}
+                              value={watchedSubjects[index] || ''}
+                              onChange={(e) => handleSubjectChange(index, e.target.value)}
+                              placeholder={index === 0 ? 'e.g., Calculus I' : ''}
+                              className="bg-transparent border-0 focus:ring-0 focus:border-0 py-0 px-2 min-w-[120px] max-w-[180px] text-sm"
+                              disabled={saving}
+                              aria-label={`Subject ${index + 1}`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveSubject(index)}
+                              disabled={saving}
+                              className="text-sl-text-muted hover:text-sl-error transition-colors p-0.5"
+                              aria-label={`Remove ${watchedSubjects[index] || 'subject'}`}
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </span>
+                        </div>
+                      ))}
+                      {watchedSubjects.length < 10 && (
+                        <button
+                          type="button"
+                          onClick={handleAddSubject}
+                          disabled={saving}
+                          className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-full bg-sl-accent-primary/10 text-sl-accent-primary border border-sl-accent-primary/30 hover:bg-sl-accent-primary/20 transition-colors min-h-[44px]"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          Add Subject
+                        </button>
+                      )}
+                    </div>
+                    {errors.subjects && <p className="mt-1 text-sm text-sl-error">{errors.subjects.message}</p>}
+                    <p className="mt-1 text-xs text-sl-text-muted">Click "Add Subject" to add more subjects (max 10)</p>
+                  </div>
+                </div>
+
+                <div>
+                  <Label htmlFor="expertise">Overall Expertise Level</Label>
+                  <select
+                    id="expertise"
+                    {...register('expertise')}
+                    disabled={saving}
+                    className={cn('input-field min-h-[44px]', saving && 'opacity-50')}
+                  >
+                    <option value="beginner">Beginner</option>
+                    <option value="intermediate">Intermediate</option>
+                    <option value="advanced">Advanced</option>
+                  </select>
+                  {errors.expertise && <p className="mt-1 text-sm text-sl-error">{errors.expertise.message}</p>}
+                </div>
+
+                {/* Save/Cancel buttons */}
+                <div className="flex flex-col sm:flex-row gap-3 pt-3 sm:pt-4 border-t border-sl-border">
+                  <Button type="submit" loading={saving || isSubmitting || uploading} disabled={saving || uploading} className="min-h-[44px] w-full sm:w-auto">
+                    <Save className="w-4 h-4 mr-2" />
+                    {uploading ? 'Saving & Uploading...' : 'Save Changes'}
+                  </Button>
+                  <Button type="button" variant="secondary" onClick={handleCancel} disabled={saving || uploading} className="min-h-[44px] w-full sm:w-auto">
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Edit button when not editing */}
+            {!isEditing && (
+              <div className="pt-3 border-t border-sl-border">
+                <Button variant="ghost" size="sm" onClick={() => setIsEditing(true)} className="min-h-[44px]">
+                  <Edit className="w-4 h-4 mr-1" />
+                  Edit Tutor Profile
                 </Button>
               </div>
             )}
           </form>
-      </SectionCard>
+        </SectionCard>
+      )}
 
       {/* Quick Links */}
       <SectionCard
@@ -470,27 +603,27 @@ export function Profile() {
         icon={<LinkIcon className="w-5 h-5" />}
         className="animate-in slide-up"
       >
-          <Link to="/settings" className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-xl transition-all duration-200 w-full min-h-[44px]">
-              <Edit className="w-4 h-4" />
-              Account Settings
-            </Link>
-            <Link to="/my-sessions" className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-xl transition-all duration-200 w-full min-h-[44px]">
-              <Calendar className="w-4 h-4" />
-              My Sessions
-            </Link>
-            {isTutor && (
-              <>
-                <Link to="/my-availability" className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-xl transition-all duration-200 w-full min-h-[44px]">
-                  <Calendar className="w-4 h-4" />
-                  Manage Availability
-                </Link>
-                <Link to="/tutor-requests" className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-xl transition-all duration-200 w-full min-h-[44px]">
-                  <BookOpen className="w-4 h-4" />
-                  Tutor Requests
-                </Link>
-              </>
-            )}
-        </SectionCard>
+        <Link to="/settings" className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-xl transition-all duration-200 w-full min-h-[44px]">
+            <Edit className="w-4 h-4" />
+            Account Settings
+          </Link>
+          <Link to="/my-sessions" className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-xl transition-all duration-200 w-full min-h-[44px]">
+            <Calendar className="w-4 h-4" />
+            My Sessions
+          </Link>
+          {isTutor && (
+            <>
+              <Link to="/my-availability" className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-xl transition-all duration-200 w-full min-h-[44px]">
+                <Calendar className="w-4 h-4" />
+                Manage Availability
+              </Link>
+              <Link to="/tutor-requests" className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-sl-text-secondary hover:text-sl-accent-primary hover:bg-sl-bg-secondary rounded-xl transition-all duration-200 w-full min-h-[44px]">
+                <BookOpen className="w-4 h-4" />
+                Tutor Requests
+              </Link>
+            </>
+          )}
+      </SectionCard>
     </div>
   )
 }

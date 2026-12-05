@@ -27,6 +27,7 @@ export interface UserProfile {
   goal: string | null
   isVerified: boolean
   createdAt: string
+  profilePicture: string | null
   tutorProfile: TutorProfile | null
 }
 

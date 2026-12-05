@@ -62,7 +62,7 @@ const steps = [
 const TERMS_CONTENT = `
 <h3 class="text-lg font-semibold text-sl-text-primary mb-4">Terms and Conditions</h3>
 
-<p class="text-sl-text-secondary mb-4"><strong>Last updated:</strong> December 2024 | <strong>Version:</strong> ${POLICY_VERSION}</p>
+<p class="text-sl-text-secondary mb-4"><strong>Last updated:</strong> December 2026 | <strong>Version:</strong> ${POLICY_VERSION}</p>
 
 <section class="mb-6">
   <h4 class="font-medium text-sl-text-primary mb-2">1. Eligibility</h4>
@@ -120,7 +120,7 @@ const TERMS_CONTENT = `
 const PRIVACY_CONTENT = `
 <h3 class="text-lg font-semibold text-sl-text-primary mb-4">Privacy Policy</h3>
 
-<p class="text-sl-text-secondary mb-4"><strong>Last updated:</strong> December 2024 | <strong>Version:</strong> ${POLICY_VERSION}</p>
+<p class="text-sl-text-secondary mb-4"><strong>Last updated:</strong> December 2026 | <strong>Version:</strong> ${POLICY_VERSION}</p>
 
 <section class="mb-6">
   <h4 class="font-medium text-sl-text-primary mb-2">1. Data We Collect</h4>
@@ -130,7 +130,7 @@ const PRIVACY_CONTENT = `
     <li><strong>Academic Profile:</strong> Course/program, college affiliation, year level</li>
     <li><strong>Role-Specific Data:</strong> Subjects you need help with (seekers), subjects you can tutor with expertise levels (tutors)</li>
     <li><strong>Availability:</strong> Preferred time slots (morning, afternoon, evening)</li>
-    <li><strong>Profile Content:</strong> Learning goals (optional), About you / tutor bio (optional)</li>
+    <li><strong>Profile Content:</strong> Learning goals (optional), About you / tutor bio (optional), Profile photo (optional)</li>
     <li><strong>Communications:</strong> Messages exchanged with other users, session requests and responses</li>
     <li><strong>Ratings & Reviews:</strong> Ratings given and received for tutoring sessions</li>
     <li><strong>Reports:</strong> Any reports you submit or are subject to</li>

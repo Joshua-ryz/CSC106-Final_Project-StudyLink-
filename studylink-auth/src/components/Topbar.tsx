@@ -21,6 +21,8 @@ import { useAuth } from '@/hooks/useAuth'
 import { useTheme } from '@/hooks/useTheme'
 import { useMobileDrawer } from '@/context/MobileDrawerContext'
 import { useNotifications } from '@/context/NotificationContext'
+import { Avatar } from '@/components/ui/avatar'
+import { getInitials } from '@/utils'
 export function Topbar() {
   const { user, logout } = useAuth()
   const { openDrawer } = useMobileDrawer()
@@ -149,9 +151,14 @@ export function Topbar() {
               aria-expanded={showUserMenu}
               aria-haspopup="true"
             >
-              <div className="w-8 h-8 rounded-full bg-sl-accent-primary/20 flex items-center justify-center flex-shrink-0">
-                <User className="w-5 h-5 text-sl-accent-primary" />
-              </div>
+              <Avatar
+                src={user?.avatar || undefined}
+                alt={user?.fullName || 'User'}
+                fallback={getInitials(user?.fullName || 'U')}
+                size="sm"
+                shape="circle"
+                className="flex-shrink-0"
+              />
               <div className="hidden md:block text-left">
                 <p className="text-sm font-medium text-sl-text-primary truncate max-w-[150px]">{user?.fullName}</p>
                 <p className="text-xs text-sl-text-secondary capitalize">{user?.role}</p>
@@ -162,9 +169,20 @@ export function Topbar() {
             {showUserMenu && (
               <div className="absolute right-0 mt-2 w-56 max-w-[calc(100vw-1rem)] bg-sl-bg-card border border-sl-border rounded-xl shadow-card overflow-hidden animate-in slide-down">
                 <div className="p-3 border-b border-sl-border">
-                  <p className="font-medium text-sl-text-primary truncate">{user?.fullName}</p>
-                  <p className="text-sm text-sl-text-secondary truncate">{user?.email}</p>
-                  <p className="text-xs text-sl-text-muted capitalize truncate">{user?.role} • {user?.course}</p>
+                  <div className="flex items-center gap-3">
+                    <Avatar
+                      src={user?.avatar || undefined}
+                      alt={user?.fullName || 'User'}
+                      fallback={getInitials(user?.fullName || 'U')}
+                      size="md"
+                      shape="circle"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-sl-text-primary truncate">{user?.fullName}</p>
+                      <p className="text-sm text-sl-text-secondary truncate">{user?.email}</p>
+                      <p className="text-xs text-sl-text-muted capitalize truncate">{user?.role} • {user?.course}</p>
+                    </div>
+                  </div>
                 </div>
                 <Link
                   to="/profile"

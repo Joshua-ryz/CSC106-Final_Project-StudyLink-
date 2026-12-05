@@ -79,6 +79,9 @@ interface RegisterRequest {
   availability: { morning: boolean; afternoon: boolean; evening: boolean }
   goal?: string
   about?: string
+  // Legal consent (Step 4)
+  termsAccepted?: boolean
+  privacyAccepted?: boolean
 }
 
 export async function register(data: RegisterRequest): Promise<RegisterResponse> {
@@ -98,6 +101,8 @@ export async function register(data: RegisterRequest): Promise<RegisterResponse>
       availability: data.availability,
       goal: data.goal,
       about: data.about,
+      termsAccepted: data.termsAccepted,
+      privacyAccepted: data.privacyAccepted,
     })
     return response
   } catch (error) {

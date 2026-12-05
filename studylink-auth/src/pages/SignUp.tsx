@@ -359,25 +359,18 @@ export function SignUp() {
         break
       case 3:
         if (watchedRole === 'seeker') {
-          // Tutee: college, year level, subjects needing help, availability
-          // Note: college is validated on step 1 (course field), so not here
           fieldsToValidate = ['yearLevel', 'subjectsNeedHelp', 'studentAvailability']
-          // Cross-field validation for seeker refinements
           fieldsToValidate = [...fieldsToValidate, 'role', 'yearLevel', 'subjectsNeedHelp', 'studentAvailability']
         } else if (watchedRole === 'tutor') {
-          // Tutor: college (from step 1), subjects can tutor, expertise levels, availability, year level
           fieldsToValidate = ['yearLevel', 'subjectsCanTutor', 'expertiseLevels', 'tutorAvailability']
-          // Cross-field validation for tutor refinements
           fieldsToValidate = [...fieldsToValidate, 'role', 'subjectsCanTutor', 'expertiseLevels', 'tutorAvailability']
         } else if (watchedRole === 'both') {
-          // Both: everything + duplicate check
           fieldsToValidate = ['yearLevel', 'subjectsNeedHelp', 'studentAvailability', 'subjectsCanTutor', 'expertiseLevels', 'tutorAvailability']
-          // Cross-field validation for both refinements
           fieldsToValidate = [...fieldsToValidate, 'role', 'subjectsNeedHelp', 'subjectsCanTutor', 'yearLevel', 'studentAvailability', 'tutorAvailability', 'expertiseLevels']
         }
         break
       case 4:
-        fieldsToValidate = ['password', 'confirmPassword']
+        fieldsToValidate = ['password', 'confirmPassword', 'termsAccepted', 'privacyAccepted']
         break
     }
 
@@ -385,9 +378,7 @@ export function SignUp() {
     if (isValid && currentStep < steps.length) {
       setCurrentStep(getNextStep())
     } else if (!isValid) {
-      // Log failing fields
       console.error('[SignUp] Step validation failed at step', currentStep, '- fields:', Object.keys(errors))
-      // Scroll to first error
       const firstErrorKey = Object.keys(errors)[0] as keyof FormData
       if (firstErrorKey) {
         scrollToError(firstErrorKey as string)
@@ -413,7 +404,7 @@ export function SignUp() {
       fullName: 1, email: 1, course: 1,
       role: 2,
       yearLevel: 3, subjectsNeedHelp: 3, studentAvailability: 3, subjectsCanTutor: 3, expertiseLevels: 3, tutorAvailability: 3,
-      password: 4, confirmPassword: 4,
+      password: 4, confirmPassword: 4, termsAccepted: 4, privacyAccepted: 4,
     }
 
     // Find the earliest step with an error
@@ -429,7 +420,7 @@ export function SignUp() {
       title: 'Validation Error',
       description: `Step ${targetStep}: ${message}`,
       variant: 'error',
-      
+
     })
 
     // Navigate to the step with the error
@@ -442,6 +433,59 @@ export function SignUp() {
     clearErrors()
 
     try {
+      // Client-side validation before API call
+      // 1. Password missing or invalid
+      if (!data.password) {
+        setError('password', { type: 'manual', message: 'Password is required' })
+        toast({ title: 'Validation Error', description: 'Password is required', variant: 'error' })
+        scrollToError('password')
+        return
+      }
+      const pw = data.password
+      const pwErrors: string[] = []
+      if (pw.length < 8) pwErrors.push('at least 8 characters')
+      if (!/[A-Z]/.test(pw)) pwErrors.push('one uppercase letter')
+      if (!/[a-z]/.test(pw)) pwErrors.push('one lowercase letter')
+      if (!/[0-9]/.test(pw)) pwErrors.push('one number')
+      if (!/[^A-Za-z0-9]/.test(pw)) pwErrors.push('one special character')
+      if (pwErrors.length > 0) {
+        const msg = `Password must contain ${pwErrors.join(', ')}`
+        setError('password', { type: 'manual', message: msg })
+        toast({ title: 'Validation Error', description: msg, variant: 'error' })
+        scrollToError('password')
+        return
+      }
+
+      // 2. Passwords don't match
+      if (data.password !== data.confirmPassword) {
+        setError('confirmPassword', { type: 'manual', message: 'Passwords do not match' })
+        toast({ title: 'Validation Error', description: 'Passwords do not match', variant: 'error' })
+        scrollToError('confirmPassword')
+        return
+      }
+
+      // 3. Either consent box unchecked
+      if (!data.termsAccepted || !data.privacyAccepted) {
+        const msg = 'Please read and accept the Terms and Conditions and Privacy Policy to create your account.'
+        if (!data.termsAccepted) {
+          setError('termsAccepted', { type: 'manual', message: 'You must accept the Terms and Conditions' })
+          // Focus the terms checkbox
+          const termsCheckbox = document.getElementById('termsAccepted')
+          termsCheckbox?.focus()
+        }
+        if (!data.privacyAccepted) {
+          setError('privacyAccepted', { type: 'manual', message: 'You must accept the Privacy Policy' })
+          // Focus the privacy checkbox if terms is already checked
+          if (data.termsAccepted) {
+            const privacyCheckbox = document.getElementById('privacyAccepted')
+            privacyCheckbox?.focus()
+          }
+        }
+        toast({ title: 'Validation Error', description: msg, variant: 'error' })
+        scrollToError(data.termsAccepted ? 'privacyAccepted' : 'termsAccepted')
+        return
+      }
+
       // NOTE: College field is not yet supported by the backend API.
       // It is collected in the form for future use but not sent to the backend.
 
@@ -465,6 +509,8 @@ export function SignUp() {
         role: data.role,
         yearLevel: data.yearLevel || '',
         availability,
+        termsAccepted: data.termsAccepted,
+        privacyAccepted: data.privacyAccepted,
       }
 
       // Seeker and Both: send seeker fields
@@ -496,15 +542,18 @@ export function SignUp() {
       navigate('/dashboard')
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Registration failed. Please try again.'
+      // Stay on Step 4 for API errors, show toast
+      // If error belongs to an earlier field (e.g., email already used), set field error
       if (message.includes('email') || message.includes('Email')) {
         setError('email', { type: 'manual', message })
+        toast({ title: 'Registration Failed', description: message, variant: 'error' })
+        // Optionally navigate to step 1, but requirement says stay on Step 4 and let user choose to go back
       } else {
         toast({
-        title: 'Registration Failed',
-        description: message,
-        variant: 'error',
-        
-      })
+          title: 'Registration Failed',
+          description: message,
+          variant: 'error',
+        })
       }
     } finally {
       setIsSubmitting(false)

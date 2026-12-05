@@ -262,6 +262,20 @@ class ApiClient {
       body: JSON.stringify(body),
     })
   }
+
+  /**
+   * Upload file via multipart/form-data
+   * Does NOT set Content-Type (browser sets it with boundary)
+   * Does NOT JSON.stringify the FormData
+   */
+  async upload<T>(endpoint: string, formData: FormData): Promise<T> {
+    return this.request<T>(endpoint, {
+      method: 'POST',
+      body: formData,
+      // Don't set Content-Type - let browser set multipart/form-data with boundary
+      headers: {},
+    })
+  }
 }
 
 export class ApiError extends Error {

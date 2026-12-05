@@ -271,7 +271,7 @@ export async function uploadProfilePhoto(file: File): Promise<{ profilePicture: 
     const formData = new FormData()
     formData.append('photo', file)
 
-    const response = await api.post<{ profilePicture: string; message: string }>('/profile/upload-photo', formData)
+    const response = await api.upload<{ profilePicture: string; message: string }>('/profile/upload-photo', formData)
     return response
   } catch (error) {
     if (error instanceof ApiError) {

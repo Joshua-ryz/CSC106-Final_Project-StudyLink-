@@ -508,9 +508,8 @@ export function BookSession() {
               <FormSelect
                 value={watchedSubject}
                 onValueChange={(value: string) => setValue('subject', value)}
-                placeholder="Select subject"
+                placeholder={selectedTutor ? "Select subject" : "Select a tutor first"}
                 disabled={!selectedTutor}
-                className="min-h-[44px]"
               >
                 {selectedTutor?.subjects.map((s) => (
                   <SelectItem key={s} value={s}>{s}</SelectItem>
@@ -525,7 +524,7 @@ export function BookSession() {
                 id="topic"
                 placeholder="e.g., Derivatives, Limits, Chain Rule"
                 {...register('topic')}
-                className="min-h-[44px]"
+                className="h-13"
               />
               {errors.topic && <p className="mt-1 text-sm text-sl-error">{errors.topic.message}</p>}
             </div>
@@ -537,8 +536,8 @@ export function BookSession() {
               id="notes"
               placeholder="What would you like to focus on? Any specific problems or materials to review?"
               {...register('notes')}
-              rows={3}
-              className="min-h-[44px]"
+              rows={4}
+              className="min-h-32 py-3 resize-y"
             />
           </div>
 

@@ -14,7 +14,6 @@ import {
   GraduationCap,
   Lock,
   CheckCircle,
-  Calendar,
   UserCheck,
 } from 'lucide-react'
 import {
@@ -412,7 +411,6 @@ export function SignUp() {
               onChange={(val) => setValue('college', val, { shouldValidate: true })}
               error={errors.college?.message}
               placeholder="Select your college"
-              leftIcon={<GraduationCap className="w-5 h-5" />}
               id="college"
             />
             <p className="text-xs text-sl-text-muted">
@@ -434,7 +432,6 @@ export function SignUp() {
               value={watchedYearLevel || ''}
               onChange={(val) => setValue('yearLevel', val, { shouldValidate: true })}
               error={errors.yearLevel?.message}
-              leftIcon={<Calendar className="w-5 h-5" />}
               id="yearLevel"
             />
 
@@ -499,7 +496,6 @@ export function SignUp() {
               value={watchedYearLevel || ''}
               onChange={(val) => setValue('yearLevel', val, { shouldValidate: true })}
               error={errors.yearLevel?.message}
-              leftIcon={<Calendar className="w-5 h-5" />}
               id="yearLevel"
             />
 

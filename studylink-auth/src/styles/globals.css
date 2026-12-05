@@ -258,14 +258,15 @@
   }
 
   .card-auth {
-    @apply bg-sl-bg-card border border-sl-border rounded-2xl p-8 shadow-card;
+    @apply bg-sl-bg-card border border-sl-border rounded-2xl p-4 sm:p-6 lg:p-8 shadow-card;
   }
 
   .role-card {
-    @apply relative p-5 bg-sl-bg-input border-2 border-sl-border rounded-xl cursor-pointer
+    @apply relative p-4 bg-sl-bg-input border-2 border-sl-border rounded-xl cursor-pointer
            transition-all duration-200
            hover:border-sl-accent-primary/50 hover:bg-sl-bg-secondary
-           focus:outline-none focus:ring-2 focus:ring-sl-accent-primary focus:ring-offset-2 focus:ring-offset-sl-bg-card;
+           focus:outline-none focus:ring-2 focus:ring-sl-accent-primary focus:ring-offset-2 focus:ring-offset-sl-bg-card
+           flex items-center gap-4 sm:flex-col sm:items-center sm:gap-3;
   }
 
   .role-card-selected {
@@ -274,11 +275,19 @@
 
   .role-card-icon {
     @apply w-12 h-12 rounded-xl bg-sl-bg-card flex items-center justify-center text-sl-accent-primary
-           transition-all duration-200;
+           transition-all duration-200 flex-shrink-0;
   }
 
   .role-card-selected .role-card-icon {
     @apply bg-sl-accent-primary text-white;
+  }
+
+  .role-card-content {
+    @apply text-left sm:text-center min-w-0;
+  }
+
+  .role-card-check {
+    @apply ml-auto sm:absolute sm:top-3 sm:right-3;
   }
 
   .divider {

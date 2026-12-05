@@ -78,7 +78,7 @@ export function RoleSelector({ value, onChange, error, disabled }: RoleSelectorP
         Choose how you want to use StudyLink. You can change this later in your profile.
       </p>
 
-      <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label="Account role options">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" role="radiogroup" aria-label="Account role options">
         {ROLE_OPTIONS.map((option, index) => {
           const Icon = roleIcons[option.value]
           const isSelected = value === option.value
@@ -108,20 +108,20 @@ export function RoleSelector({ value, onChange, error, disabled }: RoleSelectorP
                 animationDelay: `${index * 0.05}s`,
               }}
             >
-              <div className="role-card-icon group-hover:scale-105 transition-transform duration-200">
-                <Icon className="w-6 h-6" aria-hidden="true" />
+              <div className="role-card-icon flex-shrink-0 group-hover:scale-105 transition-transform duration-200" aria-hidden="true">
+                <Icon className="w-6 h-6" />
               </div>
-              <div className="mt-4">
+              <div className="role-card-content flex-1 min-w-0">
                 <h4 className="font-semibold text-sl-text-primary group-hover:text-sl-accent-primary transition-colors">
                   {option.label}
                 </h4>
-                <p className="mt-1 text-sm text-sl-text-secondary line-clamp-2">
+                <p className="mt-1 text-sm text-sl-text-secondary">
                   {option.description}
                 </p>
               </div>
               {isSelected && (
-                <div className="absolute top-3 right-3 animate-in scale-in">
-                  <CheckCircle className="w-5 h-5 text-sl-accent-primary" aria-hidden="true" />
+                <div className="role-card-check flex-shrink-0 animate-in scale-in" aria-hidden="true">
+                  <CheckCircle className="w-5 h-5 text-sl-accent-primary" />
                 </div>
               )}
               <div

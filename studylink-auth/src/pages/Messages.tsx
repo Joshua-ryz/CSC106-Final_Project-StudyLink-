@@ -8,7 +8,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   MessageSquare,
   Send,
@@ -36,6 +36,7 @@ import {
   markMessagesAsRead,
   formatConversationTime,
   formatMessageTime,
+  createConversation,
   type Conversation,
   type Message,
 } from '@/services/conversationService'
@@ -99,7 +100,9 @@ export function Messages() {
   const navigate = useNavigate()
   const { toast } = useToast()
   const params = useParams()
+  const [searchParams] = useSearchParams()
   const selectedId = params.conversationId || null
+  const requestIdFromUrl = searchParams.get('requestId')
 
   // Keep the latest toast function in a ref. If useToast() returns a new
   // function on every render, putting it in dependency arrays would make
@@ -212,6 +215,49 @@ export function Messages() {
   useEffect(() => {
     fetchConversations()
   }, [fetchConversations])
+
+  // Handle requestId from URL - find/create conversation with the other participant
+  useEffect(() => {
+    if (!requestIdFromUrl || selectedId) return // Already have a conversation selected
+    if (!user) return
+
+    let cancelled = false
+
+    const handleRequestId = async () => {
+      try {
+        // Fetch the tutoring request to get the other participant
+        const { getRequestById } = await import('@/services/requestService')
+        const request = await getRequestById(requestIdFromUrl)
+
+        if (!request || cancelled) return
+
+        // Determine the other participant based on current user's role
+        const currentUserId = parseInt(user.id, 10)
+        const studentId = parseInt(request.student.id, 10)
+        const otherUserId = studentId === currentUserId
+          ? parseInt(request.tutor.id, 10)
+          : studentId
+
+        if (isNaN(otherUserId) || cancelled) return
+
+        // Create or get conversation with the other participant
+        const { data: conversation } = await createConversation({
+          participantId: String(otherUserId),
+          requestId: requestIdFromUrl,
+        })
+
+        if (!cancelled && conversation?.id) {
+          navigate(`/messages/${conversation.id}`, { replace: true })
+        }
+      } catch (error) {
+        console.error('Failed to create conversation from requestId:', error)
+        // Don't show toast here - the user can still browse messages manually
+      }
+    }
+
+    handleRequestId()
+    return () => { cancelled = true }
+  }, [requestIdFromUrl, user, navigate, selectedId])
 
   // Load messages whenever the selected conversation (URL) changes
   useEffect(() => {

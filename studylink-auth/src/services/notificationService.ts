@@ -8,9 +8,27 @@
  * - markAllRead() → PATCH /api/notifications/read-all
  * - markAsRead() → PATCH /api/notifications/:id/read
  * - markMultipleAsRead() → PATCH /api/notifications/mark-read
+ * - getNotificationDetails() → GET /api/notifications/:id/details
  */
 
 import { api, ApiError } from './api'
+
+export interface Participant {
+  id: string
+  fullName: string
+  program: string | null
+  isCurrentUser: boolean
+}
+
+export interface SessionDetails {
+  when: string // formatted date/time in Asia/Manila
+  type: 'Online' | 'In-person'
+  subject: string
+  details: string | null
+  status: string
+  tutor: Participant
+  student: Participant
+}
 
 export interface Notification {
   id: string
@@ -20,6 +38,9 @@ export interface Notification {
   requestId: string | null
   isRead: boolean
   createdAt: string
+  // Expanded details (loaded on demand)
+  sessionDetails?: SessionDetails | null
+  sessionDetailsError?: string | null
 }
 
 export interface NotificationsResponse {
@@ -127,6 +148,28 @@ export async function markMultipleAsRead(notificationIds: string[]): Promise<Mar
       throw new Error(error.message)
     }
     throw new Error('Failed to mark as read')
+  }
+}
+
+/**
+ * Get expanded notification details (tutoring request data)
+ * GET /api/notifications/:id/details
+ */
+export async function getNotificationDetails(notificationId: string): Promise<{
+  sessionDetails: SessionDetails | null
+  error: string | null
+}> {
+  try {
+    const response = await api.get<{
+      sessionDetails: SessionDetails | null
+      error: string | null
+    }>(`/notifications/${notificationId}/details`)
+    return response
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw new Error(error.message)
+    }
+    throw new Error('Failed to fetch notification details')
   }
 }
 

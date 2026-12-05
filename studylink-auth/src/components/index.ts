@@ -27,6 +27,14 @@ export {
   DialogDescription,
 } from './ui/dialog'
 
+export {
+  Accordion,
+  AccordionItem,
+  AccordionTrigger,
+  AccordionContent,
+  ChevronDown,
+} from './ui/accordion'
+
 // Auth Components
 export { AuthLayout } from './AuthLayout'
 export { AuthTabs } from './AuthTabs'

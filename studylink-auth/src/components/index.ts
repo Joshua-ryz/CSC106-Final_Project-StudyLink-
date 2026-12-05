@@ -30,6 +30,7 @@ export { ExpertiseSelector } from './ExpertiseSelector'
 export { CollegeSelector } from './CollegeSelector'
 export { RoleSelector } from './RoleSelector'
 export { PrimaryButton } from './PrimaryButton'
+export { ActionArea } from './ActionArea'
 export { ErrorBoundary } from './ErrorBoundary'
 
 // Route Guards

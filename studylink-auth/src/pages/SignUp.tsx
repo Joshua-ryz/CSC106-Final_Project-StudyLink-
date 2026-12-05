@@ -13,8 +13,6 @@ import {
   User,
   GraduationCap,
   Lock,
-  ArrowRight,
-  ArrowLeft,
   CheckCircle,
   Calendar,
   UserCheck,
@@ -32,14 +30,13 @@ import {
   AuthLayout,
   InputField,
   RoleSelector,
-  PrimaryButton,
   SubjectSelector,
   YearLevelSelect,
   AvailabilityPicker,
   ExpertiseSelector,
   CollegeSelector,
-  Button,
   AuthTabs,
+  ActionArea,
 } from '@/components'
 import { cn } from '@/utils'
 
@@ -687,47 +684,16 @@ export function SignUp() {
         <form onSubmit={handleSubmit(onSubmit, onSubmitError)} className="space-y-4 sm:space-y-5" noValidate>
           {renderStepContent()}
 
-          {/* Navigation Buttons - Sticky Footer */}
-          <div className="grid grid-cols-[1fr_2fr] gap-3 p-3 pt-0 mt-4 border-t border-sl-border animate-in slide-up sticky bottom-0 bg-sl-bg-card z-10 pointer-events-none safe-bottom" style={{ marginBottom: '-1rem', marginLeft: '-1rem', marginRight: '-1rem', paddingLeft: '1rem', paddingRight: '1rem', paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
-            {currentStep > 1 && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="md"
-                onClick={prevStep}
-                disabled={isSubmitting}
-                iconLeft={<ArrowLeft className="w-4 h-4" aria-hidden="true" />}
-                className="pointer-events-auto w-full min-h-13"
-              >
-                Back
-              </Button>
-            )}
-
-            {currentStep < steps.length ? (
-              <Button
-                type="button"
-                variant="primary"
-                size="md"
-                onClick={nextStep}
-                disabled={isSubmitting}
-                iconRight={<ArrowRight className="w-4 h-4" aria-hidden="true" />}
-                className="pointer-events-auto w-full min-h-13"
-              >
-                Continue
-              </Button>
-            ) : (
-              <PrimaryButton
-                type="submit"
-                loading={isSubmitting}
-                className="pointer-events-auto w-full min-h-13"
-              >
-                Create Account
-              </PrimaryButton>
-            )}
-          </div>
+          <ActionArea
+            currentStep={currentStep}
+            totalSteps={steps.length}
+            isSubmitting={isSubmitting}
+            onBack={prevStep}
+            onContinue={nextStep}
+          />
         </form>
 
-        <p className="mt-6 sm:mt-8 text-center text-sl-text-secondary animate-in slide-up" style={{ animationDelay: '0.3s' }}>
+        <p className="mt-4 text-center text-sl-text-secondary animate-in slide-up" style={{ animationDelay: '0.3s' }}>
           Already have an account?{' '}
           <Link to="/login" className="link-text">
             Sign in

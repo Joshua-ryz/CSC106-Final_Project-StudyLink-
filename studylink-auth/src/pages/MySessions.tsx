@@ -3,8 +3,8 @@
  * Tabbed view of upcoming, past, and cancelled sessions
  */
 
-import { useState, useEffect, useCallback } from 'react'
-import { Link } from 'react-router-dom'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   Calendar,
   Clock,
@@ -62,6 +62,7 @@ export function MySessions() {
   const { user } = useAuth()
   const { toast } = useToast()
   const userRole = user?.role || 'seeker'
+  const [searchParams] = useSearchParams()
   const [activeTab, setActiveTab] = useState<Tab>('upcoming')
   const [searchQuery, setSearchQuery] = useState('')
   const [filterStatus, setFilterStatus] = useState<SessionStatus | 'all'>('all')
@@ -74,6 +75,8 @@ export function MySessions() {
     total: 0,
     totalPages: 0,
   })
+  const [highlightedSessionId, setHighlightedSessionId] = useState<string | null>(null)
+  const requestIdHandled = useRef(false)
 
   // Mark as Done confirmation dialog state
   const [markDoneDialog, setMarkDoneDialog] = useState<{ open: boolean; session: Session | null; loading: boolean }>({
@@ -154,6 +157,70 @@ export function MySessions() {
       setLoading(false)
     }
   }, [activeTab, pagination.page, pagination.limit, user?.role])
+
+  // Handle requestId from URL - find and highlight the session, switch to correct tab
+  useEffect(() => {
+    const requestId = searchParams.get('requestId')
+    if (requestId && !requestIdHandled.current) {
+      requestIdHandled.current = true
+      // Fetch all sessions to find the one with matching requestId
+      getSessions({
+        status: 'all',
+        role: 'all',
+        page: 1,
+        limit: 100, // Fetch enough to find it
+      }).then(response => {
+        const foundSession = response.data.find(s => s.id === requestId)
+        if (foundSession) {
+          // Determine which tab to switch to
+          let targetTab: Tab
+          if (foundSession.status === 'PENDING' || foundSession.status === 'ACCEPTED') {
+            targetTab = 'upcoming'
+          } else if (foundSession.status === 'COMPLETED') {
+            targetTab = 'past'
+          } else {
+            targetTab = 'cancelled'
+          }
+          setActiveTab(targetTab)
+          // The loadSessions effect will fire due to activeTab change
+          // After sessions load, highlight the session
+          setHighlightedSessionId(requestId)
+        } else {
+          // Session not found or not user's
+          toast({
+            title: 'Session not found',
+            description: 'The requested session could not be found or you do not have access to it.',
+            variant: 'warning',
+          })
+        }
+      }).catch(() => {
+        toast({
+          title: 'Error',
+          description: 'Failed to locate the session.',
+          variant: 'error',
+        })
+      })
+    }
+  }, [searchParams, toast])
+
+  // Reset requestIdHandled when searchParams changes (e.g., different requestId)
+  useEffect(() => {
+    if (searchParams.get('requestId')) {
+      requestIdHandled.current = false
+    }
+  }, [searchParams])
+
+  // Scroll to highlighted session after render
+  useEffect(() => {
+    if (highlightedSessionId) {
+      const element = document.getElementById('highlighted-session')
+      if (element) {
+        element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        // Clear highlight after a delay
+        setTimeout(() => setHighlightedSessionId(null), 5000)
+      }
+    }
+  }, [highlightedSessionId])
 
   // Handle review submission success
   const handleReviewSuccess = useCallback(() => {
@@ -449,9 +516,18 @@ export function MySessions() {
             </div>
           ) : (
             <div className="divide-y divide-sl-border">
-              {filteredSessions.map((session) => (
-                <div key={session.id} className="p-3 sm:p-4 hover:bg-sl-bg-secondary/50 transition-colors">
-                  <div className="flex flex-col gap-3">
+              {filteredSessions.map((session) => {
+                const isHighlighted = highlightedSessionId === session.id
+                return (
+                  <div
+                    key={session.id}
+                    className={cn(
+                      'p-3 sm:p-4 hover:bg-sl-bg-secondary/50 transition-colors',
+                      isHighlighted && 'ring-2 ring-sl-accent-primary bg-sl-accent-primary/5 animate-in pulse'
+                    )}
+                    id={isHighlighted ? 'highlighted-session' : undefined}
+                  >
+                    <div className="flex flex-col gap-3">
                     {/* Session Info */}
                     <div className="flex items-start gap-3">
                       <div className={cn(
@@ -596,7 +672,8 @@ export function MySessions() {
                     </div>
                   </div>
                 </div>
-              ))}
+              );
+            })}
             </div>
           )}
 

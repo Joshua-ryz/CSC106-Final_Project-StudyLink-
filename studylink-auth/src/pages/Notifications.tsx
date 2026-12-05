@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react'
-import { Bell, Check, ChevronLeft, ChevronRight, MessageSquare, ExternalLink, CheckCircle, XCircle, Loader2, ChevronDown } from 'lucide-react'
+import { Bell, Check, ChevronLeft, ChevronRight, MessageSquare, ExternalLink, Loader2, ChevronDown } from 'lucide-react'
 import { cn } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { SectionCard } from '@/components/ui/section-card'
@@ -130,42 +130,12 @@ export function Notifications() {
   }
 
   const handleViewSession = (requestId: string) => {
-    navigate(`/tutor-requests/${requestId}`)
+    navigate(`/my-sessions?requestId=${requestId}`)
   }
 
   const handleMessage = async (notification: Notification) => {
     if (!notification.requestId) return
     navigate(`/messages?requestId=${notification.requestId}`)
-  }
-
-  const handleAccept = async (notification: Notification) => {
-    if (!notification.requestId) return
-    try {
-      const { updateRequest } = await import('@/services/requestService')
-      const { RequestStatusBackend } = await import('@/constants/status')
-      await updateRequest(notification.requestId, { status: RequestStatusBackend.ACCEPTED })
-      toast({ title: 'Request accepted', variant: 'success' })
-      fetchNotifications()
-    } catch (error) {
-      toast({ title: 'Failed to accept request', variant: 'error' })
-    }
-  }
-
-  const handleReject = async (notification: Notification) => {
-    if (!notification.requestId) return
-    try {
-      const { updateRequest } = await import('@/services/requestService')
-      const { RequestStatusBackend } = await import('@/constants/status')
-      const reason = prompt('Reason for rejection (optional):')
-      await updateRequest(notification.requestId, {
-        status: RequestStatusBackend.REJECTED,
-        rejectionReason: reason || 'No reason provided',
-      })
-      toast({ title: 'Request declined', variant: 'warning' })
-      fetchNotifications()
-    } catch (error) {
-      toast({ title: 'Failed to decline request', variant: 'error' })
-    }
   }
 
   const formatDateTime = (dateString: string) => {
@@ -214,7 +184,6 @@ export function Notifications() {
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold text-sl-text-primary truncate">Notifications</h1>
           <p className="text-sl-text-secondary">All your notifications in one place</p>
-          <span className="inline-block mt-1 text-xs text-sl-accent-primary font-medium">v2</span>
         </div>
         {unreadCount > 0 && (
           <Button
@@ -357,30 +326,6 @@ export function Notifications() {
                                     <span>Message</span>
                                   </Button>
                                 )}
-                                {/* Accept/Reject for tutors with pending requests */}
-                                {notification.sessionDetails.status === 'Pending' &&
-                                  notification.sessionDetails.tutor.isCurrentUser && (
-                                    <>
-                                      <Button
-                                        variant="primary"
-                                        size="sm"
-                                        onClick={() => handleAccept(notification)}
-                                        className="flex items-center gap-1.5 min-h-[40px] justify-center"
-                                      >
-                                        <CheckCircle className="w-3.5 h-3.5" />
-                                        <span>Accept</span>
-                                      </Button>
-                                      <Button
-                                        variant="secondary"
-                                        size="sm"
-                                        onClick={() => handleReject(notification)}
-                                        className="flex items-center gap-1.5 min-h-[40px] justify-center bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30"
-                                      >
-                                        <XCircle className="w-3.5 h-3.5" />
-                                        <span>Reject</span>
-                                      </Button>
-                                    </>
-                                  )}
                               </div>
                             </div>
                           ) : (

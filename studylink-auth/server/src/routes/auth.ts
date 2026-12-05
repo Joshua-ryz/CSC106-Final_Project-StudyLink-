@@ -60,6 +60,8 @@ const loginSchema = z.object({
   rememberMe: z.boolean().optional(),
 })
 
+const POLICY_VERSION = '1.0'
+
 const registerSchema = z.object({
   fullName: z.string().min(2, 'Full name must be at least 2 characters').max(100),
   email: z
@@ -97,6 +99,15 @@ const registerSchema = z.object({
   about: z.string().optional().default(''),
   // College
   college: z.string().optional().default(''),
+  // Legal consent (Step 4)
+  termsAccepted: z.boolean().refine(val => val === true, {
+    message: 'You must accept the Terms and Conditions',
+    path: ['termsAccepted'],
+  }),
+  privacyAccepted: z.boolean().refine(val => val === true, {
+    message: 'You must accept the Privacy Policy',
+    path: ['privacyAccepted'],
+  }),
 }).refine(data => data.password === data.confirmPassword, {
   message: 'Passwords do not match',
   path: ['confirmPassword'],
@@ -375,6 +386,8 @@ router.post('/register', validateBody(registerSchema), asyncHandler(async (req, 
     goal,
     about,
     college,
+    termsAccepted,
+    privacyAccepted,
   } = req.body
 
   // Check if user already exists
@@ -439,6 +452,7 @@ router.post('/register', validateBody(registerSchema), asyncHandler(async (req, 
 
   // Create user and related records in a transaction
   const user = await prisma.$transaction(async (tx) => {
+    const now = new Date()
     // 1. Create user
     const newUser = await tx.user.create({
       data: {
@@ -448,6 +462,9 @@ router.post('/register', validateBody(registerSchema), asyncHandler(async (req, 
         is_tutor: isTutor,
         account_status: 'Active',
         account_type: 'Student',
+        terms_accepted_at: termsAccepted ? now : null,
+        privacy_accepted_at: privacyAccepted ? now : null,
+        policy_version: POLICY_VERSION,
       },
       select: { user_id: true, email: true, is_tutee: true, is_tutor: true },
     })

@@ -44,13 +44,13 @@ export function ActionArea({
           onClick={onContinue}
           disabled={isSubmitting}
           iconRight={<ArrowRight className="w-4 h-4" aria-hidden="true" />}
-          className="w-full min-h-12"
+          className="w-full h-13 min-h-0 whitespace-nowrap"
         >
           {isLastStep ? 'Create Account' : 'Continue'}
         </Button>
       ) : (
         /* Steps 2-4: Back + Continue/Submit in one row */
-        <div className="grid grid-cols-[1fr_2fr] gap-3">
+        <div className="grid grid-cols-[1fr_2fr] gap-3 items-center">
           <Button
             type="button"
             variant="outline"
@@ -58,7 +58,7 @@ export function ActionArea({
             onClick={onBack}
             disabled={isSubmitting}
             iconLeft={<ArrowLeft className="w-4 h-4" aria-hidden="true" />}
-            className="w-full min-h-12"
+            className="w-full h-13 min-h-0 whitespace-nowrap border-slate-600 hover:border-slate-500 hover:bg-slate-800/50"
           >
             Back
           </Button>
@@ -66,7 +66,7 @@ export function ActionArea({
             <PrimaryButton
               type="submit"
               loading={isSubmitting}
-              className="w-full min-h-12"
+              className="w-full h-13 min-h-0 whitespace-nowrap min-w-[180px]"
             >
               Create Account
             </PrimaryButton>
@@ -78,7 +78,7 @@ export function ActionArea({
               onClick={onContinue}
               disabled={isSubmitting}
               iconRight={<ArrowRight className="w-4 h-4" aria-hidden="true" />}
-              className="w-full min-h-12"
+              className="w-full h-13 min-h-0 whitespace-nowrap"
             >
               Continue
             </Button>

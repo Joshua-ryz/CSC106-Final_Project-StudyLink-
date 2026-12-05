@@ -126,6 +126,14 @@ export const registerStep4Schema = z.object({
   confirmPassword: z
     .string()
     .min(1, 'Please confirm your password'),
+  termsAccepted: z.boolean().default(false).refine(val => val === true, {
+    message: 'You must accept the Terms and Conditions',
+    path: ['termsAccepted'],
+  }),
+  privacyAccepted: z.boolean().default(false).refine(val => val === true, {
+    message: 'You must accept the Privacy Policy',
+    path: ['privacyAccepted'],
+  }),
 }).refine((data) => data.password === data.confirmPassword, {
   message: 'Passwords do not match',
   path: ['confirmPassword'],

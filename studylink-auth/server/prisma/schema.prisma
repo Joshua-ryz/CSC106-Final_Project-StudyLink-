@@ -20,6 +20,9 @@ model User {
   last_login_at                           DateTime?
   failed_login_attempts                   Int                      @default(0) @db.SmallInt
   locked_until                            DateTime?
+  terms_accepted_at                       DateTime?
+  privacy_accepted_at                     DateTime?
+  policy_version                          String?                  @db.VarChar(20)
   created_at                              DateTime                 @default(now())
   updated_at                              DateTime                 @default(now())
   messages                                messages[]

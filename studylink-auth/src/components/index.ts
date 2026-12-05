@@ -14,6 +14,18 @@ export {
   SelectSeparator,
   SelectGroup,
 } from './ui/select'
+export {
+  Dialog,
+  DialogPortal,
+  DialogOverlay,
+  DialogClose,
+  DialogTrigger,
+  DialogContent,
+  DialogHeader,
+  DialogFooter,
+  DialogTitle,
+  DialogDescription,
+} from './ui/dialog'
 
 // Auth Components
 export { AuthLayout } from './AuthLayout'

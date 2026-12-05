@@ -9,7 +9,6 @@ import {
   Search,
   Star,
   BookOpen,
-  ChevronDown,
   AlertCircle,
   Award,
   X,
@@ -161,16 +160,17 @@ function FilterBar({
     >
       <Card>
         <CardContent className="p-3 sm:p-4 lg:p-6">
-          <form onSubmit={handleSearch} className="space-y-3 sm:space-y-0 sm:grid sm:grid-cols-1 sm:lg:grid-cols-5 gap-3">
+          <form onSubmit={handleSearch} className="space-y-3 sm:space-y-0 sm:grid sm:grid-cols-1 lg:grid-cols-4 gap-3">
+            {/* Row 1: Search (wider, spans 2 cols on lg), Subject (1 col), Sort (1 col) */}
             {/* Search - Full width on mobile, spans 2 cols on lg+ */}
-            <div className="relative sm:col-span-1 lg:col-span-2">
+            <div className="relative lg:col-span-2">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-sl-text-muted" />
               <Input
                 type="text"
                 placeholder="Search tutors, subjects, topics..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10 w-full"
+                className="pl-10 w-full h-[48px]"
               />
             </div>
 
@@ -187,6 +187,7 @@ function FilterBar({
                 leadingIcon={<BookOpen className="w-4 h-4" />}
                 highlight={selectedSubject !== 'All Subjects'}
                 placeholder={loadingSubjects ? 'Loading subjects...' : 'All Subjects'}
+                className="h-[48px]"
               />
               <SelectContent maxHeight={320}>
                 <SelectLabel>Subject</SelectLabel>
@@ -198,8 +199,30 @@ function FilterBar({
               </SelectContent>
             </Select>
 
-            {/* Level Filter - Multi-select */}
-            <div className="relative">
+            {/* Sort Filter - 1 col on lg, no leading chevron icon */}
+            <Select
+              onValueChange={(value) => {
+                setSortBy(value as 'rating' | 'rate' | 'reviews' | 'name')
+                setPagination(prev => ({ ...prev, page: 1 }))
+              }}
+              defaultValue={sortBy}
+            >
+              <SelectTrigger
+                highlight={sortBy !== 'rating'}
+                placeholder="Highest Rated"
+                className="h-[48px]"
+              />
+              <SelectContent>
+                <SelectLabel>Sort By</SelectLabel>
+                <SelectItem value="rating">Highest Rated</SelectItem>
+                <SelectItem value="rate">Lowest Rate</SelectItem>
+                <SelectItem value="reviews">Most Reviews</SelectItem>
+                <SelectItem value="name">Name (A-Z)</SelectItem>
+              </SelectContent>
+            </Select>
+
+            {/* Row 2: Expertise Levels - Full width on lg (spans 4 cols) */}
+            <div className="lg:col-span-4">
               <ExpertiseSelector
                 value={{
                   beginner: selectedExpertise.includes('beginner'),
@@ -215,34 +238,11 @@ function FilterBar({
                 }}
                 ariaLabel="Select expertise levels to filter by"
                 disabled={loadingSubjects}
+                variant="filter"
               />
             </div>
 
-            {/* Sort Filter */}
-            <Select
-              onValueChange={(value) => {
-                setSortBy(value as 'rating' | 'rate' | 'reviews' | 'name')
-                setPagination(prev => ({ ...prev, page: 1 }))
-              }}
-              defaultValue={sortBy}
-            >
-              <SelectTrigger
-                leadingIcon={<ChevronDown className="w-4 h-4" />}
-                highlight={sortBy !== 'rating'}
-                placeholder="Highest Rated"
-              />
-              <SelectContent>
-                <SelectLabel>Sort By</SelectLabel>
-                <SelectItem value="rating">Highest Rated</SelectItem>
-                <SelectItem value="rate">Lowest Rate</SelectItem>
-                <SelectItem value="reviews">Most Reviews</SelectItem>
-                <SelectItem value="name">Name (A-Z)</SelectItem>
-              </SelectContent>
-            </Select>
-          </form>
-
-          {/* Additional Filters Row - Min Rating & Max Rate */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
+            {/* Row 3: Min Rating (2 cols) & Max Rate (2 cols) */}
             <Select
               onValueChange={(value) => {
                 setMinRating(Number(value))
@@ -254,6 +254,7 @@ function FilterBar({
                 leadingIcon={<Star className="w-4 h-4 fill-current" />}
                 highlight={minRating > 0}
                 placeholder="Min Rating"
+                className="h-[48px] lg:col-span-2"
               />
               <SelectContent>
                 <SelectLabel>Minimum Rating</SelectLabel>
@@ -276,6 +277,7 @@ function FilterBar({
                 leadingIcon={<Tag className="w-4 h-4" />}
                 highlight={maxRate !== null}
                 placeholder="Max Rate"
+                className="h-[48px] lg:col-span-2"
               />
               <SelectContent>
                 <SelectLabel>Maximum Hourly Rate</SelectLabel>
@@ -287,7 +289,7 @@ function FilterBar({
                 <SelectItem value="500">₱500/hr</SelectItem>
               </SelectContent>
             </Select>
-          </div>
+          </form>
         </CardContent>
       </Card>
 

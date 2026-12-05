@@ -21,6 +21,8 @@ const expertiseLevels: ExpertiseLevel[] = [
   { value: 'advanced', label: 'Advanced', emoji: '🏆' },
 ]
 
+type ExpertiseVariant = 'default' | 'filter'
+
 interface ExpertiseSelectorProps {
   /** Currently selected expertise levels */
   value: { beginner: boolean; intermediate: boolean; advanced: boolean }
@@ -32,6 +34,8 @@ interface ExpertiseSelectorProps {
   disabled?: boolean
   /** ARIA label */
   ariaLabel?: string
+  /** Variant: 'default' for sign-up (with label, asterisk, helper), 'filter' for Find Tutor (compact, no asterisk/helper) */
+  variant?: ExpertiseVariant
 }
 
 export const ExpertiseSelector = forwardRef<HTMLDivElement, ExpertiseSelectorProps>(
@@ -42,6 +46,7 @@ export const ExpertiseSelector = forwardRef<HTMLDivElement, ExpertiseSelectorPro
       error,
       disabled = false,
       ariaLabel = 'Select expertise levels',
+      variant = 'default',
     },
     ref
   ) => {
@@ -50,17 +55,30 @@ export const ExpertiseSelector = forwardRef<HTMLDivElement, ExpertiseSelectorPro
       onChange(newValue)
     }
 
+    const isFilter = variant === 'filter'
+
     return (
       <div ref={ref} className="w-full" role="group" aria-label={ariaLabel}>
-        <label className="block mb-2 text-sm font-medium text-sl-text-primary">
-          Expertise Levels
-          <span className="text-sl-error" aria-hidden="true">*</span>
-        </label>
-        <p className="mb-3 text-sm text-sl-text-secondary">
-          Select all expertise levels you can teach
-        </p>
+        {!isFilter && (
+          <>
+            <label className="block mb-2 text-sm font-medium text-sl-text-primary">
+              Expertise Levels
+              <span className="text-sl-error" aria-hidden="true">*</span>
+            </label>
+            <p className="mb-3 text-sm text-sl-text-secondary">
+              Select all expertise levels you can teach
+            </p>
+          </>
+        )}
 
-        <div className="grid grid-cols-1 gap-2" role="group" aria-label="Expertise levels">
+        <div
+          className={cn(
+            'gap-2',
+            isFilter ? 'lg:grid lg:grid-cols-3 lg:gap-3' : 'grid grid-cols-1'
+          )}
+          role="group"
+          aria-label="Expertise levels"
+        >
           {expertiseLevels.map((level) => {
             const isSelected = value[level.value] || false
 
@@ -68,10 +86,14 @@ export const ExpertiseSelector = forwardRef<HTMLDivElement, ExpertiseSelectorPro
               <label
                 key={level.value}
                 className={cn(
-                  'relative flex items-center gap-3 px-4 py-3 min-h-[56px] rounded-xl border-2 cursor-pointer transition-all duration-200',
-                  'hover:border-sl-accent-secondary/50 hover:bg-sl-accent-secondary/10',
-                  'focus-within:ring-2 focus-within:ring-sl-accent-secondary focus-within:ring-offset-2 focus-within:ring-offset-sl-bg-main',
-                  isSelected && 'border-sl-accent-secondary bg-sl-accent-secondary/20',
+                  'relative flex items-center gap-2 px-3 py-2 min-h-[48px] rounded-lg border cursor-pointer transition-all duration-200',
+                  isFilter
+                    ? 'bg-sl-bg-card border-sl-border hover:border-sl-accent-primary/50 hover:bg-sl-accent-primary/5'
+                    : 'bg-sl-bg-main border-sl-border/50 hover:border-sl-accent-secondary/50 hover:bg-sl-accent-secondary/10 px-4 py-3 min-h-[56px] rounded-xl border-2',
+                  'focus-within:ring-2 focus-within:ring-sl-accent-primary focus-within:ring-offset-2 focus-within:ring-offset-sl-bg-card',
+                  isSelected && (isFilter
+                    ? 'border-sl-accent-primary bg-sl-accent-primary/10'
+                    : 'border-sl-accent-secondary bg-sl-accent-secondary/20'),
                   disabled && 'opacity-50 cursor-not-allowed'
                 )}
               >
@@ -81,17 +103,21 @@ export const ExpertiseSelector = forwardRef<HTMLDivElement, ExpertiseSelectorPro
                   onChange={() => !disabled && handleToggle(level.value)}
                   disabled={disabled}
                   className={cn(
-                    'appearance-none h-5 w-5 rounded-md border transition-all duration-200 flex-shrink-0',
-                    'checked:bg-sl-accent-secondary checked:border-sl-accent-secondary',
-                    'focus:outline-none focus:ring-2 focus:ring-sl-accent-secondary focus:ring-offset-2 focus:ring-offset-sl-bg-main',
+                    'appearance-none h-4 w-4 rounded border transition-all duration-200 flex-shrink-0',
+                    'checked:bg-sl-accent-primary checked:border-sl-accent-primary',
+                    'focus:outline-none focus:ring-2 focus:ring-sl-accent-primary focus:ring-offset-2 focus:ring-offset-sl-bg-card',
+                    isFilter ? '' : 'h-5 w-5 rounded-md'
                   )}
                   aria-label={`${level.label} expertise`}
                   aria-checked={isSelected}
                 />
-                <span className="text-2xl" aria-hidden="true">{level.emoji}</span>
-                <span className="text-sm font-medium text-sl-text-primary flex-1">{level.label}</span>
+                <span className="text-xl" aria-hidden="true">{level.emoji}</span>
+                <span className={cn(
+                  'font-medium text-sl-text-primary',
+                  isFilter ? 'text-sm' : 'text-sm flex-1'
+                )}>{level.label}</span>
                 {isSelected && (
-                  <CheckCircle className="w-5 h-5 text-sl-accent-secondary animate-in scale-in" aria-hidden="true" />
+                  <CheckCircle className="w-4 h-4 text-sl-accent-primary animate-in scale-in" aria-hidden="true" />
                 )}
               </label>
             )

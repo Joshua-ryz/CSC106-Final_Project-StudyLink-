@@ -34,7 +34,7 @@ export function Notifications() {
   const [isLoading, setIsLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
-  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [accordionValue, setAccordionValue] = useState<string | undefined>(undefined)
   const [loadingDetailsId, setLoadingDetailsId] = useState<string | null>(null)
   const limit = 20
 
@@ -96,36 +96,42 @@ export function Notifications() {
     }
   }
 
-  const handleAccordionToggle = async (notification: Notification) => {
-    const isOpening = expandedId !== notification.id
+  const handleAccordionChange = async (value: string | undefined) => {
+    const isOpening = value !== undefined && accordionValue !== value
 
-    // Close any other open accordion
-    setExpandedId(isOpening ? notification.id : null)
+    // Update the controlled accordion value
+    setAccordionValue(value)
 
-    // If opening and not read, mark as read
-    if (isOpening && !notification.isRead) {
-      await handleMarkAsRead(notification.id)
-    }
+    // If opening a new accordion
+    if (isOpening && value) {
+      const notification = notifications.find(n => n.id === value)
+      if (notification) {
+        // If opening and not read, mark as read
+        if (!notification.isRead) {
+          await handleMarkAsRead(notification.id)
+        }
 
-    // If opening and no details loaded yet, fetch them
-    if (isOpening && notification.requestId && !notification.sessionDetails && !notification.sessionDetailsError) {
-      setLoadingDetailsId(notification.id)
-      try {
-        const { sessionDetails, error } = await getNotificationDetails(notification.id)
-        setNotifications(prev => prev.map(n =>
-          n.id === notification.id
-            ? { ...n, sessionDetails, sessionDetailsError: error }
-            : n
-        ))
-      } catch (error) {
-        console.error('Failed to fetch notification details:', error)
-        setNotifications(prev => prev.map(n =>
-          n.id === notification.id
-            ? { ...n, sessionDetailsError: 'Failed to load details' }
-            : n
-        ))
-      } finally {
-        setLoadingDetailsId(null)
+        // If opening and no details loaded yet, fetch them
+        if (notification.requestId && !notification.sessionDetails && !notification.sessionDetailsError) {
+          setLoadingDetailsId(notification.id)
+          try {
+            const { sessionDetails, error } = await getNotificationDetails(notification.id)
+            setNotifications(prev => prev.map(n =>
+              n.id === notification.id
+                ? { ...n, sessionDetails, sessionDetailsError: error }
+                : n
+            ))
+          } catch (error) {
+            console.error('Failed to fetch notification details:', error)
+            setNotifications(prev => prev.map(n =>
+              n.id === notification.id
+                ? { ...n, sessionDetailsError: 'Failed to load details' }
+                : n
+            ))
+          } finally {
+            setLoadingDetailsId(null)
+          }
+        }
       }
     }
   }
@@ -251,11 +257,10 @@ export function Notifications() {
           </div>
         ) : (
           <>
-            <Accordion type="single" collapsible className="w-full">
+            <Accordion type="single" collapsible value={accordionValue} onValueChange={handleAccordionChange} className="w-full">
               {notifications.map((notification) => (
                 <AccordionItem key={notification.id} value={notification.id}>
                   <AccordionTrigger
-                    onClick={() => handleAccordionToggle(notification)}
                     className={cn(
                       'w-full p-4 sm:p-5 text-left hover:bg-sl-bg-secondary transition-colors',
                       !notification.isRead && 'bg-sl-accent-primary/5',
@@ -282,7 +287,7 @@ export function Notifications() {
                         <ChevronDown
                           className={cn(
                             'w-5 h-5 text-sl-text-muted flex-shrink-0 transition-transform duration-200',
-                            expandedId === notification.id && 'rotate-180'
+                            accordionValue === notification.id && 'rotate-180'
                           )}
                           aria-hidden="true"
                         />

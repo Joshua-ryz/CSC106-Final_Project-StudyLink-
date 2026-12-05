@@ -29,6 +29,7 @@ import { RequestStatusBackend } from '@/constants/status'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
+import { CancellationDialog } from '@/components/CancellationDialog'
 
 const getStatusConfig = (status: RequestStatus) => {
   switch (status) {
@@ -110,12 +111,13 @@ interface RequestCardProps {
   statusConfig: ReturnType<typeof getStatusConfig>
   onAccept: (id: string) => void
   onDecline: (id: string) => void
+  onCancel: (id: string) => void
   acceptingId: string | null
   decliningId: string | null // uses declineRequestId from parent
   isHighlighted?: boolean
 }
 
-function RequestCard({ request, statusConfig, onAccept, onDecline, acceptingId, decliningId, isHighlighted }: RequestCardProps) {
+function RequestCard({ request, statusConfig, onAccept, onDecline, onCancel, acceptingId, decliningId, isHighlighted }: RequestCardProps) {
   const isPending = request.status === 'PENDING'
   const isAccepted = request.status === 'ACCEPTED'
   const isDeclined = request.status === 'DECLINED'
@@ -206,6 +208,20 @@ function RequestCard({ request, statusConfig, onAccept, onDecline, acceptingId, 
                         <span className="hidden sm:inline">Decline</span>
                       </>
                     )}
+                  </Button>
+                </div>
+              )}
+
+              {/* Cancel Action for Accepted sessions */}
+              {isAccepted && (
+                <div className="w-full sm:w-auto sm:ml-4">
+                  <Button
+                    variant="secondary"
+                    className="w-full sm:flex-1 flex items-center justify-center gap-1.5 bg-sl-warning/10 text-sl-warning hover:bg-sl-warning/20 border-sl-warning/30 min-h-[44px]"
+                    onClick={(e) => { e.stopPropagation(); onCancel(request.id); }}
+                  >
+                    <XCircle className="w-4 h-4" />
+                    <span className="hidden sm:inline">Cancel</span>
                   </Button>
                 </div>
               )}
@@ -402,6 +418,12 @@ export function TutorRequests() {
   // Accept/Decline loading states
   const [acceptingRequestId, setAcceptingRequestId] = useState<string | null>(null)
 
+  // Cancellation dialog state
+  const [cancelDialog, setCancelDialog] = useState<{ open: boolean; request: TutorRequest | null }>({
+    open: false,
+    request: null,
+  })
+
   // Predefined decline reasons
   const declineReasons = [
     'Schedule conflict',
@@ -550,6 +572,13 @@ export function TutorRequests() {
     setDeclineReason('')
     setDeclineCustomReason('')
     setDeclineModalOpen(true)
+  }
+
+  const handleCancel = (requestId: string) => {
+    const request = requests.find(r => r.id === requestId)
+    if (request) {
+      setCancelDialog({ open: true, request })
+    }
   }
 
   const handleConfirmDecline = async () => {
@@ -751,6 +780,7 @@ export function TutorRequests() {
                   statusConfig={statusConfig}
                   onAccept={handleAccept}
                   onDecline={handleDecline}
+                  onCancel={handleCancel}
                   acceptingId={acceptingRequestId}
                   decliningId={declineRequestId}
                   isHighlighted={isHighlighted}
@@ -866,6 +896,14 @@ export function TutorRequests() {
           </Card>
         </div>
       )}
+
+      {/* Cancellation Dialog */}
+      <CancellationDialog
+        request={cancelDialog.request}
+        isOpen={cancelDialog.open}
+        onClose={() => setCancelDialog({ open: false, request: null })}
+        onSuccess={loadRequests}
+      />
     </div>
   )
 }

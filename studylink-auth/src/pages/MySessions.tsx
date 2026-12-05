@@ -27,7 +27,7 @@ import { useToast } from '@/components/ui/toaster'
 import { getSessions, updateSession, type Session, type SessionStatus } from '@/services/sessionService'
 import { updateRequest } from '@/services/requestService'
 import { ReviewBottomSheet } from '@/components/ReviewBottomSheet'
-import { CancellationBottomSheet } from '@/components/CancellationBottomSheet'
+import { CancellationDialog } from '@/components/CancellationDialog'
 
 type Tab = 'upcoming' | 'past' | 'cancelled'
 
@@ -91,11 +91,10 @@ export function MySessions() {
     session: null,
   })
 
-  // Cancellation bottom sheet state
-  const [cancelDialog, setCancelDialog] = useState<{ open: boolean; session: Session | null; type: 'pending' | 'accepted' }>({
+  // Cancellation dialog state
+  const [cancelDialog, setCancelDialog] = useState<{ open: boolean; session: Session | null }>({
     open: false,
     session: null,
-    type: 'pending',
   })
 
   // Tutor request action states
@@ -301,14 +300,14 @@ export function MySessions() {
   }, [toast])
 
   // Open Cancellation dialog
-  const handleCancelClick = useCallback((session: Session, type: 'pending' | 'accepted') => {
-    setCancelDialog({ open: true, session, type })
+  const handleCancelClick = useCallback((session: Session) => {
+    setCancelDialog({ open: true, session })
   }, [])
 
   // Handle cancellation success
   const handleCancelSuccess = useCallback(async () => {
     await loadSessions()
-    setCancelDialog({ open: false, session: null, type: 'pending' })
+    setCancelDialog({ open: false, session: null })
   }, [loadSessions])
 
   useEffect(() => {
@@ -576,6 +575,45 @@ export function MySessions() {
                       </div>
                     </div>
 
+                    {/* Cancelled session details - only show in Cancelled tab for CANCELLED status */}
+                    {(activeTab === 'cancelled' && session.status === 'CANCELLED') && (
+                      <div className="mt-3 p-3 bg-sl-warning/5 border border-sl-warning/20 rounded-xl space-y-2">
+                        {session.cancelledBy && (
+                          <div className="flex items-center gap-2 text-sm">
+                            <span className="font-medium text-sl-text-secondary">Cancelled by:</span>
+                            <span className="text-sl-text-primary">
+                              {session.cancelledBy}
+                              {session.cancelledBy === (session.isTutor ? session.tutor?.fullName : session.student?.fullName) && ' (You)'}
+                              {' · '}
+                              {session.isTutor ? 'Tutor' : 'Tutee'}
+                            </span>
+                          </div>
+                        )}
+                        {session.cancellationReason && (
+                          <div className="flex items-start gap-2 text-sm">
+                            <span className="font-medium text-sl-text-secondary shrink-0">Reason:</span>
+                            <span className="text-sl-text-primary break-words">{session.cancellationReason}</span>
+                          </div>
+                        )}
+                        {session.cancelledAt && (
+                          <div className="flex items-center gap-2 text-sm">
+                            <span className="font-medium text-sl-text-secondary shrink-0">Cancelled on:</span>
+                            <span className="text-sl-text-primary">
+                              {new Date(session.cancelledAt).toLocaleDateString('en-PH', {
+                                timeZone: 'Asia/Manila',
+                                weekday: 'short',
+                                year: 'numeric',
+                                month: 'short',
+                                day: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {/* Actions */}
                     <div className="flex flex-col gap-2 w-full">
                       {session.status === 'ACCEPTED' && session.isTutor && isSessionPastDue(session) && (
@@ -636,7 +674,7 @@ export function MySessions() {
                           variant="secondary"
                           size="sm"
                           className="w-full min-h-[44px] bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30"
-                          onClick={() => handleCancelClick(session, 'pending')}
+                          onClick={() => handleCancelClick(session)}
                         >
                           Cancel Request
                         </Button>
@@ -647,7 +685,18 @@ export function MySessions() {
                           variant="secondary"
                           size="sm"
                           className="w-full min-h-[44px] bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30"
-                          onClick={() => handleCancelClick(session, 'accepted')}
+                          onClick={() => handleCancelClick(session)}
+                        >
+                          Cancel Session
+                        </Button>
+                      )}
+
+                      {session.status === 'ACCEPTED' && session.isTutor && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="w-full min-h-[44px] bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30"
+                          onClick={() => handleCancelClick(session)}
                         >
                           Cancel Session
                         </Button>
@@ -739,12 +788,11 @@ export function MySessions() {
       onSuccess={handleReviewSuccess}
     />
 
-    {/* Cancellation Bottom Sheet */}
-    <CancellationBottomSheet
+    {/* Cancellation Dialog */}
+    <CancellationDialog
       request={cancelDialog.session}
-      requestType={cancelDialog.type}
       isOpen={cancelDialog.open}
-      onClose={() => setCancelDialog({ open: false, session: null, type: 'pending' })}
+      onClose={() => setCancelDialog({ open: false, session: null })}
       onSuccess={handleCancelSuccess}
     />
     </>

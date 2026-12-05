@@ -111,6 +111,19 @@ function convertRequestToSession(request: any, userId: number) {
     }
   }
 
+  // Format cancelled_at to Manila timezone if present
+  let cancelledAtManila: string | null = null
+  if (request.cancelled_at) {
+    cancelledAtManila = new Date(request.cancelled_at).toLocaleString('en-PH', {
+      timeZone: 'Asia/Manila',
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  }
+
   return {
     id: String(request.request_id),
     subject: request.subjects?.subject_name || '',
@@ -139,6 +152,9 @@ function convertRequestToSession(request: any, userId: number) {
     isTutor,
     createdAt: request.created_at,
     updatedAt: request.updated_at,
+    cancelledBy: request.cancelled_by ? String(request.cancelled_by) : null,
+    cancellationReason: request.cancellation_reason,
+    cancelledAt: cancelledAtManila,
   }
 }
 
@@ -884,16 +900,18 @@ router.post('/:id/rate', authenticate, authorize('seeker', 'both'), validatePara
 
 /**
  * POST /api/sessions/:id/cancel
- * Cancel a session request (student only, for Pending or Accepted)
+ * Cancel a session request (student or tutor, for Pending or Accepted)
  * Idempotent: returns current state if already cancelled
+ * Creates notification for the OTHER participant
  */
 const cancelSessionSchema = z.object({
   reason: z.string().min(1, 'Cancellation reason is required').max(300, 'Reason must be 300 characters or less'),
 })
 
-router.post('/:id/cancel', authenticate, authorize('seeker', 'both'), validateParams(sessionParamsSchema), validateBody(cancelSessionSchema), asyncHandler(async (req, res) => {
+router.post('/:id/cancel', authenticate, authorize('seeker', 'tutor', 'both'), validateParams(sessionParamsSchema), validateBody(cancelSessionSchema), asyncHandler(async (req, res) => {
   const { id } = req.params
   const userId = parseInt(req.user!.id, 10)
+  const userRole = req.user!.role
   const { reason } = req.body
 
   const request = await prisma.tutoring_requests.findUnique({
@@ -909,9 +927,13 @@ router.post('/:id/cancel', authenticate, authorize('seeker', 'both'), validatePa
     throw ApiError.notFound('Session request not found')
   }
 
-  // Verify user is the student of THIS session (not role-based)
-  if (request.student_id !== userId) {
-    throw ApiError.forbidden('Only the student can cancel this session')
+  // Verify user is a participant of THIS session
+  const isStudent = request.student_id === userId
+  const tutorUserId = request.tutor_profiles?.user_id
+  const isTutor = tutorUserId === userId
+
+  if (!isStudent && !isTutor) {
+    throw ApiError.forbidden('Not authorized to cancel this session')
   }
 
   // Idempotency: if already cancelled, return current state
@@ -944,6 +966,17 @@ router.post('/:id/cancel', authenticate, authorize('seeker', 'both'), validatePa
     throw ApiError.badRequest('Reason must be 1-300 characters after trimming')
   }
 
+  // Determine the other participant for notification
+  const otherUserId = isStudent ? tutorUserId : request.student_id
+  const cancellerName = isStudent
+    ? (request.users?.user_profiles ? `${request.users.user_profiles.first_name} ${request.users.user_profiles.last_name}`.trim() : 'A student')
+    : (request.tutor_profiles?.users?.user_profiles ? `${request.tutor_profiles.users.user_profiles.first_name} ${request.tutor_profiles.users.user_profiles.last_name}`.trim() : 'The tutor')
+  const cancellerRole = isStudent ? 'student' : 'tutor'
+
+  const subjectName = request.subjects?.subject_name || 'a session'
+  const topicName = request.topic || ''
+  const subjectWithTopic = topicName ? `${subjectName} – ${topicName}` : subjectName
+
   // Use transaction for atomicity
   const result = await prisma.$transaction(async (tx) => {
     // Update request status
@@ -952,7 +985,7 @@ router.post('/:id/cancel', authenticate, authorize('seeker', 'both'), validatePa
       data: {
         status: 'Cancelled',
         cancelled_at: new Date(),
-        cancelled_by: userId,
+        cancelled_by: userId, // Set from authenticated user, never from client
         cancellation_reason: sanitizedReason,
         rejection_reason: sanitizedReason, // Also store in rejection_reason for backward compatibility
       },
@@ -974,34 +1007,14 @@ router.post('/:id/cancel', authenticate, authorize('seeker', 'both'), validatePa
       },
     })
 
-    // Create notification for tutor (with deduplication check)
-    const tutorUserId = request.tutor_profiles?.user_id
-    const studentName = request.users?.user_profiles
-      ? `${request.users.user_profiles.first_name} ${request.users.user_profiles.last_name}`.trim()
-      : 'A student'
-    const subjectName = request.subjects?.subject_name || 'a session'
-    const topicName = request.topic || ''
-    const subjectWithTopic = topicName ? `${subjectName} – ${topicName}` : subjectName
-    // Format date/time for notification
-    const sessionDate = request.preferred_date.toISOString().split('T')[0]
-    const sessionTime = request.preferred_start_time.toTimeString().slice(0, 5)
-    const formattedDateTime = `${sessionDate} ${sessionTime}`
+    // Create notification for the OTHER participant (with deduplication check)
+    if (otherUserId) {
+      const notificationTitle = 'Session Cancelled'
+      const notificationBody = `${cancellerName} cancelled the session for ${subjectWithTopic}. Reason: ${sanitizedReason}`
 
-    let notificationTitle: string
-    let notificationBody: string
-
-    if (request.status === 'Pending') {
-      notificationTitle = 'Request Withdrawn'
-      notificationBody = `${studentName} withdrew their request for ${subjectWithTopic} on ${formattedDateTime}. Reason: ${sanitizedReason}`
-    } else {
-      notificationTitle = 'Session Cancelled'
-      notificationBody = `${studentName} cancelled the session ${subjectWithTopic} on ${formattedDateTime}. Reason: ${sanitizedReason}`
-    }
-
-    if (tutorUserId) {
       const existingNotification = await tx.notifications.findFirst({
         where: {
-          user_id: tutorUserId,
+          user_id: otherUserId,
           request_id: request.request_id,
           notification_type: 'Request',
           title: notificationTitle,
@@ -1011,7 +1024,7 @@ router.post('/:id/cancel', authenticate, authorize('seeker', 'both'), validatePa
       if (!existingNotification) {
         await tx.notifications.create({
           data: {
-            user_id: tutorUserId,
+            user_id: otherUserId,
             notification_type: 'Request',
             title: notificationTitle,
             body: notificationBody,

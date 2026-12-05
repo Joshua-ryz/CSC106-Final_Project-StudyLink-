@@ -41,6 +41,9 @@ export interface Session {
   isTutor: boolean
   createdAt: string
   updatedAt: string
+  cancelledBy: string | null
+  cancellationReason: string | null
+  cancelledAt: string | null
 }
 
 export interface Rating {

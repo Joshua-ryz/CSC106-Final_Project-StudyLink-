@@ -34,7 +34,7 @@ export function Notifications() {
   const [isLoading, setIsLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
-  const [accordionValue, setAccordionValue] = useState<string | undefined>(undefined)
+  const [accordionValue, setAccordionValue] = useState<string>('')
   const [loadingDetailsId, setLoadingDetailsId] = useState<string | null>(null)
   const limit = 20
 
@@ -96,8 +96,8 @@ export function Notifications() {
     }
   }
 
-  const handleAccordionChange = async (value: string | undefined) => {
-    const isOpening = value !== undefined && accordionValue !== value
+  const handleAccordionChange = async (value: string) => {
+    const isOpening = value !== '' && accordionValue !== value
 
     // Update the controlled accordion value
     setAccordionValue(value)

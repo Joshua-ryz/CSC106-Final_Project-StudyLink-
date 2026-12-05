@@ -494,6 +494,14 @@ router.patch('/:id', authenticate, validateParams(sessionParamsSchema), validate
     throw ApiError.forbidden('Not authorized to update this session request')
   }
 
+  // Idempotency: if status is already the target status, return current state
+  if (data.status && data.status === request.status) {
+    return res.json({
+      session: convertRequestToSession(request, userId),
+      message: `Request is already ${data.status.toLowerCase()}`,
+    })
+  }
+
   // Validate status transitions
   if (data.status) {
     const validTransitions: Record<string, string[]> = {

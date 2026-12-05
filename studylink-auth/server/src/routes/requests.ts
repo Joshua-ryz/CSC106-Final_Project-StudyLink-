@@ -366,6 +366,14 @@ router.patch('/:id', authenticate, authorize('tutor', 'both'), validateParams(re
     throw ApiError.notFound('Request not found')
   }
 
+  // Idempotency: if status is already the target status, return current state
+  if (status === request.status) {
+    return res.json({
+      request: convertRequestToTutorRequest(request),
+      message: `Request is already ${status.toLowerCase()}`,
+    })
+  }
+
   // Validate status transition
   const validTransitions: Record<string, string[]> = {
     Pending: ['Accepted', 'Rejected', 'Cancelled'],
@@ -430,48 +438,8 @@ router.patch('/:id', authenticate, authorize('tutor', 'both'), validateParams(re
     },
   })
 
-  // Create notification for student (with deduplication check)
-  const subjectName = request.subjects?.subject_name || 'a session'
-  const topicName = request.topic || ''
-  const subjectWithTopic = topicName ? `${subjectName} – ${topicName}` : subjectName
-
-  const notificationMessages: Record<string, { title: string; body: string }> = {
-    Accepted: {
-      title: 'Request Accepted',
-      body: `Your session request for ${subjectWithTopic} has been accepted`,
-    },
-    Rejected: {
-      title: 'Request Declined',
-      body: `Your session request for ${subjectWithTopic} was declined${rejectionReason ? `: ${rejectionReason}` : ''}`,
-    },
-    Cancelled: {
-      title: 'Request Cancelled',
-      body: `The session request for ${subjectWithTopic} was cancelled by the tutor`,
-    },
-  }
-
-  if (notificationMessages[status]) {
-    const existingNotification = await prisma.notifications.findFirst({
-      where: {
-        user_id: request.student_id,
-        request_id: request.request_id,
-        notification_type: 'Request',
-        title: notificationMessages[status].title,
-      },
-    })
-
-    if (!existingNotification) {
-      await prisma.notifications.create({
-        data: {
-          user_id: request.student_id,
-          notification_type: 'Request',
-          title: notificationMessages[status].title,
-          body: notificationMessages[status].body,
-          request_id: request.request_id,
-        },
-      })
-    }
-  }
+  // Notification creation is handled in /api/sessions/:id PATCH (sessions.ts)
+  // to avoid duplicate notifications when either endpoint is called
 
   res.json({
     request: convertRequestToTutorRequest(updatedRequest),

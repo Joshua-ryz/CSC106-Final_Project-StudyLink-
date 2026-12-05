@@ -127,7 +127,12 @@ export function Notifications() {
       </div>
 
       {/* Notifications List */}
-      <SectionCard title="All Notifications" icon={<Bell className="w-5 h-5" />} className="p-0">
+      <SectionCard
+        title="All Notifications"
+        icon={<Bell className="w-5 h-5" />}
+        className="p-4 sm:p-5 lg:p-6"
+        headerClassName="pb-3 sm:pb-4"
+      >
         {isLoading ? (
           <div className="p-8 text-center text-sl-text-secondary">
             <div className="animate-spin rounded-full h-8 w-8 border-4 border-sl-accent-primary border-t-transparent mx-auto" />
@@ -159,17 +164,17 @@ export function Notifications() {
                     </span>
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
-                        <p className={cn(
-                          'font-medium text-sl-text-primary break-words whitespace-normal',
-                          !notification.isRead && 'font-semibold'
-                        )}>
-                          {notification.title}
-                        </p>
-                        {!notification.isRead && (
-                          <div className="flex-shrink-0">
-                            <span className="inline-flex items-center justify-center w-2 h-2 rounded-full bg-sl-accent-primary" aria-label="Unread" />
-                          </div>
-                        )}
+                        <div className="flex items-baseline gap-1.5 flex-wrap">
+                          <p className={cn(
+                            'font-medium text-sl-text-primary break-words whitespace-normal',
+                            !notification.isRead && 'font-semibold'
+                          )}>
+                            {notification.title}
+                          </p>
+                          {!notification.isRead && (
+                            <span className="inline-flex items-center justify-center w-2 h-2 rounded-full bg-sl-accent-primary flex-shrink-0" aria-label="Unread" />
+                          )}
+                        </div>
                       </div>
                       <p className="text-sm text-sl-text-secondary mt-2 break-words whitespace-normal leading-relaxed">
                         {notification.body}

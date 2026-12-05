@@ -15,6 +15,7 @@ import {
   X,
   MessageSquare,
   AlertCircle,
+  Loader2,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -108,9 +109,11 @@ interface RequestCardProps {
   statusConfig: ReturnType<typeof getStatusConfig>
   onAccept: (id: string) => void
   onDecline: (id: string) => void
+  acceptingId: string | null
+  decliningId: string | null // uses declineRequestId from parent
 }
 
-function RequestCard({ request, statusConfig, onAccept, onDecline }: RequestCardProps) {
+function RequestCard({ request, statusConfig, onAccept, onDecline, acceptingId, decliningId }: RequestCardProps) {
   const isPending = request.status === 'PENDING'
   const isAccepted = request.status === 'ACCEPTED'
   const isDeclined = request.status === 'DECLINED'
@@ -169,18 +172,38 @@ function RequestCard({ request, statusConfig, onAccept, onDecline }: RequestCard
                   <Button
                     variant="primary"
                     onClick={(e) => { e.stopPropagation(); onAccept(request.id); }}
+                    disabled={acceptingId === request.id}
                     className="w-full sm:flex-1 flex items-center justify-center gap-1.5 min-h-[44px]"
                   >
-                    <CheckCircle className="w-4 h-4" />
-                    <span className="hidden sm:inline">Accept</span>
+                    {acceptingId === request.id ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                        Accepting...
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle className="w-4 h-4" />
+                        <span className="hidden sm:inline">Accept</span>
+                      </>
+                    )}
                   </Button>
                   <Button
                     variant="secondary"
                     className="w-full sm:flex-1 flex items-center justify-center gap-1.5 bg-sl-error/10 text-sl-error hover:bg-sl-error/20 border-sl-error/30 min-h-[44px]"
                     onClick={(e) => { e.stopPropagation(); onDecline(request.id); }}
+                    disabled={decliningId === request.id}
                   >
-                    <XCircle className="w-4 h-4" />
-                    <span className="hidden sm:inline">Decline</span>
+                    {decliningId === request.id ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                        Declining...
+                      </>
+                    ) : (
+                      <>
+                        <XCircle className="w-4 h-4" />
+                        <span className="hidden sm:inline">Decline</span>
+                      </>
+                    )}
                   </Button>
                 </div>
               )}
@@ -371,6 +394,9 @@ export function TutorRequests() {
   const [declineCustomReason, setDeclineCustomReason] = useState('')
   const [declineSubmitting, setDeclineSubmitting] = useState(false)
 
+  // Accept/Decline loading states
+  const [acceptingRequestId, setAcceptingRequestId] = useState<string | null>(null)
+
   // Predefined decline reasons
   const declineReasons = [
     'Schedule conflict',
@@ -451,6 +477,7 @@ export function TutorRequests() {
   }, [activeFilter])
 
   const handleAccept = async (requestId: string) => {
+    setAcceptingRequestId(requestId)
     try {
       const { updateRequest } = await import('@/services/requestService')
       const updated = await updateRequest(requestId, { status: RequestStatusBackend.ACCEPTED })
@@ -469,6 +496,8 @@ export function TutorRequests() {
         variant: 'error',
 
       })
+    } finally {
+      setAcceptingRequestId(null)
     }
   }
 
@@ -662,6 +691,8 @@ export function TutorRequests() {
                   statusConfig={statusConfig}
                   onAccept={handleAccept}
                   onDecline={handleDecline}
+                  acceptingId={acceptingRequestId}
+                  decliningId={declineRequestId}
                 />
               )
             })}

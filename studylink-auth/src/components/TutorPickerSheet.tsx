@@ -63,6 +63,7 @@ export function TutorPickerSheet({
   const resultsRef = useRef<HTMLDivElement>(null)
   const sortButtonRef = useRef<HTMLDivElement>(null)
   const previousActiveElement = useRef<HTMLElement | null>(null)
+  const initialSelectionHandled = useRef(false)
 
   const handleSortChange = useCallback((value: string) => {
     setSortBy(value as 'rating' | 'reviews' | 'name' | 'soonest_available')
@@ -273,16 +274,23 @@ export function TutorPickerSheet({
     return recent
   }, [allTutors, recentTutorIds, sortBy])
 
-  // Handle initial tutor selection from deep link
+  // Handle initial tutor selection from deep link (only once per initialTutorId)
   useEffect(() => {
+    if (initialSelectionHandled.current) return
     if (initialTutorId && filteredTutors.length > 0) {
       const tutor = filteredTutors.find(t => t.id === initialTutorId)
       if (tutor) {
         onSelect(tutor)
         onClose()
+        initialSelectionHandled.current = true
       }
     }
   }, [initialTutorId, filteredTutors, onSelect, onClose])
+
+  // Reset initial selection flag when initialTutorId changes (e.g., different deep link)
+  useEffect(() => {
+    initialSelectionHandled.current = false
+  }, [initialTutorId])
 
   // Focus management when sheet opens/closes
   useEffect(() => {

@@ -84,6 +84,7 @@ export function BookSession() {
   const [showTutorPicker, setShowTutorPicker] = useState(false)
   const [recentTutorIds, setRecentTutorIds] = useState<string[]>([])
   const [tutorsError, setTutorsError] = useState<string | null>(null)
+  const initialTutorHandled = useRef(false)
 
   const {
     register,
@@ -205,13 +206,15 @@ export function BookSession() {
     loadSlots()
   }, [watchedTutorId, watchedDate, selectedTutor])
 
-  // Pre-select tutor from URL param (deep linking)
+  // Pre-select tutor from URL param (deep linking) - only once
   useEffect(() => {
+    if (initialTutorHandled.current) return
     const tutorId = searchParams.get('tutorId')
     if (tutorId && allTutors.length > 0) {
       const tutor = allTutors.find(t => t.id === tutorId)
       if (tutor) {
         handleTutorChange(tutor)
+        initialTutorHandled.current = true
       }
     }
   }, [searchParams, allTutors, handleTutorChange])
@@ -509,7 +512,6 @@ export function BookSession() {
                 disabled={!selectedTutor}
                 className="min-h-[44px]"
               >
-                <SelectItem value="">Select subject</SelectItem>
                 {selectedTutor?.subjects.map((s) => (
                   <SelectItem key={s} value={s}>{s}</SelectItem>
                 ))}

@@ -310,8 +310,8 @@ router.get('/:id/details', authenticate, validateParams(notificationParamsSchema
     student,
   }
 
-  res.json({ sessionDetails, error: null }
-})
+  res.json({ sessionDetails, error: null })
+}))
 
 // Type definitions for the endpoint
 interface Participant {

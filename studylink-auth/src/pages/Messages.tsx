@@ -7,7 +7,7 @@
  * so there is a single source of truth and no re-select loops.
  */
 
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo, forwardRef } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   MessageSquare,
@@ -25,6 +25,7 @@ import {
   Trash2,
   AlertCircle,
   RefreshCw,
+  ChevronDown,
 } from 'lucide-react'
 import { cn } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
@@ -86,6 +87,26 @@ const safeMessageTime = (value?: string | null) => {
   }
 }
 
+/** Format date in Asia/Manila timezone for date separators */
+const formatManilaDate = (dateString: string): string => {
+  try {
+    const date = new Date(dateString)
+    const manilaDate = new Date(date.toLocaleString('en-US', { timeZone: 'Asia/Manila' }))
+    const now = new Date()
+    const manilaNow = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Manila' }))
+    const today = new Date(manilaNow.getFullYear(), manilaNow.getMonth(), manilaNow.getDate())
+    const yesterday = new Date(today)
+    yesterday.setDate(yesterday.getDate() - 1)
+    const msgDay = new Date(manilaDate.getFullYear(), manilaDate.getMonth(), manilaDate.getDate())
+
+    if (msgDay.getTime() === today.getTime()) return 'Today'
+    if (msgDay.getTime() === yesterday.getTime()) return 'Yesterday'
+    return manilaDate.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
+  } catch {
+    return ''
+  }
+}
+
 const roleBadgeVariants: Record<string, 'default' | 'secondary' | 'outline'> = {
   tutor: 'default',
   seeker: 'secondary',
@@ -94,6 +115,182 @@ const roleBadgeVariants: Record<string, 'default' | 'secondary' | 'outline'> = {
 
 const getErrorMessage = (error: unknown, fallback: string) =>
   error instanceof Error && error.message ? error.message : fallback
+
+/* ------------------------------------------------------------------ */
+/* Auto-growing textarea component                                     */
+/* ------------------------------------------------------------------ */
+
+interface MessageTextareaProps {
+  value: string
+  onChange: (value: string) => void
+  onKeyDown?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void
+  disabled?: boolean
+  placeholder?: string
+  ref?: React.RefObject<HTMLTextAreaElement | null>
+}
+
+const MessageTextarea = forwardRef<HTMLTextAreaElement, MessageTextareaProps>(
+  ({ value, onChange, onKeyDown, disabled, placeholder = 'Type a message...' }, ref) => {
+    const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+    const adjustHeight = useCallback(() => {
+      const el = textareaRef.current
+      if (!el) return
+      el.style.height = 'auto'
+      const maxHeight = 128 // 4 lines * 32px
+      const newHeight = Math.min(el.scrollHeight, maxHeight)
+      el.style.height = `${newHeight}px`
+    }, [])
+
+    useEffect(() => {
+      adjustHeight()
+    }, [value, adjustHeight])
+
+    return (
+      <textarea
+        ref={ref || textareaRef}
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        onKeyDown={onKeyDown}
+        disabled={disabled}
+        placeholder={placeholder}
+        rows={1}
+        className={cn(
+          'w-full px-4 py-3 bg-sl-bg-input border border-sl-border rounded-2xl text-sl-text-primary placeholder-sl-text-secondary/60',
+          'text-sm resize-none transition-all duration-200',
+          'focus:border-sl-accent-primary focus:ring-2 focus:ring-sl-accent-primary/20 focus:outline-none',
+          'max-h-32 min-h-[48px]',
+          disabled && 'opacity-50 cursor-not-allowed'
+        )}
+        style={{ overflowY: 'hidden' }}
+      />
+    )
+  }
+)
+MessageTextarea.displayName = 'MessageTextarea'
+
+/* ------------------------------------------------------------------ */
+/* Jump to latest button                                               */
+/* ------------------------------------------------------------------ */
+
+interface JumpToLatestProps {
+  onClick: () => void
+  className?: string
+}
+
+function JumpToLatest({ onClick, className }: JumpToLatestProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'fixed bottom-20 lg:bottom-8 right-4 z-20 flex items-center gap-1.5 px-3 py-2 rounded-full',
+        'bg-sl-accent-primary text-white text-sm font-medium shadow-glow-primary',
+        'hover:bg-sl-accent-primary/90 transition-all duration-200',
+        'animate-in slide-up',
+        className
+      )}
+      aria-label="Jump to latest message"
+    >
+      <ChevronDown className="w-4 h-4" />
+      <span className="hidden sm:inline">Jump to latest</span>
+    </button>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Date separator                                                      */
+/* ------------------------------------------------------------------ */
+
+interface DateSeparatorProps {
+  date: string
+}
+
+function DateSeparator({ date }: DateSeparatorProps) {
+  return (
+    <div className="flex items-center gap-2 w-full my-4" role="separator" aria-label={date}>
+      <div className="flex-1 h-px bg-sl-border" />
+      <span className="px-2 text-xs font-medium text-sl-text-muted bg-sl-bg-main whitespace-nowrap">
+        {date}
+      </span>
+      <div className="flex-1 h-px bg-sl-border" />
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Message bubble group (consecutive messages from same sender)        */
+/* ------------------------------------------------------------------ */
+
+interface MessageGroupProps {
+  messages: Message[]
+  isOwn: boolean
+  participantName: string
+  participantAvatar: string | undefined
+}
+
+function MessageGroup({ messages, isOwn, participantName, participantAvatar }: MessageGroupProps) {
+  return (
+    <div className={cn('flex w-full', isOwn ? 'justify-end' : 'justify-start')}>
+      <div className="flex items-end gap-2 max-w-[80%] min-w-0">
+        {!isOwn && (
+          <div className="w-8 shrink-0">
+            <Avatar
+              src={participantAvatar}
+              alt={participantName || 'User'}
+              fallback={getInitials(participantName)}
+              size="sm"
+            />
+          </div>
+        )}
+        <div className={cn('flex flex-col min-w-0', isOwn ? 'items-end' : 'items-start')}>
+          {!isOwn && (
+            <p className="text-xs text-sl-text-muted mb-1 ml-1">{participantName}</p>
+          )}
+          {messages.map((message, msgIndex) => (
+            <div key={message.id} className="w-full">
+              <div
+                className={cn(
+                  'px-4 py-2 rounded-2xl text-sm whitespace-pre-wrap break-words max-w-full',
+                  isOwn
+                    ? 'bg-sl-accent-primary text-white rounded-br-md shadow-sm'
+                    : 'bg-sl-bg-secondary text-sl-text-primary rounded-bl-md border border-sl-border/50',
+                  msgIndex > 0 && !isOwn
+                    ? 'rounded-tl-md'
+                    : msgIndex > 0 && isOwn
+                    ? 'rounded-tr-md'
+                    : ''
+                )}
+                style={{ overflowWrap: 'anywhere' }}
+              >
+                {message.content}
+              </div>
+              {msgIndex === messages.length - 1 && (
+                <div
+                  className={cn(
+                    'flex items-center gap-1.5 mt-1 px-1 text-[11px]',
+                    isOwn ? 'text-sl-accent-primary/70 justify-end' : 'text-sl-text-muted justify-start'
+                  )}
+                >
+                  {isOwn && (
+                    <CheckCheck
+                      className={cn('w-3.5 h-3.5', message.isRead && 'text-sl-accent-primary/90')}
+                    />
+                  )}
+                  <span>{safeMessageTime(message.sentAt)}</span>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Main Messages component                                             */
+/* ------------------------------------------------------------------ */
 
 export function Messages() {
   const { user } = useAuth()
@@ -104,9 +301,7 @@ export function Messages() {
   const selectedId = params.conversationId || null
   const requestIdFromUrl = searchParams.get('requestId')
 
-  // Keep the latest toast function in a ref. If useToast() returns a new
-  // function on every render, putting it in dependency arrays would make
-  // the effects below re-run forever (infinite loop / crash).
+  // Keep the latest toast function in a ref
   const toastRef = useRef(toast)
   toastRef.current = toast
 
@@ -122,11 +317,15 @@ export function Messages() {
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 1024
   )
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false)
+  const [isNearBottom, setIsNearBottom] = useState(true)
 
   // Prevents an older request from overwriting a newer one
   const fetchIdRef = useRef(0)
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const messageInputRef = useRef<HTMLTextAreaElement>(null)
+  const isSendingRef = useRef(false)
+  const pendingMessageRef = useRef<string | null>(null)
 
   /* ---------------------------------------------------------------- */
   /* Selected conversation (derived from the URL, never stored twice)  */
@@ -136,13 +335,13 @@ export function Messages() {
     if (!selectedId) return null
     const found = conversations.find(c => c.id === selectedId)
     if (found) return found
-    // Opened directly from a link before the list loaded (or not in the list)
+    const fallbackUpdatedAt = new Date().toISOString()
     return {
       id: selectedId,
       participant: null,
       lastMessage: null,
       unreadCount: 0,
-      updatedAt: new Date().toISOString(),
+      updatedAt: fallbackUpdatedAt,
       requestId: null,
     }
   }, [selectedId, conversations])
@@ -193,7 +392,7 @@ export function Messages() {
       setMessages(Array.isArray(res?.data) ? res.data : [])
       setIsLoadingMessages(false)
 
-      // Mark as read: a failure here must NOT break the message list
+      // Mark as read
       try {
         await markMessagesAsRead(conversationId)
         setConversations(prev =>
@@ -218,20 +417,18 @@ export function Messages() {
 
   // Handle requestId from URL - find/create conversation with the other participant
   useEffect(() => {
-    if (!requestIdFromUrl || selectedId) return // Already have a conversation selected
+    if (!requestIdFromUrl || selectedId) return
     if (!user) return
 
     let cancelled = false
 
     const handleRequestId = async () => {
       try {
-        // Fetch the tutoring request to get the other participant
         const { getRequestById } = await import('@/services/requestService')
         const request = await getRequestById(requestIdFromUrl)
 
         if (!request || cancelled) return
 
-        // Determine the other participant based on current user's role
         const currentUserId = parseInt(user.id, 10)
         const studentId = parseInt(request.student.id, 10)
         const otherUserId = studentId === currentUserId
@@ -240,7 +437,6 @@ export function Messages() {
 
         if (isNaN(otherUserId) || cancelled) return
 
-        // Create or get conversation with the other participant
         const { data: conversation } = await createConversation({
           participantId: String(otherUserId),
           requestId: requestIdFromUrl,
@@ -251,7 +447,6 @@ export function Messages() {
         }
       } catch (error) {
         console.error('Failed to create conversation from requestId:', error)
-        // Don't show toast here - the user can still browse messages manually
       }
     }
 
@@ -262,27 +457,57 @@ export function Messages() {
   // Load messages whenever the selected conversation (URL) changes
   useEffect(() => {
     if (!selectedId) {
-      fetchIdRef.current++ // cancel any request still in flight
+      fetchIdRef.current++
       setMessages([])
       setMessagesError(null)
       setIsLoadingMessages(false)
       return
     }
     setMessages([])
+    setShowJumpToLatest(false)
+    setIsNearBottom(true)
     fetchMessages(selectedId)
   }, [selectedId, fetchMessages])
 
   /* ---------------------------------------------------------------- */
-  /* Scrolling and focus                                               */
+  /* Scroll handling - smart auto-scroll                               */
   /* ---------------------------------------------------------------- */
 
-  // Scroll only the message box, never the whole page (important on phones)
-  useEffect(() => {
+  const scrollToBottom = useCallback(() => {
     const el = messagesContainerRef.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [messages, isLoadingMessages, selectedId])
+    if (el) {
+      el.scrollTop = el.scrollHeight
+      setIsNearBottom(true)
+      setShowJumpToLatest(false)
+    }
+  }, [])
 
-  // Auto-focus on desktop only: on phones it opens the keyboard immediately
+  const handleScroll = useCallback(() => {
+    const el = messagesContainerRef.current
+    if (!el) return
+    const { scrollTop, scrollHeight, clientHeight } = el
+    const distanceFromBottom = scrollHeight - scrollTop - clientHeight
+    const nearBottom = distanceFromBottom < 100
+    setIsNearBottom(nearBottom)
+    if (!nearBottom && messages.length > 0) {
+      setShowJumpToLatest(true)
+    }
+  }, [messages.length])
+
+  // Auto-scroll only when near bottom or new conversation selected
+  useEffect(() => {
+    if (isNearBottom || isLoadingMessages) {
+      const el = messagesContainerRef.current
+      if (el) {
+        // Small delay to ensure DOM is updated
+        requestAnimationFrame(() => {
+          el.scrollTop = el.scrollHeight
+        })
+      }
+    }
+  }, [messages, isLoadingMessages, selectedId, isNearBottom])
+
+  // Auto-focus on desktop only
   useEffect(() => {
     if (!isMobile && selectedId && messageInputRef.current) {
       messageInputRef.current.focus()
@@ -301,22 +526,26 @@ export function Messages() {
     navigate('/messages')
   }
 
-  const handleSendMessage = async (e?: React.FormEvent) => {
+  const handleSendMessage = useCallback(async (e?: React.FormEvent) => {
     e?.preventDefault()
-    if (!selectedConversation || !newMessage.trim() || isSending) return
+    if (!selectedConversation || !newMessage.trim() || isSendingRef.current) return
 
     const content = newMessage.trim()
     setNewMessage('')
+    isSendingRef.current = true
     setIsSending(true)
+    pendingMessageRef.current = content
 
     try {
       const res = await sendMessage(selectedConversation.id, { content })
+      pendingMessageRef.current = null
       if (res?.data) {
         setMessages(prev => [...prev, res.data])
       } else {
         await fetchMessages(selectedConversation.id)
       }
     } catch (error) {
+      pendingMessageRef.current = null
       toastRef.current({
         title: 'Failed to send',
         description: getErrorMessage(error, 'Failed to send message'),
@@ -324,9 +553,19 @@ export function Messages() {
       })
       setNewMessage(content) // Restore the text so nothing is lost
     } finally {
+      isSendingRef.current = false
       setIsSending(false)
     }
-  }
+  }, [selectedConversation, fetchMessages, newMessage])
+
+  const handleRetrySend = useCallback(() => {
+    if (pendingMessageRef.current) {
+      const content = pendingMessageRef.current
+      setNewMessage(content)
+      pendingMessageRef.current = null
+      handleSendMessage()
+    }
+  }, [handleSendMessage])
 
   const filteredConversations = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
@@ -347,7 +586,6 @@ export function Messages() {
   const handleClearConversation = () => {
     if (!selectedConversation) return
     if (window.confirm('Are you sure you want to clear this conversation? This cannot be undone.')) {
-      // Local only for now: backend deletion would need an API endpoint
       setMessages([])
       toastRef.current({
         title: 'Conversation cleared',
@@ -381,14 +619,46 @@ export function Messages() {
   const participant = selectedConversation?.participant ?? null
 
   /* ---------------------------------------------------------------- */
+  /* Group consecutive messages by sender                              */
+  /* ---------------------------------------------------------------- */
+
+  const groupedMessages = useMemo(() => {
+    const groups: Array<{
+      messages: Message[]
+      isOwn: boolean
+      senderName: string
+      senderAvatar: string | undefined
+    }> = []
+
+    messages.forEach((message, index) => {
+      const isOwn = message.senderId === user?.id
+      const senderName = message.sender?.fullName || participant?.fullName || 'Unknown'
+      const senderAvatar = (message.sender?.avatar ?? participant?.avatar ?? undefined) as string | undefined
+
+      if (index === 0 || groups[groups.length - 1].isOwn !== isOwn) {
+        groups.push({
+          messages: [message],
+          isOwn,
+          senderName,
+          senderAvatar,
+        })
+      } else {
+        groups[groups.length - 1].messages.push(message)
+      }
+    })
+
+    return groups
+  }, [messages, user?.id, participant])
+
+  /* ---------------------------------------------------------------- */
   /* Render                                                            */
   /* ---------------------------------------------------------------- */
 
   return (
-    <div className="flex flex-col lg:flex-row h-[calc(100dvh-4rem)] lg:h-full min-h-0 overflow-hidden bg-sl-bg-main">
+    <div className="flex flex-col lg:flex-row h-dvh min-h-0 bg-sl-bg-main" style={{ overflow: 'hidden' }}>
       {/* ===== CONVERSATION LIST ===== */}
       {showList && (
-        <aside className="flex flex-col flex-1 min-h-0 w-full lg:flex-none lg:w-96 lg:shrink-0 border-r border-sl-border bg-sl-bg-card">
+        <aside className="flex flex-col flex-1 min-h-0 w-full lg:flex-none lg:w-[340px] lg:shrink-0 border-r border-sl-border bg-sl-bg-card overflow-hidden custom-scrollbar">
           {/* Header */}
           <div className="flex items-center justify-between h-16 shrink-0 px-3 sm:px-4 border-b border-sl-border">
             <h2 className="text-lg font-semibold text-sl-text-primary">Messages</h2>
@@ -401,19 +671,19 @@ export function Messages() {
           {/* Search */}
           <div className="p-3 sm:p-4 shrink-0 border-b border-sl-border">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sl-text-muted pointer-events-none" />
               <Input
                 type="text"
                 placeholder="Search conversations..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="pl-10 bg-sl-bg-input"
+                className="pl-11 pr-4 bg-sl-bg-input"
               />
             </div>
           </div>
 
           {/* List */}
-          <div className="flex-1 min-h-0 overflow-y-auto">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar">
             {isLoadingConversations ? (
               <div className="p-8 text-center text-sl-text-secondary">
                 <Loader2 className="animate-spin w-6 h-6 mx-auto text-sl-accent-primary" />
@@ -436,7 +706,7 @@ export function Messages() {
                 <MessageSquare className="w-16 h-16 mx-auto opacity-20 mb-4" />
                 {conversations.length > 0 && searchQuery ? (
                   <p className="text-base font-medium text-sl-text-secondary mb-1 break-words">
-                    No results for "{searchQuery}"
+                    No results for &quot;{searchQuery}&quot;
                   </p>
                 ) : (
                   <>
@@ -550,7 +820,7 @@ export function Messages() {
 
       {/* ===== CHAT AREA ===== */}
       {showChat && (
-        <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-sl-bg-main">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-sl-bg-main overflow-hidden">
           {selectedConversation ? (
             <>
               {/* Chat Header */}
@@ -597,13 +867,13 @@ export function Messages() {
                       View Profile
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={handleBlockUser} className="text-red-600 focus:text-red-600">
+                    <DropdownMenuItem onClick={handleBlockUser} className="text-sl-error focus:text-sl-error">
                       <Flag className="w-4 h-4 mr-2" />
                       Block User
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       onClick={handleClearConversation}
-                      className="text-orange-600 focus:text-orange-600"
+                      className="text-sl-warning focus:text-sl-warning"
                     >
                       <Trash2 className="w-4 h-4 mr-2" />
                       Clear Conversation
@@ -615,7 +885,8 @@ export function Messages() {
               {/* Messages */}
               <div
                 ref={messagesContainerRef}
-                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-4"
+                onScroll={handleScroll}
+                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-4 custom-scrollbar"
                 role="log"
                 aria-live="polite"
               >
@@ -649,117 +920,69 @@ export function Messages() {
                     <p className="text-sm">Start the conversation!</p>
                   </div>
                 ) : (
-                  messages.map((message, index) => {
-                    const previous = index > 0 ? messages[index - 1] : null
-                    const isOwn = message.senderId === user?.id
-                    const isFirstOfGroup = !previous || previous.senderId !== message.senderId
-                    const senderName = message.sender?.fullName || participant?.fullName || ''
-                    const senderAvatar = message.sender?.avatar || participant?.avatar || undefined
+                  <>
+                    {groupedMessages.map((group, groupIndex) => {
+                      const firstMsg = group.messages[0]
+                      const previousGroup = groupIndex > 0 ? groupedMessages[groupIndex - 1] : null
+                      const showDateSeparator = !previousGroup ||
+                        formatManilaDate(firstMsg.sentAt) !== formatManilaDate(previousGroup.messages[previousGroup.messages.length - 1].sentAt)
 
-                    return (
-                      <div
-                        key={message.id}
-                        className={cn(
-                          'flex w-full',
-                          isOwn ? 'justify-end' : 'justify-start',
-                          index === 0 ? '' : isFirstOfGroup ? 'mt-4' : 'mt-1'
-                        )}
-                      >
-                        <div className="flex items-end gap-2 max-w-[88%] sm:max-w-[75%] min-w-0">
-                          {/* Other person's avatar (kept as a spacer for grouped messages) */}
-                          {!isOwn && (
-                            <div className="w-8 shrink-0">
-                              {isFirstOfGroup && (
-                                <Avatar
-                                  src={senderAvatar}
-                                  alt={senderName || 'User'}
-                                  fallback={getInitials(senderName)}
-                                  size="sm"
-                                />
-                              )}
-                            </div>
-                          )}
-
-                          <div className={cn('flex flex-col min-w-0', isOwn ? 'items-end' : 'items-start')}>
-                            {!isOwn && isFirstOfGroup && senderName && (
-                              <p className="text-xs text-sl-text-muted mb-0.5 ml-1">{senderName}</p>
-                            )}
-                            <div
-                              className={cn(
-                                'px-4 py-2 rounded-2xl text-sm whitespace-pre-wrap break-words max-w-full',
-                                isOwn
-                                  ? 'bg-sl-accent-primary text-white rounded-br-md shadow-sm'
-                                  : 'bg-sl-bg-secondary text-sl-text-primary rounded-bl-md border border-sl-border/50'
-                              )}
-                              style={{ overflowWrap: 'anywhere' }}
-                            >
-                              {message.content}
-                            </div>
-                            <div
-                              className={cn(
-                                'flex items-center gap-1.5 mt-1 px-1 text-[11px]',
-                                isOwn
-                                  ? 'text-sl-accent-primary/70 justify-end'
-                                  : 'text-sl-text-muted justify-start'
-                              )}
-                            >
-                              {isOwn && (
-                                <CheckCheck
-                                  className={cn(
-                                    'w-3.5 h-3.5',
-                                    message.isRead && 'text-sl-accent-primary/90'
-                                  )}
-                                />
-                              )}
-                              <span>{safeMessageTime(message.sentAt)}</span>
-                            </div>
-                          </div>
+                      return (
+                        <div key={groupIndex}>
+                          {showDateSeparator && <DateSeparator date={formatManilaDate(firstMsg.sentAt)} />}
+                          <MessageGroup
+                            messages={group.messages}
+                            isOwn={group.isOwn}
+                            participantName={group.senderName}
+                            participantAvatar={group.senderAvatar}
+                          />
                         </div>
-                      </div>
-                    )
-                  })
+                      )
+                    })}
+
+                    {/* Bottom anchor for scroll */}
+                    <div ref={el => { if (el) el.scrollIntoView({ behavior: 'instant' }) }} />
+                  </>
+                )}
+
+                {/* Jump to latest button */}
+                {showJumpToLatest && (
+                  <JumpToLatest onClick={scrollToBottom} />
                 )}
               </div>
 
               {/* Message Input */}
-              <div className="p-2 sm:p-4 shrink-0 border-t border-sl-border bg-sl-bg-card">
+              <div className="p-2 sm:p-4 shrink-0 border-t border-sl-border bg-sl-bg-card pb-safe">
                 <form onSubmit={handleSendMessage} className="flex items-end gap-1 sm:gap-2">
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="hidden sm:inline-flex p-2 text-sl-text-muted hover:text-sl-accent-primary hover:bg-sl-accent-primary/10 transition-colors"
+                    className="hidden sm:inline-flex p-2 text-sl-text-muted hover:text-sl-accent-primary hover:bg-sl-accent-primary/10 transition-colors min-h-[44px] min-w-[44px]"
                     aria-label="Attach file"
                   >
                     <Paperclip className="w-5 h-5" />
                   </Button>
                   <div className="flex-1 min-w-0">
-                    <textarea
+                    <MessageTextarea
                       ref={messageInputRef}
                       value={newMessage}
-                      onChange={e => setNewMessage(e.target.value)}
-                      placeholder="Type a message..."
-                      className={cn(
-                        'w-full px-4 py-3 bg-sl-bg-input border border-sl-border rounded-2xl text-sl-text-primary placeholder-sl-text-secondary/60',
-                        'text-base sm:text-sm resize-none transition-all duration-200',
-                        'focus:border-sl-accent-primary focus:ring-2 focus:ring-sl-accent-primary/20 focus:outline-none',
-                        'max-h-32 min-h-[48px]'
-                      )}
-                      rows={1}
+                      onChange={setNewMessage}
                       onKeyDown={e => {
-                        // Enter sends on desktop; on phones Enter makes a new line
                         if (e.key === 'Enter' && !e.shiftKey && !isMobile) {
                           e.preventDefault()
                           handleSendMessage()
                         }
                       }}
+                      disabled={isSending}
+                      placeholder="Type a message..."
                     />
                   </div>
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="hidden sm:inline-flex p-2 text-sl-text-muted hover:text-sl-accent-primary hover:bg-sl-accent-primary/10 transition-colors"
+                    className="hidden sm:inline-flex p-2 text-sl-text-muted hover:text-sl-accent-primary hover:bg-sl-accent-primary/10 transition-colors min-h-[44px] min-w-[44px]"
                     aria-label="Add emoji"
                   >
                     <Smile className="w-5 h-5" />
@@ -771,11 +994,20 @@ export function Messages() {
                     loading={isSending}
                     disabled={!newMessage.trim() || isSending}
                     aria-label="Send message"
-                    className="transition-all duration-200"
+                    className="h-12 w-12 lg:h-12 lg:w-12 p-0 flex-shrink-0 transition-all duration-200"
                   >
                     <Send className="w-5 h-5" />
                   </Button>
                 </form>
+                {pendingMessageRef.current && (
+                  <div className="mt-2 flex items-center gap-2 text-sm text-sl-error">
+                    <AlertCircle className="w-4 h-4" />
+                    <span>Failed to send. Tap to retry.</span>
+                    <Button variant="ghost" size="sm" onClick={handleRetrySend} className="h-8 px-3">
+                      Retry
+                    </Button>
+                  </div>
+                )}
               </div>
             </>
           ) : (

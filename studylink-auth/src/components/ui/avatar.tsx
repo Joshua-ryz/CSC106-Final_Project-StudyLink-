@@ -35,39 +35,51 @@ export const Avatar = forwardRef<HTMLImageElement, AvatarProps>(
       setImageError(true)
     }
 
+    const containerClasses = cn(
+      'inline-flex shrink-0 overflow-hidden',
+      sizeClasses[size],
+      shapeClasses[shape],
+      className
+    )
+
+    const fallbackClasses = cn(
+      'inline-flex items-center justify-center font-medium bg-sl-accent-primary/10 text-sl-accent-primary',
+      'w-full h-full',
+      shapeClasses[shape]
+    )
+
+    const imgClasses = cn(
+      'w-full h-full object-cover',
+      shapeClasses[shape]
+    )
+
     // If image failed to load or no src provided, show fallback
     if (imageError || !src) {
       return (
         <div
           ref={ref}
-          className={cn(
-            'inline-flex items-center justify-center font-medium bg-sl-accent-primary/10 text-sl-accent-primary',
-            'overflow-hidden',
-            sizeClasses[size],
-            shapeClasses[shape],
-            className
-          )}
+          className={containerClasses}
           aria-label={alt || fallback || 'Avatar'}
           {...props}
         >
-          {fallback || '?'}
+          <div className={fallbackClasses}>
+            {fallback || '?'}
+          </div>
         </div>
       )
     }
 
     return (
-      <img
-        ref={ref}
-        src={src}
-        alt={alt || fallback || 'Avatar'}
-        onError={handleError}
-        className={cn(
-          'w-full h-full object-cover',
-          shapeClasses[shape],
-          className
-        )}
-        {...props}
-      />
+      <div className={containerClasses}>
+        <img
+          ref={ref}
+          src={src}
+          alt={alt || fallback || 'Avatar'}
+          onError={handleError}
+          className={imgClasses}
+          {...props}
+        />
+      </div>
     )
   }
 )

@@ -519,8 +519,7 @@ export function Profile() {
                   src={avatarSrc}
                   alt={user?.fullName || 'Avatar'}
                   fallback={initials}
-                  size="xl"
-                  className="ring-4 ring-sl-bg-card shadow-[0_0_0_1px_rgba(119,117,245,0.2)] transition-all duration-300"
+                  className="ring-4 ring-sl-bg-card shadow-[0_0_0_1px_rgba(119,117,245,0.2)] transition-all duration-300 w-40 h-40 sm:w-48 sm:h-48 mx-auto"
                   shape="circle"
                 />
                 {isEditing && (

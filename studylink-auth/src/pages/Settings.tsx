@@ -301,7 +301,7 @@ export function Settings() {
                     src={photoPreview || user?.avatar || undefined}
                     alt={user?.fullName}
                     fallback={user?.fullName?.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) || '?'}
-                    size="xl"
+                    className="w-40 h-40 sm:w-48 sm:h-48 mx-auto"
                   />
                   {uploadingPhoto && (
                     <div className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center">

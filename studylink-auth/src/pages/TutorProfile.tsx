@@ -17,6 +17,8 @@ import {
   Check,
   Sparkles,
   Loader2,
+  Clock,
+  GraduationCap,
 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { SectionCard } from '@/components/ui/section-card'
@@ -321,9 +323,150 @@ export function TutorProfile() {
             className="bg-sl-bg-card border-sl-border/50 hover:border-sl-accent-primary/20 transition-all duration-300 animate-in slide-up"
             style={{ animationDelay: '50ms' }}
           >
-            <p className="text-sl-text-secondary whitespace-pre-wrap leading-relaxed text-base">
-              {tutor.bio || tutor.about || 'No bio available. This tutor hasn\'t added a description yet.'}
-            </p>
+            <div className="space-y-5">
+              {/* Bio */}
+              <div>
+                {tutor.bio || tutor.about ? (
+                  <p className="text-sl-text-secondary whitespace-pre-wrap leading-relaxed text-base break-words">
+                    {tutor.bio || tutor.about}
+                  </p>
+                ) : (
+                  <div className="flex flex-col items-center justify-center py-8 text-center">
+                    <UserCheck className="w-10 h-10 text-sl-border mb-2" />
+                    <p className="text-sl-text-muted">This tutor hasn't added a bio yet</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Details Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-sl-border/50">
+                {/* Course / Program */}
+                {tutor.course && (
+                  <div className="flex items-start gap-3 min-w-0 p-3 bg-sl-bg-secondary/30 rounded-xl border border-sl-border/50">
+                    <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-sl-accent-primary/15 flex items-center justify-center">
+                      <GraduationCap className="w-4 h-4 text-sl-accent-primary" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-sl-text-muted uppercase tracking-wide">Course</p>
+                      <p className="text-sl-text-primary text-sm font-medium break-words mt-0.5">{tutor.course}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Year Level */}
+                {tutor.user?.yearLevel && (
+                  <div className="flex items-start gap-3 min-w-0 p-3 bg-sl-bg-secondary/30 rounded-xl border border-sl-border/50">
+                    <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-amber-500/15 flex items-center justify-center">
+                      <Award className="w-4 h-4 text-amber-500" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-sl-text-muted uppercase tracking-wide">Year Level</p>
+                      <p className="text-sl-text-primary text-sm font-medium break-words mt-0.5">Year {tutor.user.yearLevel}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Member Since */}
+                {tutor.user?.createdAt && (
+                  <div className="flex items-start gap-3 min-w-0 p-3 bg-sl-bg-secondary/30 rounded-xl border border-sl-border/50">
+                    <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-sky-500/15 flex items-center justify-center">
+                      <Calendar className="w-4 h-4 text-sky-500" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-sl-text-muted uppercase tracking-wide">Member Since</p>
+                      <p className="text-sl-text-primary text-sm font-medium break-words mt-0.5">
+                        {new Date(tutor.user.createdAt).getFullYear()}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Role */}
+                <div className="flex items-start gap-3 min-w-0 p-3 bg-sl-bg-secondary/30 rounded-xl border border-sl-border/50">
+                  <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-emerald-500/15 flex items-center justify-center">
+                    <UserCheck className="w-4 h-4 text-emerald-500" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-sl-text-muted uppercase tracking-wide">Role</p>
+                    <p className="text-sl-text-primary text-sm font-medium break-words mt-0.5 capitalize">
+                      {tutor.role === 'both' ? 'Tutor & Student' : tutor.role === 'tutor' ? 'Tutor' : 'Student'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Sessions Completed & Rating */}
+                {(tutor.sessionsCount > 0 || tutor.rating > 0) && (
+                  <div className="flex items-start gap-3 min-w-0 p-3 bg-sl-bg-secondary/30 rounded-xl border border-sl-border/50">
+                    <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-yellow-500/15 flex items-center justify-center">
+                      <Award className="w-4 h-4 text-yellow-500" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-sl-text-muted uppercase tracking-wide">Sessions & Rating</p>
+                      <div className="flex items-center gap-3 mt-0.5 flex-wrap">
+                        {tutor.sessionsCount > 0 && (
+                          <span className="text-sl-text-primary text-sm font-medium">
+                            {tutor.sessionsCount} session{tutor.sessionsCount !== 1 ? 's' : ''} completed
+                          </span>
+                        )}
+                        {tutor.rating > 0 && (
+                          <span className="flex items-center gap-1 text-yellow-500 text-sm font-medium">
+                            <Star className="w-3.5 h-3.5 fill-current" />
+                            {tutor.rating.toFixed(1)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Availability Summary */}
+                {(tutor.availability && Object.entries(tutor.availability).some(([, slots]) => slots && Object.values(slots).some(v => v))) && (
+                  <div className="flex items-start gap-3 min-w-0 p-3 bg-sl-bg-secondary/30 rounded-xl border border-sl-border/50">
+                    <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-purple-500/15 flex items-center justify-center">
+                      <Calendar className="w-4 h-4 text-purple-500" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-sl-text-muted uppercase tracking-wide">Availability</p>
+                      <p className="text-sl-text-primary text-sm font-medium break-words mt-0.5">
+                        {(() => {
+                          const days = Object.entries(tutor.availability!)
+                            .filter(([, slots]) => slots && Object.values(slots).some(v => v))
+                            .map(([day]) => dayLabelsShort[day.toUpperCase() as keyof typeof dayLabelsShort] || day.slice(0, 3))
+                            .slice(0, 4)
+                          return days.join(', ') + (days.length >= 4 ? '...' : '')
+                        })()}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Typical Response Time */}
+                <div className="flex items-start gap-3 min-w-0 p-3 bg-sl-bg-secondary/30 rounded-xl border border-sl-border/50">
+                  <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-sl-accent-secondary/15 flex items-center justify-center">
+                    <Clock className="w-4 h-4 text-sl-accent-secondary" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-sl-text-muted uppercase tracking-wide">Response Time</p>
+                    <p className="text-sl-text-primary text-sm font-medium break-words mt-0.5">Within 24 hours</p>
+                  </div>
+                </div>
+
+                {/* Number of Subjects Taught */}
+                {tutor.subjects.length > 0 && (
+                  <div className="flex items-start gap-3 min-w-0 p-3 bg-sl-bg-secondary/30 rounded-xl border border-sl-border/50">
+                    <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-rose-500/15 flex items-center justify-center">
+                      <BookOpen className="w-4 h-4 text-rose-500" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-sl-text-muted uppercase tracking-wide">Subjects Taught</p>
+                      <p className="text-sl-text-primary text-sm font-medium break-words mt-0.5">
+                        {tutor.subjects.length} subject{tutor.subjects.length !== 1 ? 's' : ''}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
           </SectionCard>
 
           {/* --- SUBJECTS & EXPERTISE CARD --- */}

@@ -264,11 +264,16 @@ export function Profile() {
     loadProfile()
   }, [reset, toast])
 
-  const handleAddSubject = (subjectName: string) => {
-    if (!subjectName) return
+  const handleAddSubject = (value: string) => {
+    if (!value) return
+    // Handle custom subject: format is "__custom__:Subject Name"
+    const isCustom = value.startsWith('__custom__:')
+    const subjectName = isCustom ? value.slice('__custom__:'.length) : value
+    const trimmed = subjectName.trim().slice(0, 50)
+    if (!trimmed) return
     if (watchedSubjects.length >= MAX_SUBJECTS) return
-    if (watchedSubjects.some((s) => s.name === subjectName)) return
-    append({ id: generateId(), name: subjectName, expertise: watchedExpertise })
+    if (watchedSubjects.some((s) => s.name.toLowerCase() === trimmed.toLowerCase())) return
+    append({ id: generateId(), name: trimmed, expertise: watchedExpertise })
     setSubjectSearch('')
     setShowSubjectSearch(false)
   }
@@ -826,16 +831,28 @@ export function Profile() {
                             <SelectPrimitive.Viewport className="p-1">
                               <SelectGroup>
                                 <SelectLabel>Available Subjects</SelectLabel>
-                                {subjectSearchResults.length > 0 ? (
-                                  subjectSearchResults.map((subject) => (
-                                    <SelectItem key={subject} value={subject}>
-                                      <div className="flex items-center gap-2">
-                                        <BookOpen className="w-4 h-4 text-sl-text-muted" />
-                                        <span>{subject}</span>
-                                        <CheckCircle className="w-4 h-4 text-sl-accent-primary ml-auto" />
-                                      </div>
-                                    </SelectItem>
-                                  ))
+                                {subjectSearchResults.length > 0 || subjectSearch.trim() ? (
+                                  <>
+                                    {/* Custom subject option when no exact match */}
+                                    {subjectSearch.trim() &&
+                                      !subjectSearchResults.some((s) => s.toLowerCase() === subjectSearch.trim().toLowerCase()) && (
+                                        <SelectItem key="__custom__" value={`__custom__:${subjectSearch.trim()}`}>
+                                          <div className="flex items-center gap-2 text-sl-accent-primary">
+                                            <Plus className="w-4 h-4" />
+                                            <span>Add &ldquo;{subjectSearch.trim().slice(0, 50)}&rdquo;</span>
+                                          </div>
+                                        </SelectItem>
+                                      )}
+                                    {subjectSearchResults.map((subject) => (
+                                      <SelectItem key={subject} value={subject}>
+                                        <div className="flex items-center gap-2">
+                                          <BookOpen className="w-4 h-4 text-sl-text-muted" />
+                                          <span>{subject}</span>
+                                          <CheckCircle className="w-4 h-4 text-sl-accent-primary ml-auto" />
+                                        </div>
+                                      </SelectItem>
+                                    ))}
+                                  </>
                                 ) : (
                                   <div className="py-4 text-center text-sm text-sl-text-muted">
                                     No matching subjects found

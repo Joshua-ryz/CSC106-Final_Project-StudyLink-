@@ -473,19 +473,27 @@ router.patch('/tutor', authenticate, authorize('tutor', 'both'), validateBody(up
       // Find or create subjects and build new subject IDs
       const newSubjectIds = new Set<number>()
       for (const subjectName of data.subjects) {
+        const trimmed = subjectName.trim().slice(0, 50)
+        if (!trimmed) continue
+
+        // Find existing subject case-insensitively, create if not found
         let subject = await prisma.subjects.findFirst({
-          where: { subject_name: { equals: subjectName, mode: 'insensitive' } },
+          where: { subject_name: { equals: trimmed, mode: 'insensitive' } },
         })
         if (!subject) {
           subject = await prisma.subjects.create({
-            data: { subject_name: subjectName, is_custom: true, is_active: true },
+            data: { subject_name: trimmed, is_custom: true, is_active: true },
           })
         }
         newSubjectIds.add(subject.subject_id)
 
         // Upsert tutor_subject with expertise
         // Priority: per-subject expertiseLevels > overall expertise > default 'intermediate'
-        const expertise = expertiseLevels[subjectName] || defaultExpertise
+        // Match expertiseLevels keys case-insensitively
+        const expertiseKey = Object.keys(expertiseLevels).find(
+          (k) => k.toLowerCase() === trimmed.toLowerCase()
+        )
+        const expertise = expertiseKey ? expertiseLevels[expertiseKey] : defaultExpertise
         await prisma.tutor_subjects.upsert({
           where: {
             tutor_profile_id_subject_id: {

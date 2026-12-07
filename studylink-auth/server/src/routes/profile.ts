@@ -11,7 +11,7 @@ import { validateBody, validateParams } from '../middleware/validation'
 import { authenticate, authorize } from '../middleware/auth'
 import { ApiError } from '../middleware/errorHandler'
 import prisma from '../config/database'
-import { env } from '../config/env'
+import { env, isProduction } from '../config/env'
 import path from 'path'
 import fs from 'fs'
 
@@ -19,20 +19,20 @@ const router = Router()
 
 /**
  * Storage configuration
- * - Local filesystem (default): works for development, but NOT persistent on Render
- * - Supabase Storage: recommended for production (requires @supabase/supabase-js)
+ * - Supabase Storage: used in production (requires @supabase/supabase-js)
+ * - Local filesystem: development only (ephemeral on Render)
  *
  * Set UPLOAD_STORAGE=supabase and configure SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY
- * to enable Supabase Storage. Otherwise, local filesystem is used (ephemeral on Render).
+ * to enable Supabase Storage. In production, Supabase is REQUIRED.
  */
-const UPLOAD_STORAGE = process.env.UPLOAD_STORAGE || 'local' // 'local' | 'supabase'
+const UPLOAD_STORAGE = process.env.UPLOAD_STORAGE || (isProduction ? 'supabase' : 'local')
 const SUPABASE_URL = process.env.SUPABASE_URL
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
 const SUPABASE_BUCKET = process.env.SUPABASE_BUCKET || 'avatars'
 
-// Local upload directory (ephemeral on Render) - only used if UPLOAD_STORAGE=local
+// Local upload directory (development only) - NOT used in production
 const uploadDir = path.join(process.cwd(), 'uploads')
-if (!fs.existsSync(uploadDir)) {
+if (!isProduction && !fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true })
 }
 
@@ -432,11 +432,16 @@ router.patch('/', authenticate, upload.single('photo'), validateBody(updateProfi
         .getPublicUrl(filePath)
 
       fileUrl = publicUrl
+    } else if (isProduction) {
+      // Production requires Supabase Storage - local filesystem is ephemeral on Render
+      throw ApiError.internal('Avatar upload requires Supabase Storage. Set UPLOAD_STORAGE=supabase and configure SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY.')
     } else {
+      // Development only: local filesystem fallback
       const fileName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(req.file.originalname).toLowerCase()}`
       const filePath = path.join(uploadDir, fileName)
       fs.writeFileSync(filePath, req.file.buffer)
       fileUrl = `/uploads/${fileName}`
+      console.warn('[Profile] Using local filesystem for avatar (development only). Configure Supabase for production.')
     }
 
     updatedProfile = await prisma.user_profiles.update({
@@ -937,7 +942,7 @@ router.get('/stats/summary', authenticate, asyncHandler(async (req, res) => {
 /**
  * POST /api/profile/upload-photo
  * Upload profile picture
- * Supports both local filesystem (dev) and Supabase Storage (production)
+ * Supabase Storage required in production; local filesystem dev-only fallback
  */
 router.post('/upload-photo', authenticate, upload.single('photo'), asyncHandler(async (req, res) => {
   if (!req.file) {
@@ -975,14 +980,16 @@ router.post('/upload-photo', authenticate, upload.single('photo'), asyncHandler(
       .getPublicUrl(filePath)
 
     fileUrl = publicUrl
+  } else if (isProduction) {
+    // Production requires Supabase Storage - local filesystem is ephemeral on Render
+    throw ApiError.internal('Avatar upload requires Supabase Storage. Set UPLOAD_STORAGE=supabase and configure SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY.')
   } else {
-    // Local filesystem (development default)
-    // NOTE: On Render, this is EPHEMERAL and will be lost on redeploy!
-    // For production, set UPLOAD_STORAGE=supabase and configure Supabase credentials.
+    // Development only: local filesystem fallback
     const fileName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(req.file.originalname).toLowerCase()}`
     const filePath = path.join(uploadDir, fileName)
     fs.writeFileSync(filePath, req.file.buffer)
     fileUrl = `/uploads/${fileName}`
+    console.warn('[Profile] Using local filesystem for avatar (development only). Configure Supabase for production.')
   }
 
   // Update user profile with photo URL

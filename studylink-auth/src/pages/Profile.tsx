@@ -553,43 +553,37 @@ export function Profile() {
             </div>
 
             {/* Basic Info */}
-            <div className="flex-1 text-center sm:text-left min-w-0">
+            <div className="flex-1 text-center min-w-0">
               {isEditing ? (
-                <div className="space-y-3 w-full sm:w-auto">
-                  <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
-                    <div className="text-xl sm:text-2xl font-bold text-sl-text-primary min-w-[150px]">
-                      <Input
-                        {...register('fullName')}
-                        placeholder="Full name"
-                        className="bg-transparent border-0 focus:ring-0 focus:border-0 text-xl sm:text-2xl font-bold text-sl-text-primary truncate min-w-[150px]"
-                        disabled={saving}
-                      />
-                    </div>
-                    <Button type="button" variant="ghost" size="sm" onClick={handleCancel} className="min-h-[44px]" disabled={saving}>
-                      <X className="w-4 h-4 mr-1" />
-                      Cancel
-                    </Button>
-                  </div>
+                <div className="space-y-3 w-full max-w-sm mx-auto">
+                  <Input
+                    {...register('fullName')}
+                    placeholder="Full name"
+                    className="bg-transparent border-0 focus:ring-0 focus:border-0 text-xl sm:text-2xl font-bold text-sl-text-primary text-center"
+                    disabled={saving}
+                  />
                   {errors.fullName && (
-                    <p className="text-sm text-sl-error flex items-center gap-1" role="alert">
+                    <p className="text-sm text-sl-error flex items-center justify-center gap-1" role="alert">
                       <AlertCircle className="w-3.5 h-3.5" />
                       {errors.fullName.message}
                     </p>
                   )}
-                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 sm:gap-2">
-                    <Input
-                      {...register('course')}
-                      placeholder="Course / Program"
-                      className="bg-sl-bg-input border-sl-border min-w-[150px] max-w-[250px] text-sm"
-                      disabled={saving}
-                    />
-                  </div>
+                  <Input
+                    {...register('course')}
+                    placeholder="Course / Program"
+                    className="bg-sl-bg-input border-sl-border text-sm text-center"
+                    disabled={saving}
+                  />
                   {errors.course && (
-                    <p className="text-sm text-sl-error flex items-center gap-1" role="alert">
+                    <p className="text-sm text-sl-error flex items-center justify-center gap-1" role="alert">
                       <AlertCircle className="w-3.5 h-3.5" />
                       {errors.course.message}
                     </p>
                   )}
+                  <Button type="button" variant="ghost" size="sm" onClick={handleCancel} className="w-full min-h-[44px]" disabled={saving}>
+                    <X className="w-4 h-4 mr-1" />
+                    Cancel
+                  </Button>
                 </div>
               ) : (
                 <div>

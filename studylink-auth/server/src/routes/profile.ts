@@ -347,6 +347,12 @@ router.get('/:id', validateParams(profileParamsSchema), asyncHandler(async (req,
  * Accepts multipart/form-data for avatar upload (field: 'photo')
  */
 router.patch('/', authenticate, upload.single('photo'), validateBody(updateProfileSchema), asyncHandler(async (req, res) => {
+  console.log('[PROFILE UPDATE HIT v2]', {
+    file: req.file?.originalname,
+    fileSize: req.file?.size,
+    bodyKeys: Object.keys(req.body),
+    hasPhoto: !!req.file,
+  })
   const userId = parseInt(req.user!.id, 10)
   const data = req.body
 

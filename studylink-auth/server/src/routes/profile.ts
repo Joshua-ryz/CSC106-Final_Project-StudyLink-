@@ -239,6 +239,7 @@ router.get('/', authenticate, asyncHandler(async (req, res) => {
       subjectsCanTutor: tutorSubjects.join(', '),
       isVerified: !!user.email_verified_at,
       createdAt: user.created_at,
+      profilePicture: profile?.profile_picture || null,
       tutorProfile: tutorProfile ? {
         id: String(tutorProfile.tutor_profile_id),
         description: tutorProfile.description,
@@ -278,6 +279,7 @@ router.get('/:id', validateParams(profileParamsSchema), asyncHandler(async (req,
           year_level: true,
           bio: true,
           college_id: true,
+          profile_picture: true,
           colleges: {
             select: { college_code: true, college_name: true },
           },
@@ -333,6 +335,7 @@ router.get('/:id', validateParams(profileParamsSchema), asyncHandler(async (req,
       college: collegeDisplay,
       bio: profile?.bio || null,
       createdAt: user.created_at,
+      profilePicture: profile?.profile_picture || null,
       tutorProfile: publicTutorProfile,
     },
   })

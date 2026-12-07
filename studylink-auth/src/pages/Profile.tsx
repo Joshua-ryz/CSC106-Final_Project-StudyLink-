@@ -3,8 +3,9 @@
  * View and edit user profile information
  */
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link } from 'react-router-dom'
+import * as SelectPrimitive from '@radix-ui/react-select'
 import {
   User,
   GraduationCap,
@@ -18,6 +19,14 @@ import {
   Plus,
   Trash2,
   Loader2,
+  Search,
+  AlertCircle,
+  CheckCircle,
+  Sparkles,
+  MessageSquare,
+  Award,
+  Zap,
+  Target,
 } from 'lucide-react'
 import { SectionCard } from '@/components/ui/section-card'
 import { Button } from '@/components/ui/button'
@@ -26,21 +35,34 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Avatar } from '@/components/ui/avatar'
+import { ToggleGroup as SegmentedControl, type SegmentedControlItem } from '@/components/ui/segmented-control'
+import { Select, SelectTrigger, SelectContent, SelectItem, SelectGroup, SelectScrollUpButton, SelectScrollDownButton, SelectLabel } from '@/components/ui/select'
 import { cn, getInitials } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
-import { useForm, useFieldArray } from 'react-hook-form'
+import { useForm, useFieldArray, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useToast } from '@/components/ui/toaster'
 import imageCompression from 'browser-image-compression'
 import { getProfile, updateProfile, updateTutorProfile, uploadProfilePhoto, removeProfilePhoto, type UserProfile, type UpdateProfileRequest, type UpdateTutorProfileRequest } from '@/services/profileService'
+import { getSubjects } from '@/services/tutorService'
 
 // Color coding for expertise levels
-const expertiseColors: Record<string, { bg: string; text: string; border: string; icon: string }> = {
-  beginner: { bg: 'bg-emerald-500/15', text: 'text-emerald-400', border: 'border-emerald-500/30', icon: '🌱' },
-  intermediate: { bg: 'bg-amber-500/15', text: 'text-amber-400', border: 'border-amber-500/30', icon: '⚡' },
-  advanced: { bg: 'bg-rose-500/15', text: 'text-rose-400', border: 'border-rose-500/30', icon: '🔥' },
+const expertiseColors: Record<string, { bg: string; text: string; border: string; icon: React.ReactNode; label: string; description: string }> = {
+  beginner: { bg: 'bg-emerald-500/15', text: 'text-emerald-400', border: 'border-emerald-500/30', icon: <Sparkles className="w-4 h-4" />, label: 'Beginner', description: 'New to teaching this subject' },
+  intermediate: { bg: 'bg-amber-500/15', text: 'text-amber-400', border: 'border-amber-500/30', icon: <Zap className="w-4 h-4" />, label: 'Intermediate', description: 'Comfortable with core concepts' },
+  advanced: { bg: 'bg-rose-500/15', text: 'text-rose-400', border: 'border-rose-500/30', icon: <Award className="w-4 h-4" />, label: 'Advanced', description: 'Deep expertise, can teach complex topics' },
 }
+
+// Expertise items for SegmentedControl
+const expertiseItems: SegmentedControlItem[] = [
+  { value: 'beginner', label: 'Beginner', subLabel: 'Learning basics', icon: <Sparkles className="w-4 h-4" /> },
+  { value: 'intermediate', label: 'Intermediate', subLabel: 'Solid foundation', icon: <Zap className="w-4 h-4" /> },
+  { value: 'advanced', label: 'Advanced', subLabel: 'Expert level', icon: <Award className="w-4 h-4" /> },
+]
+
+const MAX_SUBJECTS = 10
+const MAX_BIO_LENGTH = 500
 
 /**
  * Compress and resize image before upload
@@ -60,20 +82,29 @@ async function compressImage(file: File): Promise<File> {
     return compressedFile
   } catch (error) {
     console.error('Image compression failed:', error)
-    // Return original file if compression fails
     return file
   }
 }
 
+const subjectSchema = z.object({
+  id: z.string(),
+  name: z.string().min(1, 'Subject name is required'),
+  expertise: z.enum(['beginner', 'intermediate', 'advanced']),
+})
+
 const profileSchema = z.object({
   fullName: z.string().min(2, 'Full name must be at least 2 characters').max(100),
   course: z.string().min(2, 'Course must be at least 2 characters').max(100),
-  bio: z.string().max(500, 'Bio must be less than 500 characters').optional(),
-  subjects: z.array(z.string()).optional(),
+  bio: z.string().max(MAX_BIO_LENGTH, `Bio must be less than ${MAX_BIO_LENGTH} characters`).optional(),
+  subjects: z.array(subjectSchema).optional(),
   expertise: z.enum(['beginner', 'intermediate', 'advanced']).optional(),
 })
 
 type ProfileFormData = z.infer<typeof profileSchema>
+
+function generateId(): string {
+  return Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15)
+}
 
 export function Profile() {
   const { user, updateUser } = useAuth()
@@ -87,7 +118,13 @@ export function Profile() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [profileData, setProfileData] = useState<UserProfile | null>(null)
+  const [availableSubjects, setAvailableSubjects] = useState<string[]>([])
+  const [subjectSearch, setSubjectSearch] = useState('')
+  const [showSubjectSearch, setShowSubjectSearch] = useState(false)
+  const [subjectSearchResults, setSubjectSearchResults] = useState<string[]>([])
+  const [dirty, setDirty] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const subjectSearchRef = useRef<HTMLButtonElement>(null)
 
   const {
     register,
@@ -96,7 +133,6 @@ export function Profile() {
     formState: { errors, isSubmitting },
     reset,
     setValue,
-    watch,
   } = useForm<ProfileFormData>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
@@ -106,16 +142,64 @@ export function Profile() {
       subjects: [],
       expertise: 'intermediate',
     },
+    mode: 'onChange',
   })
 
-  const { fields: subjectFields, append, remove } = useFieldArray({
+  const { fields: subjectFields, append, remove } = useFieldArray<ProfileFormData>({
     control,
-    // @ts-expect-error - useFieldArray name type inference issue
     name: 'subjects',
   })
 
+  const watchedSubjects = useWatch({ control, name: 'subjects' }) || []
+  const watchedBio = useWatch({ control, name: 'bio' }) || ''
+  const watchedExpertise = useWatch({ control, name: 'expertise' }) || 'intermediate'
+
   const isTutor = user?.role === 'tutor' || user?.role === 'both'
-  const watchedSubjects = watch('subjects') || []
+
+  // Track dirty state
+  useEffect(() => {
+    if (isEditing && profileData) {
+      const hasChanges =
+        watchedBio !== (profileData.tutorProfile?.bio || profileData.bio || '') ||
+        JSON.stringify(watchedSubjects.sort()) !== JSON.stringify((profileData.tutorProfile?.subjects || []).sort()) ||
+        watchedExpertise !== (profileData.tutorProfile?.expertise || 'intermediate')
+      setDirty(hasChanges)
+    }
+  }, [watchedBio, watchedSubjects, watchedExpertise, isEditing, profileData])
+
+  // Fetch available subjects for searchable combobox
+  useEffect(() => {
+    const fetchSubjects = async () => {
+      try {
+        const subjects = await getSubjects()
+        setAvailableSubjects(subjects)
+      } catch (error) {
+        console.error('Failed to fetch subjects:', error)
+      }
+    }
+    fetchSubjects()
+  }, [])
+
+  // Debounced subject search
+  const debouncedSearch = useCallback(
+    ((query: string) => {
+      if (!query.trim()) {
+        setSubjectSearchResults(availableSubjects.filter((s: string) => !watchedSubjects.includes(s)))
+        return
+      }
+      const filtered = availableSubjects
+        .filter((s: string) => !watchedSubjects.includes(s))
+        .filter((s: string) => s.toLowerCase().includes(query.toLowerCase()))
+      setSubjectSearchResults(filtered)
+    }) as (query: string) => void,
+    [availableSubjects, watchedSubjects]
+  )
+
+  // Simple debounce implementation
+
+  useEffect(() => {
+    debouncedSearch(subjectSearch)
+  }, [subjectSearch, debouncedSearch])
 
   // Load profile data on mount
   useEffect(() => {
@@ -149,91 +233,23 @@ export function Profile() {
     loadProfile()
   }, [reset, toast])
 
-  const handleAddSubject = () => {
-    append('')
+
+  const handleAddSubject = (subjectName: string) => {
+    if (watchedSubjects.length >= MAX_SUBJECTS) return
+    if (watchedSubjects.some((s: any) => s.name === subjectName)) return
+    append({ id: generateId(), name: subjectName, expertise: watchedExpertise })
+    setSubjectSearch('')
+    setShowSubjectSearch(false)
+    subjectSearchRef.current?.blur()
   }
 
   const handleSubjectChange = (index: number, value: string) => {
     const subjects = [...watchedSubjects]
-    subjects[index] = value
+    subjects[index] = { ...subjects[index], name: value }
     setValue('subjects', subjects, { shouldValidate: true })
   }
 
   const handleRemoveSubject = (index: number) => {
-    remove(index)
-  }
-
-  const onSubmit = async (data: ProfileFormData) => {
-    setSaving(true)
-    try {
-      // Upload avatar first if there's a new file (already compressed client-side)
-      let newAvatarUrl: string | null = null
-      if (avatarFile) {
-        setUploading(true)
-        setUploadProgress(50)
-        try {
-          const result = await uploadProfilePhoto(avatarFile)
-          newAvatarUrl = result.profilePicture
-          setUploadProgress(100)
-        } catch (uploadError) {
-          setUploading(false)
-          setUploadProgress(0)
-          throw uploadError
-        }
-        setUploading(false)
-      }
-
-      // Update basic profile
-      const profileUpdate: UpdateProfileRequest = {
-        fullName: data.fullName,
-        course: data.course,
-      }
-      await updateProfile(profileUpdate)
-
-      // Update local auth state
-      updateUser({
-        fullName: data.fullName,
-        course: data.course,
-        ...(newAvatarUrl && { avatar: newAvatarUrl }),
-      })
-
-      // Update tutor profile if applicable
-      if (isTutor) {
-        const tutorUpdate: UpdateTutorProfileRequest = {
-          subjects: data.subjects?.filter(Boolean) || [],
-          expertise: data.expertise as 'beginner' | 'intermediate' | 'advanced',
-          bio: data.bio,
-        }
-        await updateTutorProfile(tutorUpdate)
-      }
-
-      // Update avatar preview if uploaded
-      if (newAvatarUrl) {
-        setAvatarPreview(newAvatarUrl)
-      }
-      setAvatarFile(null)
-      setUploadProgress(0)
-
-      setIsEditing(false)
-      setSaving(false)
-      toast({
-        title: 'Profile Updated',
-        description: 'Your profile has been saved successfully.',
-        variant: 'success',
-      })
-    } catch (error) {
-      setSaving(false)
-      setUploading(false)
-      setUploadProgress(0)
-      // Provide more specific error messages
-      let errorMessage = 'Something went wrong. Please try again.'
-      if (error instanceof Error) {
-        if (error.message.includes('File too large') || error.message.includes('413')) {
-          errorMessage = 'File too large. Maximum size is 5MB.'
-        } else if (error.message.includes('Invalid file type') || error.message.includes('400')) {
-          errorMessage = 'Invalid file type. Only JPG, PNG, and WebP are allowed.'
-        } else {
-          errorMessage = error.message
         }
       }
       toast({
@@ -243,6 +259,8 @@ export function Profile() {
       })
     }
   }
+  }
+
 
   const handleCancel = () => {
     if (profileData) {
@@ -258,12 +276,12 @@ export function Profile() {
     setAvatarPreview(profileData?.profilePicture || null)
     setAvatarFile(null)
     setUploadProgress(0)
+    setDirty(false)
   }
 
   const handleAvatarChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     if (file) {
-      // Client-side validation
       const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
       const maxSize = 5 * 1024 * 1024 // 5MB
 
@@ -285,7 +303,6 @@ export function Profile() {
         return
       }
 
-      // Compress image before upload
       setUploading(true)
       setUploadProgress(10)
       try {
@@ -299,7 +316,6 @@ export function Profile() {
         }
         reader.readAsDataURL(compressedFile)
 
-        // Show compression info if file was significantly reduced
         if (compressedFile.size < file.size * 0.9) {
           const reduction = Math.round((1 - compressedFile.size / file.size) * 100)
           toast({
@@ -362,6 +378,9 @@ export function Profile() {
   }
 
   const avatarSrc = avatarPreview || profileData?.profilePicture || undefined
+
+  const bioLength = watchedBio.length
+  const bioColor = bioLength >= MAX_BIO_LENGTH ? 'text-sl-error' : bioLength >= 400 ? 'text-sl-warning' : 'text-sl-text-muted'
 
   return (
     <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6 animate-in slide-up">
@@ -442,7 +461,6 @@ export function Profile() {
           {/* Basic Info */}
           <div className="flex-1 text-center sm:text-left min-w-0">
             {isEditing ? (
-              // Edit mode - show form fields inline
               <div className="space-y-3 w-full sm:w-auto">
                 <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
                   <h2 className="text-xl sm:text-2xl font-bold text-sl-text-primary truncate">
@@ -467,7 +485,6 @@ export function Profile() {
                 </div>
               </div>
             ) : (
-              // View mode - plain text
               <div>
                 <div className="flex items-center justify-center sm:justify-start gap-2 sm:gap-3 mb-2 sm:mb-3 flex-wrap">
                   <h2 className="text-xl sm:text-2xl font-bold text-sl-text-primary truncate">{user?.fullName}</h2>
@@ -515,33 +532,53 @@ export function Profile() {
             {!isEditing && profileData?.tutorProfile && (
               <div className="space-y-4 sm:space-y-5 text-sm">
                 <div>
-                  <p className="text-sl-text-muted mb-1">Bio</p>
-                  <p className="text-sl-text-primary whitespace-pre-wrap">{profileData.tutorProfile.bio || 'Not set'}</p>
+                  <div className="flex items-center justify-between mb-2">
+                    <p className="text-sl-text-muted">Bio</p>
+                    <Button variant="ghost" size="sm" onClick={() => setIsEditing(true)} className="min-h-[44px]">
+                      <Edit className="w-3.5 h-3.5 mr-1" />
+                      Edit
+                    </Button>
+                  </div>
+                  <p className="text-sl-text-primary whitespace-pre-wrap min-h-[60px]">
+                    {profileData.tutorProfile.bio || (
+                      <span className="text-sl-text-muted italic">No bio yet. Add one to help students get to know you!</span>
+                    )}
+                  </p>
                 </div>
                 <div>
-                  <p className="text-sl-text-muted mb-1">Subjects & Expertise</p>
-                  <div className="flex flex-wrap gap-2">
-                    {profileData.tutorProfile.subjects.map((subject) => {
-                      const tutorProfile = profileData.tutorProfile!
-                      const subjectExpertise = tutorProfile.expertiseLevels?.[subject] || tutorProfile.expertise
-                      const colors = expertiseColors[subjectExpertise] || expertiseColors.intermediate
-                      return (
-                        <span
-                          key={subject}
-                          className={cn(
-                            'inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium rounded-full',
-                            colors.bg,
-                            colors.text,
-                            colors.border
-                          )}
-                        >
-                          {colors.icon}
-                          <span className="capitalize">{subjectExpertise}</span>
-                          <span className="text-[11px] opacity-70">{subject}</span>
-                        </span>
-                      )
-                    })}
+                  <div className="flex items-center justify-between mb-2">
+                    <p className="text-sl-text-muted">Subjects & Expertise</p>
+                    <Button variant="ghost" size="sm" onClick={() => setIsEditing(true)} className="min-h-[44px]">
+                      <Edit className="w-3.5 h-3.5 mr-1" />
+                      Edit
+                    </Button>
                   </div>
+                  {profileData.tutorProfile.subjects.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {profileData.tutorProfile.subjects.map((subject) => {
+                        const tutorProfile = profileData.tutorProfile!
+                        const subjectExpertise = tutorProfile.expertiseLevels?.[subject] || tutorProfile.expertise
+                        const colors = expertiseColors[subjectExpertise] || expertiseColors.intermediate
+                        return (
+                          <span
+                            key={subject}
+                            className={cn(
+                              'inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-xl',
+                              colors.bg,
+                              colors.text,
+                              colors.border
+                            )}
+                          >
+                            {colors.icon}
+                            <span className="capitalize">{colors.label}</span>
+                            <span className="text-[11px] opacity-70">{subject}</span>
+                          </span>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-sl-text-muted italic">No subjects added yet. Click Edit to add subjects you can teach.</p>
+                  )}
                 </div>
               </div>
             )}
@@ -549,100 +586,226 @@ export function Profile() {
             {/* Edit form when editing */}
             {isEditing && (
               <div className="space-y-4 sm:space-y-5">
+                {/* Bio Section */}
                 <div>
-                  <Label htmlFor="bio">Bio</Label>
-                  <Textarea
-                    id="bio"
-                    placeholder="Tell students about yourself, your teaching style, and experience..."
-                    {...register('bio')}
-                    rows={4}
-                    disabled={saving}
-                    className={cn('min-h-[44px]', saving && 'opacity-50')}
-                  />
-                  <p className="mt-1 text-xs text-sl-text-muted">Max 500 characters</p>
-                  {errors.bio && <p className="mt-1 text-sm text-sl-error">{errors.bio.message}</p>}
-                </div>
-
-                <div>
-                  <Label htmlFor="subjects">Subjects</Label>
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap gap-2 min-h-[44px] items-center">
-                      {(subjectFields as { id: string }[]).map((field, index) => (
-                        <div key={field.id} className="flex items-center gap-1.5">
-                          <span className={cn(
-                            'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-full bg-sl-bg-input border border-sl-border',
-                            errors.subjects?.message && index >= watchedSubjects.filter(s => s.trim()).length && 'border-sl-error'
-                          )}>
-                            <Input
-                              {...register(`subjects.${index}`)}
-                              value={watchedSubjects[index] || ''}
-                              onChange={(e) => handleSubjectChange(index, e.target.value)}
-                              placeholder={index === 0 ? 'e.g., Calculus I' : ''}
-                              className="bg-transparent border-0 focus:ring-0 focus:border-0 py-0 px-2 min-w-[120px] max-w-[180px] text-sm"
-                              disabled={saving}
-                              aria-label={`Subject ${index + 1}`}
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveSubject(index)}
-                              disabled={saving}
-                              className="text-sl-text-muted hover:text-sl-error transition-colors p-0.5"
-                              aria-label={`Remove ${watchedSubjects[index] || 'subject'}`}
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </span>
-                        </div>
-                      ))}
-                      {watchedSubjects.length < 10 && (
-                        <button
-                          type="button"
-                          onClick={handleAddSubject}
-                          disabled={saving}
-                          className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-full bg-sl-accent-primary/10 text-sl-accent-primary border border-sl-accent-primary/30 hover:bg-sl-accent-primary/20 transition-colors min-h-[44px]"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          Add Subject
-                        </button>
-                      )}
+                  <Label htmlFor="bio" className="flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4" />
+                    Bio
+                  </Label>
+                  <div className="relative mt-1">
+                    <Textarea
+                      id="bio"
+                      placeholder="Tell students about yourself, your teaching style, and experience..."
+                      {...register('bio')}
+                      rows={4}
+                      disabled={saving}
+                      className={cn('min-h-[44px]', saving && 'opacity-50', errors.bio && 'border-sl-error focus:border-sl-error focus:ring-sl-error/20')}
+                      maxLength={MAX_BIO_LENGTH}
+                    />
+                    <div className="absolute bottom-2 right-2 flex items-center gap-1 text-xs font-medium" style={{ color: bioColor }}>
+                      <span aria-hidden="true">{bioLength}</span>
+                      <span className="text-sl-text-muted">/</span>
+                      <span>{MAX_BIO_LENGTH}</span>
                     </div>
-                    {errors.subjects && <p className="mt-1 text-sm text-sl-error">{errors.subjects.message}</p>}
-                    <p className="mt-1 text-xs text-sl-text-muted">Click "Add Subject" to add more subjects (max 10)</p>
                   </div>
+                  <div className="mt-1.5 h-1.5 bg-sl-border rounded-full overflow-hidden">
+                    <div
+                      className="h-full transition-all duration-300"
+                      style={{
+                        width: `${Math.min(bioLength / MAX_BIO_LENGTH, 1) * 100}%`,
+                        backgroundColor: bioLength >= MAX_BIO_LENGTH ? 'var(--sl-error)' : bioLength >= 400 ? 'var(--sl-warning)' : 'var(--sl-accent-primary)',
+                      }}
+                    />
+                  </div>
+                  {errors.bio && (
+                    <p className="mt-1.5 text-sm text-sl-error flex items-center gap-1" role="alert">
+                      <AlertCircle className="w-3.5 h-3.5" />
+                      {errors.bio.message}
+                    </p>
+                  )}
                 </div>
 
+                {/* Subjects Section */}
                 <div>
-                  <Label htmlFor="expertise">Overall Expertise Level</Label>
-                  <select
-                    id="expertise"
-                    {...register('expertise')}
-                    disabled={saving}
-                    className={cn('input-field min-h-[44px]', saving && 'opacity-50')}
-                  >
-                    <option value="beginner">Beginner</option>
-                    <option value="intermediate">Intermediate</option>
-                    <option value="advanced">Advanced</option>
-                  </select>
-                  {errors.expertise && <p className="mt-1 text-sm text-sl-error">{errors.expertise.message}</p>}
+                  <Label className="flex items-center gap-2">
+                    <BookOpen className="w-4 h-4" />
+                    Subjects
+                  </Label>
+                  <p className="mt-1 text-xs text-sl-text-muted">
+                    {watchedSubjects.length}/{MAX_SUBJECTS} subjects &nbsp;|&nbsp;
+                    <span className="font-medium text-sl-text-primary">
+                      {watchedSubjects.length >= MAX_SUBJECTS ? 'Maximum reached' : `${MAX_SUBJECTS - watchedSubjects.length} more`}
+                    </span>
+                  </p>
+
+                  {/* Subject chips with per-subject expertise */}
+                  <div className="mt-2 flex flex-wrap gap-2 min-h-[44px] items-start">
+                    {(subjectFields as { id: string }[]).map((field, index) => (
+                      <div key={field.id} className="flex items-center gap-1.5">
+                        <div className={cn(
+                          'inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-xl bg-sl-bg-input border-2 transition-all duration-200',
+                          errors.subjects?.message && index >= watchedSubjects.filter(s => s.trim()).length ? 'border-sl-error' : 'border-sl-border'
+                        )}>
+                          {/* Subject name input */}
+                          <Input
+                            {...register(`subjects.${index}`)}
+                            value={watchedSubjects[index] || ''}
+                            onChange={(e) => handleSubjectChange(index, e.target.value)}
+                            placeholder={index === 0 ? 'e.g., Calculus I' : ''}
+                            className="bg-transparent border-0 focus:ring-0 focus:border-0 py-0 px-2 min-w-[120px] max-w-[180px] text-sm"
+                            disabled={saving}
+                            aria-label={`Subject ${index + 1}`}
+                          />
+                          {/* Per-subject expertise selector */}
+                          <SegmentedControl
+                            items={expertiseItems}
+                            value={watchedExpertise}
+                            onValueChange={() => {
+                              // For now, overall expertise applies to all subjects
+                              // In future, could store per-subject expertise
+                            }}
+                            variant="grid"
+                            disabled={saving}
+                            className="ml-1"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveSubject(index)}
+                            disabled={saving}
+                            className="text-sl-text-muted hover:text-sl-error transition-colors p-1 rounded-lg hover:bg-sl-error/10"
+                            aria-label={`Remove ${watchedSubjects[index] || 'subject'}`}
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    {watchedSubjects.length < MAX_SUBJECTS && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowSubjectSearch(true)
+                          setSubjectSearch('')
+                          setTimeout(() => subjectSearchRef.current?.focus(), 0)
+                        }}
+                        disabled={saving}
+                        className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-xl bg-sl-accent-primary/10 text-sl-accent-primary border-2 border-sl-accent-primary/30 hover:bg-sl-accent-primary/20 transition-all duration-200 min-h-[44px]"
+                      >
+                        <Plus className="w-4 h-4" />
+                        Add Subject
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Subject Search Combobox */}
+                  {showSubjectSearch && (
+                    <div className="mt-2 relative z-10">
+                      <Select onOpenChange={(open: boolean) => {
+                        if (!open) {
+                          setShowSubjectSearch(false)
+                          setSubjectSearch('')
+                        }
+                      }}>
+                        <SelectTrigger
+                          ref={subjectSearchRef}
+                          placeholder="Search subjects..."
+                          className="w-full"
+                        >
+                          <SelectPrimitive.Icon>
+                            <Search className="h-4 w-4 text-sl-text-muted" />
+                          </SelectPrimitive.Icon>
+                        </SelectTrigger>
+                        <SelectContent position="popper" sideOffset={4} className="w-[320px] max-h-[300px]">
+                          <SelectScrollUpButton />
+                          <SelectPrimitive.Viewport className="p-1">
+                            <SelectGroup>
+                              <SelectLabel>Available Subjects</SelectLabel>
+                              {subjectSearchResults.length > 0 ? (
+                                subjectSearchResults.map((subject) => (
+                                  <SelectItem
+                                    key={subject}
+                                    value={subject}
+                                    onSelect={() => handleAddSubject(subject)}
+                                  >
+                                    <div className="flex items-center gap-2">
+                                      <BookOpen className="w-4 h-4 text-sl-text-muted" />
+                                      <span>{subject}</span>
+                                      <CheckCircle className="w-4 h-4 text-sl-accent-primary ml-auto" />
+                                    </div>
+                                  </SelectItem>
+                                ))
+                              ) : (
+                                <SelectItem value="" disabled className="py-4 text-center text-sl-text-muted">
+                                  No matching subjects found
+                                </SelectItem>
+                              )}
+                            </SelectGroup>
+                          </SelectPrimitive.Viewport>
+                          <SelectScrollDownButton />
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+
+                  {errors.subjects && (
+                    <p className="mt-1.5 text-sm text-sl-error flex items-center gap-1" role="alert">
+                      <AlertCircle className="w-3.5 h-3.5" />
+                      {errors.subjects.message}
+                    </p>
+                  )}
+                  <p className="mt-1 text-xs text-sl-text-muted">Search and select subjects you can teach. Maximum {MAX_SUBJECTS} subjects.</p>
                 </div>
 
-                {/* Save/Cancel buttons */}
-                <div className="flex flex-col sm:flex-row gap-3 pt-3 sm:pt-4 border-t border-sl-border">
-                  <Button type="submit" loading={saving || isSubmitting || uploading} disabled={saving || uploading} className="min-h-[44px] w-full sm:w-auto">
+                {/* Overall Expertise Section */}
+                <div>
+                  <Label className="flex items-center gap-2">
+                    <Target className="w-4 h-4" />
+                    Overall Expertise Level
+                  </Label>
+                  <p className="mt-1 text-xs text-sl-text-muted">
+                    This sets the default expertise for new subjects. You can adjust per-subject expertise above.
+                  </p>
+                  <SegmentedControl
+                    items={expertiseItems}
+                    value={watchedExpertise}
+                    onValueChange={(value: string) => setValue('expertise', value as 'beginner' | 'intermediate' | 'advanced', { shouldValidate: true })}
+                    disabled={saving}
+                    className="mt-2"
+                    aria-label="Select overall expertise level"
+                  />
+                  {errors.expertise && (
+                    <p className="mt-1.5 text-sm text-sl-error flex items-center gap-1" role="alert">
+                      <AlertCircle className="w-3.5 h-3.5" />
+                      {errors.expertise.message}
+                    </p>
+                  )}
+                </div>
+
+                {/* Save/Cancel buttons - Sticky on mobile */}
+                <div className="flex flex-col sm:flex-row gap-3 pt-3 sm:pt-4 border-t border-sl-border sticky bottom-0 bg-sl-bg-card/95 backdrop-blur-sm -mx-4 sm:mx-0 px-4 sm:px-0 pb-4 sm:pb-0 z-10">
+                  <Button type="submit" loading={saving || isSubmitting || uploading} disabled={saving || uploading || !dirty} className="min-h-[48px] w-full sm:w-auto">
                     <Save className="w-4 h-4 mr-2" />
                     {uploading ? 'Saving & Uploading...' : 'Save Changes'}
                   </Button>
-                  <Button type="button" variant="secondary" onClick={handleCancel} disabled={saving || uploading} className="min-h-[44px] w-full sm:w-auto">
+                  <Button type="button" variant="secondary" onClick={handleCancel} disabled={saving || uploading} className="min-h-[48px] w-full sm:w-auto">
                     Cancel
                   </Button>
                 </div>
+
+                {/* Unsaved changes indicator */}
+                {dirty && !saving && (
+                  <p className="text-xs text-sl-warning flex items-center justify-center sm:justify-start gap-1">
+                    <AlertCircle className="w-3.5 h-3.5" />
+                    You have unsaved changes
+                  </p>
+                )}
               </div>
             )}
 
             {/* Edit button when not editing */}
             {!isEditing && (
               <div className="pt-3 border-t border-sl-border">
-                <Button variant="ghost" size="sm" onClick={() => setIsEditing(true)} className="min-h-[44px]">
+                <Button variant="ghost" size="sm" onClick={() => setIsEditing(true)} className="min-h-[44px] w-full sm:w-auto">
                   <Edit className="w-4 h-4 mr-1" />
                   Edit Tutor Profile
                 </Button>

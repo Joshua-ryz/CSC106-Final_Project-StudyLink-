@@ -47,9 +47,12 @@ const updateProfileSchema = z.object({
 })
 
 const updateTutorProfileSchema = z.object({
-  description: z.string().max(2000).optional(),
+  // Frontend sends 'bio' (alias for description) and 'expertise' (overall level for new subjects)
+  bio: z.string().max(500).optional(),
+  description: z.string().max(2000).optional(), // backward compatibility
   isVisible: z.boolean().optional(),
-  subjects: z.array(z.string()).optional(),
+  subjects: z.array(z.string()).max(10).optional(),
+  expertise: z.enum(['beginner', 'intermediate', 'advanced']).optional(), // overall level for new subjects
   expertiseLevels: z.record(z.enum(['beginner', 'intermediate', 'advanced'])).optional(),
 }).refine((data) => Object.keys(data).length > 0, {
   message: 'At least one field must be provided',
@@ -434,11 +437,14 @@ router.patch('/tutor', authenticate, authorize('tutor', 'both'), validateBody(up
     throw ApiError.notFound('Tutor profile not found. Complete tutor registration first.')
   }
 
+  // Map bio -> description for Prisma (bio is the frontend field name)
+  const description = data.bio !== undefined ? data.bio : data.description
+
   // Update tutor profile description/visibility
   const updatedProfile = await prisma.tutorProfile.update({
     where: { user_id: userId },
     data: {
-      ...(data.description !== undefined && { description: data.description }),
+      ...(description !== undefined && { description }),
       ...(data.isVisible !== undefined && { is_visible: data.isVisible }),
     },
     select: {
@@ -452,6 +458,8 @@ router.patch('/tutor', authenticate, authorize('tutor', 'both'), validateBody(up
   // Update tutor_subjects if subjects provided
   if (data.subjects && Array.isArray(data.subjects)) {
     const expertiseLevels = data.expertiseLevels || {}
+    // Use overall expertise as default for new subjects (if not specified per-subject)
+    const defaultExpertise = data.expertise || 'intermediate'
 
     // Get current tutor_subjects to know which to delete
     const currentSubjects = await prisma.tutor_subjects.findMany({
@@ -475,7 +483,8 @@ router.patch('/tutor', authenticate, authorize('tutor', 'both'), validateBody(up
       newSubjectIds.add(subject.subject_id)
 
       // Upsert tutor_subject with expertise
-      const expertise = expertiseLevels[subjectName] || 'intermediate'
+      // Priority: per-subject expertiseLevels > overall expertise > default 'intermediate'
+      const expertise = expertiseLevels[subjectName] || defaultExpertise
       await prisma.tutor_subjects.upsert({
         where: {
           tutor_profile_id_subject_id: {

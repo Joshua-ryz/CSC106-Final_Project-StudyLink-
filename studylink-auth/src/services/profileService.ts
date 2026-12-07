@@ -14,110 +14,31 @@
  */
 
 import { api, ApiError } from './api'
+import type {
+  UserProfile,
+  TutorProfile,
+  Availability,
+  TimeSlot,
+  UpdateProfileRequest,
+  UpdateTutorProfileRequest,
+  CreateTutorProfileRequest,
+  ChangePasswordRequest,
+  DeleteAccountRequest,
+  ProfileStats,
+} from '@/types/profile'
 
-export interface UserProfile {
-  id: string
-  email: string
-  fullName: string
-  role: 'seeker' | 'tutor' | 'both'
-  course: string | null
-  yearLevel: string | null
-  bio: string | null
-  subjectsNeedHelp: string | null
-  goal: string | null
-  isVerified: boolean
-  createdAt: string
-  profilePicture: string | null
-  tutorProfile: TutorProfile | null
-}
-
-export interface TutorProfile {
-  id: string
-  subjects: string[]
-  expertise: 'beginner' | 'intermediate' | 'advanced'
-  expertiseLevels: Record<string, 'beginner' | 'intermediate' | 'advanced'>
-  about: string | null
-  bio: string | null
-  hourlyRate: number | null
-  rating: number
-  totalReviews: number
-  isActive: boolean
-  availability: Availability
-  createdAt: string
-}
-
-export interface Availability {
-  monday?: TimeSlot
-  tuesday?: TimeSlot
-  wednesday?: TimeSlot
-  thursday?: TimeSlot
-  friday?: TimeSlot
-  saturday?: TimeSlot
-  sunday?: TimeSlot
-}
-
-export interface TimeSlot {
-  morning?: boolean
-  afternoon?: boolean
-  evening?: boolean
-}
-
-export interface UpdateProfileRequest {
-  fullName?: string
-  course?: string
-  yearLevel?: string
-  subjectsNeedHelp?: string
-  goal?: string
-}
-
-export interface UpdateTutorProfileRequest {
-  subjects?: string[]
-  expertise?: 'beginner' | 'intermediate' | 'advanced'
-  expertiseLevels?: Record<string, 'beginner' | 'intermediate' | 'advanced'>
-  about?: string
-  bio?: string
-  hourlyRate?: number
-  isActive?: boolean
-}
-
-export interface CreateTutorProfileRequest {
-  subjects: string[]
-  expertise: 'beginner' | 'intermediate' | 'advanced'
-  expertiseLevels?: Record<string, 'beginner' | 'intermediate' | 'advanced'>
-  about?: string
-  bio?: string
-  hourlyRate: number
-  isActive?: boolean
-}
-
-export interface ChangePasswordRequest {
-  currentPassword: string
-  newPassword: string
-  confirmPassword: string
-}
-
-export interface DeleteAccountRequest {
-  password: string
-  confirmDelete: boolean
-}
-
-export interface ProfileStats {
-  student?: {
-    totalSessions: number
-    upcomingSessions: number
-    completedSessions: number
-    pendingRequests: number
-  }
-  tutor?: {
-    totalSessions: number
-    pendingRequests: number
-    acceptedSessions: number
-    completedSessions: number
-    totalEarnings: number
-    avgRating: number
-    totalReviews: number
-    hasRatings: boolean
-  }
+// Re-export types for consumers
+export type {
+  UserProfile,
+  TutorProfile,
+  Availability,
+  TimeSlot,
+  UpdateProfileRequest,
+  UpdateTutorProfileRequest,
+  CreateTutorProfileRequest,
+  ChangePasswordRequest,
+  DeleteAccountRequest,
+  ProfileStats,
 }
 
 /**

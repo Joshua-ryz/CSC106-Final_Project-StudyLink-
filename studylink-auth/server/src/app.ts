@@ -82,8 +82,8 @@ const authLimiter = rateLimit({
 })
 
 // Body parsing
-app.use(express.json({ limit: '10kb' }))
-app.use(express.urlencoded({ extended: true, limit: '10kb' }))
+app.use(express.json({ limit: '10mb' }))
+app.use(express.urlencoded({ extended: true, limit: '10mb' }))
 app.use(cookieParser())
 
 // Static file serving for uploads

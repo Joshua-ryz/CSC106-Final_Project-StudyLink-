@@ -6,6 +6,7 @@
 import { Request, Response, NextFunction } from 'express'
 import { ZodError } from 'zod'
 import { Prisma } from '@prisma/client'
+import multer from 'multer'
 import { env, isProduction } from '../config/env'
 
 export interface AppError extends Error {
@@ -84,6 +85,35 @@ export function errorHandler(
       error: 'Validation Error',
       message: 'Invalid request data',
       errors,
+    })
+  }
+
+  // Multer errors (file upload)
+  if (err instanceof multer.MulterError) {
+    switch (err.code) {
+      case 'LIMIT_FILE_SIZE':
+        return res.status(413).json({
+          error: 'File Too Large',
+          message: 'File too large. Maximum size is 5MB.',
+        })
+      case 'LIMIT_UNEXPECTED_FILE':
+        return res.status(400).json({
+          error: 'Bad Request',
+          message: 'Unexpected file field.',
+        })
+      default:
+        return res.status(400).json({
+          error: 'Upload Error',
+          message: err.message,
+        })
+    }
+  }
+
+  // Custom file filter errors (from multer's fileFilter callback)
+  if (err.message && err.message.includes('Invalid file type')) {
+    return res.status(400).json({
+      error: 'Invalid File Type',
+      message: 'Invalid file type. Only JPG, PNG, and WebP are allowed.',
     })
   }
 

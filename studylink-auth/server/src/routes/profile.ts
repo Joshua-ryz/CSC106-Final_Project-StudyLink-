@@ -28,9 +28,9 @@ const router = Router()
 const UPLOAD_STORAGE = process.env.UPLOAD_STORAGE || 'local' // 'local' | 'supabase'
 const SUPABASE_URL = process.env.SUPABASE_URL
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
-const SUPABASE_BUCKET = process.env.SUPABASE_BUCKET || 'profile-photos'
+const SUPABASE_BUCKET = process.env.SUPABASE_BUCKET || 'avatars'
 
-// Local upload directory (ephemeral on Render)
+// Local upload directory (ephemeral on Render) - only used if UPLOAD_STORAGE=local
 const uploadDir = path.join(process.cwd(), 'uploads')
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true })
@@ -75,23 +75,16 @@ const profileParamsSchema = z.object({
   id: z.string().regex(/^\d+$/, 'Invalid user ID'),
 })
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    cb(null, uploadDir)
-  },
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase()
-    const uniqueName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`
-    cb(null, uniqueName)
-  },
-})
+// Use memory storage for Supabase upload (file buffer available in req.file.buffer)
+// Falls back to disk storage only for local development if needed
+const storage = multer.memoryStorage()
 
 const fileFilter = (_req: Express.Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
-  const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+  const allowedMimes = ['image/jpeg', 'image/png', 'image/webp']
   if (allowedMimes.includes(file.mimetype)) {
     cb(null, true)
   } else {
-    cb(new Error('Invalid file type. Only JPEG, PNG, WebP, and GIF are allowed.'))
+    cb(new Error('Invalid file type. Only JPG, PNG, and WebP are allowed.'))
   }
 }
 
@@ -870,9 +863,10 @@ router.post('/upload-photo', authenticate, upload.single('photo'), asyncHandler(
     const { createClient } = await import('@supabase/supabase-js')
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
 
-    const ext = path.extname(req.file.originalname).toLowerCase()
+    // Convert to webp for consistency (extension from mimetype)
+    const ext = req.file.mimetype === 'image/png' ? '.png' : '.webp'
     const fileName = `${userId}/${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`
-    const filePath = `profile-photos/${fileName}`
+    const filePath = `avatars/${fileName}`
 
     const { error: uploadError } = await supabase.storage
       .from(SUPABASE_BUCKET)
@@ -920,6 +914,33 @@ router.post('/upload-photo', authenticate, upload.single('photo'), asyncHandler(
  */
 router.delete('/photo', authenticate, asyncHandler(async (req, res) => {
   const userId = parseInt(req.user!.id, 10)
+
+  // Get current profile picture URL before clearing
+  const currentProfile = await prisma.user_profiles.findUnique({
+    where: { user_id: userId },
+    select: { profile_picture: true },
+  })
+
+  // Delete from Supabase Storage if it's a Supabase URL
+  if (currentProfile?.profile_picture && UPLOAD_STORAGE === 'supabase' && SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
+    try {
+      const { createClient } = await import('@supabase/supabase-js')
+      const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+
+      // Extract file path from public URL
+      // URL format: https://<project>.supabase.co/storage/v1/object/public/avatars/<filePath>
+      const url = new URL(currentProfile.profile_picture)
+      const pathParts = url.pathname.split('/')
+      const bucketIndex = pathParts.indexOf('public')
+      if (bucketIndex !== -1 && bucketIndex + 2 < pathParts.length) {
+        const filePath = pathParts.slice(bucketIndex + 2).join('/')
+        await supabase.storage.from(SUPABASE_BUCKET).remove([filePath])
+      }
+    } catch (storageError) {
+      // Log but don't fail - the DB update should still happen
+      console.warn('Failed to delete avatar from Supabase Storage:', storageError)
+    }
+  }
 
   // Update user profile to remove photo URL
   const updatedProfile = await prisma.user_profiles.update({

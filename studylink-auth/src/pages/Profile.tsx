@@ -32,6 +32,7 @@ import { useForm, useFieldArray } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useToast } from '@/components/ui/toaster'
+import imageCompression from 'browser-image-compression'
 import { getProfile, updateProfile, updateTutorProfile, uploadProfilePhoto, removeProfilePhoto, type UserProfile, type UpdateProfileRequest, type UpdateTutorProfileRequest } from '@/services/profileService'
 
 // Color coding for expertise levels
@@ -39,6 +40,29 @@ const expertiseColors: Record<string, { bg: string; text: string; border: string
   beginner: { bg: 'bg-emerald-500/15', text: 'text-emerald-400', border: 'border-emerald-500/30', icon: '🌱' },
   intermediate: { bg: 'bg-amber-500/15', text: 'text-amber-400', border: 'border-amber-500/30', icon: '⚡' },
   advanced: { bg: 'bg-rose-500/15', text: 'text-rose-400', border: 'border-rose-500/30', icon: '🔥' },
+}
+
+/**
+ * Compress and resize image before upload
+ * Max 512x512, ~300KB, converts to WebP
+ */
+async function compressImage(file: File): Promise<File> {
+  const options = {
+    maxSizeMB: 0.3, // ~300KB
+    maxWidthOrHeight: 512,
+    useWebWorker: true,
+    fileType: 'image/webp',
+    initialQuality: 0.8,
+  }
+
+  try {
+    const compressedFile = await imageCompression(file, options)
+    return compressedFile
+  } catch (error) {
+    console.error('Image compression failed:', error)
+    // Return original file if compression fails
+    return file
+  }
 }
 
 const profileSchema = z.object({
@@ -142,23 +166,16 @@ export function Profile() {
   const onSubmit = async (data: ProfileFormData) => {
     setSaving(true)
     try {
-      // Upload avatar first if there's a new file
+      // Upload avatar first if there's a new file (already compressed client-side)
       let newAvatarUrl: string | null = null
       if (avatarFile) {
         setUploading(true)
-        setUploadProgress(0)
-        // Simulate progress updates
-        const progressInterval = setInterval(() => {
-          setUploadProgress(prev => Math.min(prev + 10, 90))
-        }, 100)
-
+        setUploadProgress(50)
         try {
           const result = await uploadProfilePhoto(avatarFile)
           newAvatarUrl = result.profilePicture
-          clearInterval(progressInterval)
           setUploadProgress(100)
         } catch (uploadError) {
-          clearInterval(progressInterval)
           setUploading(false)
           setUploadProgress(0)
           throw uploadError
@@ -208,9 +225,20 @@ export function Profile() {
       setSaving(false)
       setUploading(false)
       setUploadProgress(0)
+      // Provide more specific error messages
+      let errorMessage = 'Something went wrong. Please try again.'
+      if (error instanceof Error) {
+        if (error.message.includes('File too large') || error.message.includes('413')) {
+          errorMessage = 'File too large. Maximum size is 5MB.'
+        } else if (error.message.includes('Invalid file type') || error.message.includes('400')) {
+          errorMessage = 'Invalid file type. Only JPG, PNG, and WebP are allowed.'
+        } else {
+          errorMessage = error.message
+        }
+      }
       toast({
         title: 'Update Failed',
-        description: error instanceof Error ? error.message : 'Something went wrong. Please try again.',
+        description: errorMessage,
         variant: 'error',
       })
     }
@@ -232,17 +260,17 @@ export function Profile() {
     setUploadProgress(0)
   }
 
-  const handleAvatarChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     if (file) {
       // Client-side validation
       const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
-      const maxSize = 2 * 1024 * 1024 // 2MB
+      const maxSize = 5 * 1024 * 1024 // 5MB
 
       if (!allowedTypes.includes(file.type)) {
         toast({
           title: 'Invalid File Type',
-          description: 'Please select a JPG, PNG, or WebP image.',
+          description: 'Please select a JPG, PNG, or WebP image. GIFs are not supported.',
           variant: 'error',
         })
         return
@@ -251,18 +279,45 @@ export function Profile() {
       if (file.size > maxSize) {
         toast({
           title: 'File Too Large',
-          description: 'Profile photo must be under 2MB.',
+          description: 'Profile photo must be under 5MB.',
           variant: 'error',
         })
         return
       }
 
-      setAvatarFile(file)
-      const reader = new FileReader()
-      reader.onload = (e) => {
-        setAvatarPreview(e.target?.result as string)
+      // Compress image before upload
+      setUploading(true)
+      setUploadProgress(10)
+      try {
+        const compressedFile = await compressImage(file)
+        setUploadProgress(100)
+        setAvatarFile(compressedFile)
+
+        const reader = new FileReader()
+        reader.onload = (e) => {
+          setAvatarPreview(e.target?.result as string)
+        }
+        reader.readAsDataURL(compressedFile)
+
+        // Show compression info if file was significantly reduced
+        if (compressedFile.size < file.size * 0.9) {
+          const reduction = Math.round((1 - compressedFile.size / file.size) * 100)
+          toast({
+            title: 'Image Compressed',
+            description: `Image compressed by ${reduction}% (${(file.size / 1024 / 1024).toFixed(1)}MB → ${(compressedFile.size / 1024 / 1024).toFixed(2)}MB)`,
+            variant: 'default',
+          })
+        }
+      } catch (error) {
+        toast({
+          title: 'Compression Failed',
+          description: 'Failed to compress image. Please try a smaller file.',
+          variant: 'error',
+        })
+      } finally {
+        setUploading(false)
+        setUploadProgress(0)
       }
-      reader.readAsDataURL(file)
     }
   }
 

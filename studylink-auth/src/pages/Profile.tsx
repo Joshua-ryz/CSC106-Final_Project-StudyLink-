@@ -315,6 +315,16 @@ export function Profile() {
         formData.append('photo', avatarFile)
       }
 
+      // DEBUG: Log FormData contents before sending
+      console.log('[FRONTEND SUBMIT] avatarFile:', avatarFile ? {
+        name: avatarFile.name,
+        size: avatarFile.size,
+        type: avatarFile.type,
+        isFile: avatarFile instanceof File,
+      } : null)
+      console.log('[FRONTEND SUBMIT] formData entries:', [...formData.entries()].map(([k, v]) => [k, v instanceof File ? `File(${v.name}, ${v.size}, ${v.type})` : v]))
+      console.log('[FRONTEND SUBMIT] url: /api/profile, method: PATCH')
+
       // Send multipart PATCH to /api/profile
       const response = await api.patch<{ profile: UserProfile }>('/profile', formData)
 

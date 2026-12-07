@@ -249,9 +249,12 @@ class ApiClient {
   }
 
   async patch<T>(endpoint: string, body: unknown): Promise<T> {
+    // Handle FormData: don't stringify, let browser set Content-Type with boundary
+    const isFormData = body instanceof FormData
     return this.request<T>(endpoint, {
       method: 'PATCH',
-      body: JSON.stringify(body),
+      body: isFormData ? body : JSON.stringify(body),
+      headers: isFormData ? {} : undefined,
     })
   }
 

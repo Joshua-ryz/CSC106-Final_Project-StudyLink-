@@ -5,7 +5,6 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link } from 'react-router-dom'
-import * as SelectPrimitive from '@radix-ui/react-select'
 import {
   User,
   GraduationCap,
@@ -27,6 +26,7 @@ import {
   Award,
   Zap,
   Target,
+  ChevronDown,
 } from 'lucide-react'
 import { SectionCard } from '@/components/ui/section-card'
 import { Button } from '@/components/ui/button'
@@ -36,7 +36,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Avatar } from '@/components/ui/avatar'
 import { ToggleGroup as SegmentedControl, type SegmentedControlItem } from '@/components/ui/segmented-control'
-import { Select, SelectTrigger, SelectContent, SelectItem, SelectGroup, SelectScrollUpButton, SelectScrollDownButton, SelectLabel } from '@/components/ui/select'
 import { cn, getInitials } from '@/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { useForm, useFieldArray, useWatch } from 'react-hook-form'
@@ -151,8 +150,9 @@ export function Profile() {
   const [showSubjectSearch, setShowSubjectSearch] = useState(false)
   const [subjectSearchResults, setSubjectSearchResults] = useState<string[]>([])
   const [dirty, setDirty] = useState(false)
+  const [subjectComboboxHighlighted, setSubjectComboboxHighlighted] = useState(0)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const subjectSearchRef = useRef<HTMLButtonElement>(null)
+  const subjectComboboxInputRef = useRef<HTMLInputElement>(null)
 
   const {
     register,
@@ -773,7 +773,8 @@ export function Profile() {
                           onClick={() => {
                             setShowSubjectSearch(true)
                             setSubjectSearch('')
-                            setTimeout(() => subjectSearchRef.current?.focus(), 0)
+                            setSubjectComboboxHighlighted(0)
+                            setTimeout(() => subjectComboboxInputRef.current?.focus(), 0)
                           }}
                           disabled={saving}
                           className="w-full flex items-center justify-center gap-1.5 px-3 py-3 text-sm font-medium rounded-xl bg-sl-accent-primary/10 text-sl-accent-primary border-2 border-sl-accent-primary/30 hover:bg-sl-accent-primary/20 transition-all duration-200 min-h-[48px]"
@@ -784,65 +785,103 @@ export function Profile() {
                       )}
                     </div>
 
-                    {/* Subject Search Combobox */}
+                    {/* Subject Search Combobox (custom Popover + Input) */}
                     {showSubjectSearch && (
                       <div className="mt-2 relative z-10">
-                        <Select
-                          value=""
-                          onValueChange={(value: string) => handleAddSubject(value)}
-                          onOpenChange={(open: boolean) => {
-                            if (!open) {
-                              setShowSubjectSearch(false)
-                              setSubjectSearch('')
-                            }
-                          }}
-                        >
-                          <SelectTrigger
-                            ref={subjectSearchRef}
-                            placeholder="Search subjects..."
-                            className="w-full"
-                          >
-                            <SelectPrimitive.Icon>
-                              <Search className="h-4 w-4 text-sl-text-muted" />
-                            </SelectPrimitive.Icon>
-                          </SelectTrigger>
-                          <SelectContent position="popper" sideOffset={4} className="w-[320px] max-h-[300px]">
-                            <SelectScrollUpButton />
-                            <SelectPrimitive.Viewport className="p-1">
-                              <SelectGroup>
-                                <SelectLabel>Available Subjects</SelectLabel>
-                                {subjectSearchResults.length > 0 || subjectSearch.trim() ? (
-                                  <>
-                                    {/* Custom subject option when no exact match */}
-                                    {subjectSearch.trim() &&
-                                      !subjectSearchResults.some((s) => s.toLowerCase() === subjectSearch.trim().toLowerCase()) && (
-                                        <SelectItem key="__custom__" value={`__custom__:${subjectSearch.trim()}`}>
-                                          <div className="flex items-center gap-2 text-sl-accent-primary">
-                                            <Plus className="w-4 h-4" />
-                                            <span>Add &ldquo;{subjectSearch.trim().slice(0, 50)}&rdquo;</span>
-                                          </div>
-                                        </SelectItem>
+                        <div className="relative">
+                          <div className="relative">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-sl-text-muted" aria-hidden="true" />
+                            <input
+                              ref={subjectComboboxInputRef}
+                              type="text"
+                              value={subjectSearch}
+                              onChange={(e) => {
+                                setSubjectSearch(e.target.value)
+                                setSubjectComboboxHighlighted(0)
+                              }}
+                              onKeyDown={(e) => {
+                                const items = subjectSearchResults
+                                const hasCustom = subjectSearch.trim() && !items.some((s) => s.toLowerCase() === subjectSearch.trim().toLowerCase())
+                                const maxIndex = items.length + (hasCustom ? 1 : 0) - 1
+                                if (e.key === 'ArrowDown') {
+                                  e.preventDefault()
+                                  setSubjectComboboxHighlighted((prev) => Math.min(prev + 1, maxIndex))
+                                } else if (e.key === 'ArrowUp') {
+                                  e.preventDefault()
+                                  setSubjectComboboxHighlighted((prev) => Math.max(prev - 1, 0))
+                                } else if (e.key === 'Enter') {
+                                  e.preventDefault()
+                                  if (hasCustom && subjectComboboxHighlighted === 0) {
+                                    handleAddSubject(`__custom__:${subjectSearch.trim()}`)
+                                  } else if (!hasCustom && subjectComboboxHighlighted < items.length) {
+                                    handleAddSubject(items[subjectComboboxHighlighted])
+                                  } else if (hasCustom && subjectComboboxHighlighted > 0) {
+                                    handleAddSubject(items[subjectComboboxHighlighted - 1])
+                                  }
+                                } else if (e.key === 'Escape') {
+                                  setShowSubjectSearch(false)
+                                  setSubjectSearch('')
+                                  setSubjectComboboxHighlighted(0)
+                                }
+                              }}
+                              placeholder="Search subjects..."
+                              className="w-full pl-10 pr-10 py-2.5 text-sm bg-sl-bg-input border-sl-border rounded-xl focus:outline-none focus:ring-2 focus:ring-sl-accent-primary focus:border-transparent"
+                              disabled={saving}
+                              autoFocus
+                            />
+                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-sl-text-muted" aria-hidden="true" />
+                          </div>
+                          <div className="mt-1.5 w-[320px] max-h-[300px] overflow-auto rounded-xl bg-sl-bg-card border border-sl-border shadow-xl p-1 animate-in slide-down">
+                            {subjectSearchResults.length > 0 || subjectSearch.trim() ? (
+                              <>
+                                {/* Custom subject option when no exact match */}
+                                {subjectSearch.trim() &&
+                                  !subjectSearchResults.some((s) => s.toLowerCase() === subjectSearch.trim().toLowerCase()) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAddSubject(`__custom__:${subjectSearch.trim()}`)}
+                                      className={cn(
+                                        'w-full flex items-center gap-2 px-3 py-2 text-sm rounded-lg transition-colors',
+                                        subjectComboboxHighlighted === 0 ? 'bg-sl-accent-primary/10 text-sl-accent-primary' : 'text-sl-accent-primary hover:bg-sl-accent-primary/10'
                                       )}
-                                    {subjectSearchResults.map((subject) => (
-                                      <SelectItem key={subject} value={subject}>
-                                        <div className="flex items-center gap-2">
-                                          <BookOpen className="w-4 h-4 text-sl-text-muted" />
-                                          <span>{subject}</span>
-                                          <CheckCircle className="w-4 h-4 text-sl-accent-primary ml-auto" />
-                                        </div>
-                                      </SelectItem>
-                                    ))}
-                                  </>
-                                ) : (
-                                  <div className="py-4 text-center text-sm text-sl-text-muted">
-                                    No matching subjects found
-                                  </div>
-                                )}
-                              </SelectGroup>
-                            </SelectPrimitive.Viewport>
-                            <SelectScrollDownButton />
-                          </SelectContent>
-                        </Select>
+                                      aria-selected={subjectComboboxHighlighted === 0}
+                                    >
+                                      <Plus className="w-4 h-4 flex-shrink-0" />
+                                      <span className="truncate">Add &ldquo;{subjectSearch.trim().slice(0, 50)}&rdquo;</span>
+                                    </button>
+                                  )}
+                                {subjectSearchResults.map((subject, idx) => {
+                                  const isAdded = watchedSubjects.some((s) => s.name.toLowerCase() === subject.toLowerCase())
+                                  const highlightIndex = subjectSearch.trim() && !subjectSearchResults.some((s) => s.toLowerCase() === subjectSearch.trim().toLowerCase()) ? idx + 1 : idx
+                                  return (
+                                    <button
+                                      key={subject}
+                                      type="button"
+                                      onClick={() => handleAddSubject(subject)}
+                                      className={cn(
+                                        'w-full flex items-center gap-2 px-3 py-2 text-sm rounded-lg transition-colors',
+                                        highlightIndex === subjectComboboxHighlighted
+                                          ? 'bg-sl-accent-primary/10 text-sl-text-primary'
+                                          : 'text-sl-text-secondary hover:bg-sl-bg-secondary hover:text-sl-text-primary'
+                                      )}
+                                      aria-selected={highlightIndex === subjectComboboxHighlighted}
+                                    >
+                                      <BookOpen className="w-4 h-4 text-sl-text-muted flex-shrink-0" />
+                                      <span className="truncate flex-1">{subject}</span>
+                                      {isAdded && (
+                                        <CheckCircle className="w-4 h-4 text-sl-accent-primary flex-shrink-0 ml-auto" />
+                                      )}
+                                    </button>
+                                  )
+                                })}
+                              </>
+                            ) : (
+                              <div className="py-4 text-center text-sm text-sl-text-muted">
+                                No matching subjects found
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     )}
 

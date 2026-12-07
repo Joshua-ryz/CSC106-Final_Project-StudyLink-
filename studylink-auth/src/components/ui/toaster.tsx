@@ -359,8 +359,8 @@ export function Toaster({ toasts, onClose }: ToasterProps) {
       {currentToast && (
         <div
           className={cn(
-            'pointer-events-none fixed z-[60]',
-            // Mobile: below the topbar. Desktop (md+): top-right.
+            'pointer-events-none fixed z-[80]',
+            // Mobile: top-center below header with safe-area inset. Desktop (md+): top-right.
             'left-3 right-3 top-[calc(4rem+env(safe-area-inset-top))]',
             'md:left-auto md:right-4 md:top-4 md:w-96'
           )}

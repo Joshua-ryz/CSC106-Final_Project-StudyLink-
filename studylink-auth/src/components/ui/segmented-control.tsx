@@ -92,7 +92,7 @@ const ToggleGroupItem = React.forwardRef<
     {icon && <span className={cn('flex-shrink-0', isGrid && 'mb-1')} aria-hidden="true">{icon}</span>}
     <div className={cn('flex flex-col items-center leading-tight', isGrid && 'w-full')}>
       <span className={cn(isGrid ? 'font-semibold text-sm' : 'font-medium text-sm')}>{label}</span>
-      {subLabel && <span className={cn('text-[11px] font-normal opacity-80', isGrid && 'mt-0.5')}>{subLabel}</span>}
+      {subLabel && <span className={cn('hidden sm:block text-[11px] font-normal opacity-80', isGrid && 'mt-0.5')}>{subLabel}</span>}
     </div>
   </ToggleGroupPrimitive.Item>
 ))

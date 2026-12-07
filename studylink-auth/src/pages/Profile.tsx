@@ -740,43 +740,45 @@ export function Profile() {
                       </span>
                     </p>
 
-                    {/* Subject chips with per-subject expertise */}
-                    <div className="mt-2 flex flex-wrap gap-2 min-h-[44px] items-start">
+                    {/* Subject chips with per-subject expertise - stacked card layout for mobile */}
+                    <div className="mt-2 flex flex-col gap-2">
                       {watchedSubjects.map((subject, index) => (
-                        <div key={subject.id} className="flex items-center gap-1.5">
+                        <div key={subject.id} className="w-full">
                           <div
                             className={cn(
-                              'inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-xl bg-sl-bg-input border-2 transition-all duration-200',
+                              'rounded-xl bg-sl-bg-input border-2 transition-all duration-200 p-3',
                               !subject.name.trim() ? 'border-sl-error' : 'border-sl-border'
                             )}
                           >
-                            {/* Subject name input */}
-                            <Input
-                              value={subject.name}
-                              onChange={(e) => handleSubjectChange(index, e.target.value)}
-                              placeholder={index === 0 ? 'e.g., Calculus I' : ''}
-                              className="bg-transparent border-0 focus:ring-0 focus:border-0 py-0 px-2 min-w-[120px] max-w-[180px] text-sm"
-                              disabled={saving}
-                              aria-label={`Subject ${index + 1}`}
-                            />
-                            {/* Per-subject expertise selector */}
+                            {/* Top row: Subject name input + Remove button */}
+                            <div className="flex items-center gap-2 mb-3">
+                              <Input
+                                value={subject.name}
+                                onChange={(e) => handleSubjectChange(index, e.target.value)}
+                                placeholder={index === 0 ? 'e.g., Calculus I' : ''}
+                                className="bg-transparent border-0 focus:ring-0 focus:border-0 py-1 px-0 text-sm flex-1 min-w-0"
+                                disabled={saving}
+                                aria-label={`Subject ${index + 1}`}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveSubject(index)}
+                                disabled={saving}
+                                className="text-sl-text-muted hover:text-sl-error transition-colors p-1.5 rounded-lg hover:bg-sl-error/10 flex-shrink-0"
+                                aria-label={`Remove ${subject.name || 'subject'}`}
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+                            {/* Bottom row: Full-width 3-column segmented control */}
                             <SegmentedControl
                               items={expertiseItems}
                               value={subject.expertise}
                               onValueChange={(value: string) => handleSubjectExpertiseChange(index, value)}
                               variant="grid"
                               disabled={saving}
-                              className="ml-1"
+                              className="w-full"
                             />
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveSubject(index)}
-                              disabled={saving}
-                              className="text-sl-text-muted hover:text-sl-error transition-colors p-1 rounded-lg hover:bg-sl-error/10"
-                              aria-label={`Remove ${subject.name || 'subject'}`}
-                            >
-                              <X className="w-4 h-4" />
-                            </button>
                           </div>
                         </div>
                       ))}
@@ -789,7 +791,7 @@ export function Profile() {
                             setTimeout(() => subjectSearchRef.current?.focus(), 0)
                           }}
                           disabled={saving}
-                          className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-xl bg-sl-accent-primary/10 text-sl-accent-primary border-2 border-sl-accent-primary/30 hover:bg-sl-accent-primary/20 transition-all duration-200 min-h-[44px]"
+                          className="w-full flex items-center justify-center gap-1.5 px-3 py-3 text-sm font-medium rounded-xl bg-sl-accent-primary/10 text-sl-accent-primary border-2 border-sl-accent-primary/30 hover:bg-sl-accent-primary/20 transition-all duration-200 min-h-[48px]"
                         >
                           <Plus className="w-4 h-4" />
                           Add Subject
@@ -871,6 +873,7 @@ export function Profile() {
                       onValueChange={(value: string) => setValue('expertise', value as ExpertiseLevel, { shouldValidate: true })}
                       disabled={saving}
                       className="mt-2"
+                      variant="grid"
                       aria-label="Select overall expertise level"
                     />
                     {errors.expertise && (

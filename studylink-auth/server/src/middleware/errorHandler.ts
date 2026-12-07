@@ -136,6 +136,24 @@ export function errorHandler(
         message: 'The requested resource was not found',
       })
     }
+
+    // Foreign key constraint violation
+    if (err.code === 'P2003') {
+      const field = (err.meta?.field_name as string) || 'field'
+      return res.status(400).json({
+        error: 'Bad Request',
+        message: `Invalid reference: ${field} does not exist`,
+        errors: { [field]: ['Referenced record not found'] },
+      })
+    }
+
+    // Other Prisma errors - return actual message
+    return res.status(400).json({
+      error: 'Database Error',
+      message: isProduction ? 'A database error occurred' : err.message,
+      code: err.code,
+      meta: isProduction ? undefined : err.meta,
+    })
   }
 
   // Custom API errors

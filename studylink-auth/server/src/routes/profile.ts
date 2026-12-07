@@ -51,7 +51,7 @@ const updateTutorProfileSchema = z.object({
   bio: z.string().max(500).optional(),
   description: z.string().max(2000).optional(), // backward compatibility
   isVisible: z.boolean().optional(),
-  subjects: z.array(z.string()).max(10).optional(),
+  subjects: z.array(z.string().max(100)).max(10).optional(), // subject_name is VARCHAR(100) in DB
   expertise: z.enum(['beginner', 'intermediate', 'advanced']).optional(), // overall level for new subjects
   expertiseLevels: z.record(z.enum(['beginner', 'intermediate', 'advanced'])).optional(),
 }).refine((data) => Object.keys(data).length > 0, {
@@ -427,138 +427,150 @@ router.patch('/tutor', authenticate, authorize('tutor', 'both'), validateBody(up
   const userId = parseInt(req.user!.id, 10)
   const data = req.body
 
-  // Check if tutor profile exists
-  const existingProfile = await prisma.tutorProfile.findUnique({
-    where: { user_id: userId },
-    select: { tutor_profile_id: true },
-  })
-
-  if (!existingProfile) {
-    throw ApiError.notFound('Tutor profile not found. Complete tutor registration first.')
-  }
-
-  // Map bio -> description for Prisma (bio is the frontend field name)
-  const description = data.bio !== undefined ? data.bio : data.description
-
-  // Update tutor profile description/visibility
-  const updatedProfile = await prisma.tutorProfile.update({
-    where: { user_id: userId },
-    data: {
-      ...(description !== undefined && { description }),
-      ...(data.isVisible !== undefined && { is_visible: data.isVisible }),
-    },
-    select: {
-      tutor_profile_id: true,
-      description: true,
-      is_visible: true,
-      created_at: true,
-    },
-  })
-
-  // Update tutor_subjects if subjects provided
-  if (data.subjects && Array.isArray(data.subjects)) {
-    const expertiseLevels = data.expertiseLevels || {}
-    // Use overall expertise as default for new subjects (if not specified per-subject)
-    const defaultExpertise = data.expertise || 'intermediate'
-
-    // Get current tutor_subjects to know which to delete
-    const currentSubjects = await prisma.tutor_subjects.findMany({
-      where: { tutor_profile_id: existingProfile.tutor_profile_id },
-      select: { subject_id: true, tutor_subject_id: true },
+  try {
+    // Check if tutor profile exists
+    const existingProfile = await prisma.tutorProfile.findUnique({
+      where: { user_id: userId },
+      select: { tutor_profile_id: true },
     })
 
-    const currentSubjectIds = new Set(currentSubjects.map(s => s.subject_id))
+    if (!existingProfile) {
+      throw ApiError.notFound('Tutor profile not found. Complete tutor registration first.')
+    }
 
-    // Find or create subjects and build new subject IDs
-    const newSubjectIds = new Set<number>()
-    for (const subjectName of data.subjects) {
-      let subject = await prisma.subjects.findFirst({
-        where: { subject_name: { equals: subjectName, mode: 'insensitive' } },
+    // Map bio -> description for Prisma (bio is the frontend field name)
+    const description = data.bio !== undefined ? data.bio : data.description
+
+    // Update tutor profile description/visibility
+    const updatedProfile = await prisma.tutorProfile.update({
+      where: { user_id: userId },
+      data: {
+        ...(description !== undefined && { description }),
+        ...(data.isVisible !== undefined && { is_visible: data.isVisible }),
+      },
+      select: {
+        tutor_profile_id: true,
+        description: true,
+        is_visible: true,
+        created_at: true,
+      },
+    })
+
+    // Update tutor_subjects if subjects provided
+    if (data.subjects && Array.isArray(data.subjects)) {
+      const expertiseLevels = data.expertiseLevels || {}
+      // Use overall expertise as default for new subjects (if not specified per-subject)
+      const defaultExpertise = data.expertise || 'intermediate'
+
+      // Get current tutor_subjects to know which to delete
+      const currentSubjects = await prisma.tutor_subjects.findMany({
+        where: { tutor_profile_id: existingProfile.tutor_profile_id },
+        select: { subject_id: true, tutor_subject_id: true },
       })
-      if (!subject) {
-        subject = await prisma.subjects.create({
-          data: { subject_name: subjectName, is_custom: true, is_active: true },
-        })
-      }
-      newSubjectIds.add(subject.subject_id)
 
-      // Upsert tutor_subject with expertise
-      // Priority: per-subject expertiseLevels > overall expertise > default 'intermediate'
-      const expertise = expertiseLevels[subjectName] || defaultExpertise
-      await prisma.tutor_subjects.upsert({
-        where: {
-          tutor_profile_id_subject_id: {
+      const currentSubjectIds = new Set(currentSubjects.map(s => s.subject_id))
+
+      // Find or create subjects and build new subject IDs
+      const newSubjectIds = new Set<number>()
+      for (const subjectName of data.subjects) {
+        let subject = await prisma.subjects.findFirst({
+          where: { subject_name: { equals: subjectName, mode: 'insensitive' } },
+        })
+        if (!subject) {
+          subject = await prisma.subjects.create({
+            data: { subject_name: subjectName, is_custom: true, is_active: true },
+          })
+        }
+        newSubjectIds.add(subject.subject_id)
+
+        // Upsert tutor_subject with expertise
+        // Priority: per-subject expertiseLevels > overall expertise > default 'intermediate'
+        const expertise = expertiseLevels[subjectName] || defaultExpertise
+        await prisma.tutor_subjects.upsert({
+          where: {
+            tutor_profile_id_subject_id: {
+              tutor_profile_id: existingProfile.tutor_profile_id,
+              subject_id: subject.subject_id,
+            },
+          },
+          update: {
+            teaches_beginner: expertise === 'beginner' || expertise === 'intermediate' || expertise === 'advanced',
+            teaches_intermediate: expertise === 'intermediate' || expertise === 'advanced',
+            teaches_advanced: expertise === 'advanced',
+          },
+          create: {
             tutor_profile_id: existingProfile.tutor_profile_id,
             subject_id: subject.subject_id,
+            teaches_beginner: expertise === 'beginner' || expertise === 'intermediate' || expertise === 'advanced',
+            teaches_intermediate: expertise === 'intermediate' || expertise === 'advanced',
+            teaches_advanced: expertise === 'advanced',
           },
-        },
-        update: {
-          teaches_beginner: expertise === 'beginner' || expertise === 'intermediate' || expertise === 'advanced',
-          teaches_intermediate: expertise === 'intermediate' || expertise === 'advanced',
-          teaches_advanced: expertise === 'advanced',
-        },
-        create: {
-          tutor_profile_id: existingProfile.tutor_profile_id,
-          subject_id: subject.subject_id,
-          teaches_beginner: expertise === 'beginner' || expertise === 'intermediate' || expertise === 'advanced',
-          teaches_intermediate: expertise === 'intermediate' || expertise === 'advanced',
-          teaches_advanced: expertise === 'advanced',
-        },
-      })
+        })
+      }
+
+      // Delete tutor_subjects that are no longer in the list
+      const subjectsToDelete = currentSubjects.filter(s => !newSubjectIds.has(s.subject_id))
+      if (subjectsToDelete.length > 0) {
+        await prisma.tutor_subjects.deleteMany({
+          where: {
+            tutor_subject_id: { in: subjectsToDelete.map(s => s.tutor_subject_id) },
+          },
+        })
+      }
     }
 
-    // Delete tutor_subjects that are no longer in the list
-    const subjectsToDelete = currentSubjects.filter(s => !newSubjectIds.has(s.subject_id))
-    if (subjectsToDelete.length > 0) {
-      await prisma.tutor_subjects.deleteMany({
-        where: {
-          tutor_subject_id: { in: subjectsToDelete.map(s => s.tutor_subject_id) },
+    // Return updated tutor profile with subjects and expertise
+    const tutorProfileWithSubjects = await prisma.tutorProfile.findUnique({
+      where: { tutor_profile_id: updatedProfile.tutor_profile_id },
+      include: {
+        tutor_subjects: {
+          include: { subjects: { select: { subject_name: true } } },
         },
-      })
-    }
-  }
-
-  // Return updated tutor profile with subjects and expertise
-  const tutorProfileWithSubjects = await prisma.tutorProfile.findUnique({
-    where: { tutor_profile_id: updatedProfile.tutor_profile_id },
-    include: {
-      tutor_subjects: {
-        include: { subjects: { select: { subject_name: true } } },
       },
-    },
-  })
+    })
 
-  const subjectsData = tutorProfileWithSubjects?.tutor_subjects.map((ts: any) => ({
-    subject: ts.subjects.subject_name,
-    teachesBeginner: ts.teaches_beginner,
-    teachesIntermediate: ts.teaches_intermediate,
-    teachesAdvanced: ts.teaches_advanced,
-  })) || []
+    const subjectsData = tutorProfileWithSubjects?.tutor_subjects.map((ts: any) => ({
+      subject: ts.subjects.subject_name,
+      teachesBeginner: ts.teaches_beginner,
+      teachesIntermediate: ts.teaches_intermediate,
+      teachesAdvanced: ts.teaches_advanced,
+    })) || []
 
-  const subjects = subjectsData.map((s: any) => s.subject)
-  const expertiseLevels: Record<string, 'beginner' | 'intermediate' | 'advanced'> = {}
-  subjectsData.forEach((s: any) => {
-    if (s.teachesAdvanced) expertiseLevels[s.subject] = 'advanced'
-    else if (s.teachesIntermediate) expertiseLevels[s.subject] = 'intermediate'
-    else if (s.teachesBeginner) expertiseLevels[s.subject] = 'beginner'
-  })
+    const subjects = subjectsData.map((s: any) => s.subject)
+    const expertiseLevels: Record<string, 'beginner' | 'intermediate' | 'advanced'> = {}
+    subjectsData.forEach((s: any) => {
+      if (s.teachesAdvanced) expertiseLevels[s.subject] = 'advanced'
+      else if (s.teachesIntermediate) expertiseLevels[s.subject] = 'intermediate'
+      else if (s.teachesBeginner) expertiseLevels[s.subject] = 'beginner'
+    })
 
-  let overallExpertise: 'beginner' | 'intermediate' | 'advanced' = 'intermediate'
-  if (subjectsData.some((s: any) => s.teachesAdvanced)) overallExpertise = 'advanced'
-  else if (subjectsData.some((s: any) => s.teachesIntermediate)) overallExpertise = 'intermediate'
-  else if (subjectsData.some((s: any) => s.teachesBeginner)) overallExpertise = 'beginner'
+    let overallExpertise: 'beginner' | 'intermediate' | 'advanced' = 'intermediate'
+    if (subjectsData.some((s: any) => s.teachesAdvanced)) overallExpertise = 'advanced'
+    else if (subjectsData.some((s: any) => s.teachesIntermediate)) overallExpertise = 'intermediate'
+    else if (subjectsData.some((s: any) => s.teachesBeginner)) overallExpertise = 'beginner'
 
-  res.json({
-    tutorProfile: {
-      id: String(updatedProfile.tutor_profile_id),
-      description: updatedProfile.description,
-      isVisible: updatedProfile.is_visible,
-      subjects,
-      expertise: overallExpertise,
-      expertiseLevels,
-    },
-    message: 'Tutor profile updated successfully',
-  })
+    res.json({
+      tutorProfile: {
+        id: String(updatedProfile.tutor_profile_id),
+        description: updatedProfile.description,
+        isVisible: updatedProfile.is_visible,
+        subjects,
+        expertise: overallExpertise,
+        expertiseLevels,
+      },
+      message: 'Tutor profile updated successfully',
+    })
+  } catch (error) {
+    console.error('[PATCH /api/profile/tutor] Error:', {
+      message: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
+      code: (error as any)?.code,
+      meta: (error as any)?.meta,
+      body: req.body,
+      userId,
+    })
+    throw error
+  }
 }))
 
 /**

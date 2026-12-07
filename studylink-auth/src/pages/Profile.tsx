@@ -587,15 +587,9 @@ export function Profile() {
                 </div>
               ) : (
                 <div>
-                  <div className="flex items-center justify-center sm:justify-start gap-2 sm:gap-3 mb-2 sm:mb-3 flex-wrap">
-                    <h2 className="text-xl sm:text-2xl font-bold text-sl-text-primary truncate">{user?.fullName}</h2>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setIsEditing(true)} className="min-h-[44px]">
-                      <Edit className="w-4 h-4 mr-1" />
-                      Edit Profile
-                    </Button>
-                  </div>
-                  <p className="text-sm sm:text-base text-sl-text-secondary truncate">{user?.email}</p>
-                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 sm:gap-2 mt-2 sm:mt-3">
+                  <h2 className="text-xl sm:text-2xl font-bold text-sl-text-primary text-center sm:text-left break-words mb-1">{user?.fullName}</h2>
+                  <p className="text-sm sm:text-base text-sl-text-secondary text-center sm:text-left truncate mb-3">{user?.email}</p>
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
                     <Badge variant="outline" className="gap-1.5">
                       <GraduationCap className="w-3 h-3" />
                       {user?.course}
@@ -615,6 +609,10 @@ export function Profile() {
                       Member since {new Date().getFullYear()}
                     </Badge>
                   </div>
+                  <Button type="button" variant="primary" size="sm" onClick={() => setIsEditing(true)} className="mt-4 w-full max-w-xs mx-auto min-h-[44px]">
+                    <Edit className="w-4 h-4 mr-1" />
+                    Edit Profile
+                  </Button>
                 </div>
               )}
             </div>
@@ -633,13 +631,7 @@ export function Profile() {
               {!isEditing && profileData?.tutorProfile && (
                 <div className="space-y-4 sm:space-y-5 text-sm">
                   <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <p className="text-sl-text-muted">Bio</p>
-                      <Button type="button" variant="ghost" size="sm" onClick={() => setIsEditing(true)} className="min-h-[44px]">
-                        <Edit className="w-3.5 h-3.5 mr-1" />
-                        Edit
-                      </Button>
-                    </div>
+                    <p className="text-sl-text-muted mb-2">Bio</p>
                     <p className="text-sl-text-primary whitespace-pre-wrap min-h-[60px]">
                       {profileData.tutorProfile.bio || (
                         <span className="text-sl-text-muted italic">No bio yet. Add one to help students get to know you!</span>
@@ -647,13 +639,7 @@ export function Profile() {
                     </p>
                   </div>
                   <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <p className="text-sl-text-muted">Subjects & Expertise</p>
-                      <Button type="button" variant="ghost" size="sm" onClick={() => setIsEditing(true)} className="min-h-[44px]">
-                        <Edit className="w-3.5 h-3.5 mr-1" />
-                        Edit
-                      </Button>
-                    </div>
+                    <p className="text-sl-text-muted mb-2">Subjects & Expertise</p>
                     {profileData.tutorProfile.subjects.length > 0 ? (
                       <div className="flex flex-wrap gap-2">
                         {profileData.tutorProfile.subjects.map((subject: string) => {
@@ -897,15 +883,6 @@ export function Profile() {
                 </div>
               )}
 
-              {/* Edit button when not editing */}
-              {!isEditing && (
-                <div className="pt-3 border-t border-sl-border">
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setIsEditing(true)} className="min-h-[44px] w-full sm:w-auto">
-                    <Edit className="w-4 h-4 mr-1" />
-                    Edit Tutor Profile
-                  </Button>
-                </div>
-              )}
             </div>
           </SectionCard>
         )}

@@ -45,14 +45,12 @@ import { useToast } from '@/components/ui/toaster'
 import imageCompression from 'browser-image-compression'
 import {
   getProfile,
-  updateProfile,
   updateTutorProfile,
-  uploadProfilePhoto,
   removeProfilePhoto,
   type UserProfile,
-  type UpdateProfileRequest,
   type UpdateTutorProfileRequest,
 } from '@/services/profileService'
+import { api } from '@/services/api'
 import { getSubjects } from '@/services/tutorService'
 
 type ExpertiseLevel = 'beginner' | 'intermediate' | 'advanced'
@@ -105,7 +103,10 @@ const subjectSchema = z.object({
 const profileSchema = z.object({
   fullName: z.string().min(2, 'Full name must be at least 2 characters').max(100),
   course: z.string().min(2, 'Course must be at least 2 characters').max(100),
+  yearLevel: z.string().max(20).optional(),
+  learningGoal: z.string().max(500).optional(),
   bio: z.string().max(MAX_BIO_LENGTH, `Bio must be less than ${MAX_BIO_LENGTH} characters`).optional(),
+  college: z.string().optional(),
   subjects: z.array(subjectSchema).optional(),
   expertise: z.enum(['beginner', 'intermediate', 'advanced']).optional(),
 })
@@ -299,24 +300,33 @@ export function Profile() {
 
     setSaving(true)
     try {
-      // 1. Upload new avatar if one was selected
+      // Build FormData to send avatar + profile data in ONE request
+      const formData = new FormData()
+      formData.append('fullName', data.fullName)
+      formData.append('course', data.course)
+      if (data.yearLevel) formData.append('yearLevel', data.yearLevel)
+      if (data.learningGoal) formData.append('learningGoal', data.learningGoal)
+      if (data.bio) formData.append('bio', data.bio)
+      if (data.college) formData.append('college', data.college)
+
+      // Include avatar file if selected
       if (avatarFile) {
         setUploading(true)
-        const photoResult = await uploadProfilePhoto(avatarFile)
-        setAvatarPreview(photoResult.profilePicture)
-        setAvatarFile(null)
-        updateUser({ avatar: photoResult.profilePicture })
-        setUploading(false)
+        formData.append('photo', avatarFile)
       }
 
-      // 2. Update basic profile
-      const basicPayload = {
-        fullName: data.fullName,
-        course: data.course,
-      } as UpdateProfileRequest
-      await updateProfile(basicPayload)
+      // Send multipart PATCH to /api/profile
+      const response = await api.patch<{ profile: UserProfile }>('/profile', formData)
 
-      // 3. Update tutor profile (tutors only)
+      // Update avatar preview and auth state immediately from response
+      if (response.profile.profilePicture) {
+        setAvatarPreview(response.profile.profilePicture)
+        updateUser({ avatar: response.profile.profilePicture })
+      }
+      setAvatarFile(null)
+      setUploading(false)
+
+      // 2. Update tutor profile (tutors only)
       if (isTutor) {
         const subjects = data.subjects || []
         const expertiseLevels: Record<string, string> = {}
@@ -333,10 +343,9 @@ export function Profile() {
         await updateTutorProfile(tutorPayload)
       }
 
-      // 4. Refresh local state
-      const refreshed = await getProfile()
-      setProfileData(refreshed)
-      reset(buildFormValues(refreshed))
+      // 3. Refresh local state from response
+      setProfileData(response.profile)
+      reset(buildFormValues(response.profile))
       updateUser({ fullName: data.fullName, course: data.course } as any)
 
       setIsEditing(false)
@@ -492,9 +501,9 @@ export function Profile() {
           icon={<User className="w-5 h-5" />}
           className="animate-in slide-up"
         >
-          <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
+          <div className="flex flex-col items-center gap-4 sm:gap-6">
             {/* Avatar */}
-            <div className="relative flex-shrink-0">
+            <div className="relative">
               <div className="relative">
                 <Avatar
                   src={avatarSrc}
@@ -553,7 +562,7 @@ export function Profile() {
             </div>
 
             {/* Basic Info */}
-            <div className="flex-1 text-center min-w-0">
+            <div className="w-full text-center">
               {isEditing ? (
                 <div className="space-y-3 w-full max-w-sm mx-auto">
                   <Input
@@ -587,8 +596,8 @@ export function Profile() {
                 </div>
               ) : (
                 <div>
-                  <h2 className="text-xl sm:text-2xl font-bold text-sl-text-primary text-center sm:text-left break-words mb-1">{user?.fullName}</h2>
-                  <p className="text-sm sm:text-base text-sl-text-secondary text-center sm:text-left truncate mb-3">{user?.email}</p>
+                  <h2 className="text-xl sm:text-2xl font-bold text-sl-text-primary text-center break-words mb-1">{user?.fullName}</h2>
+                  <p className="text-sm sm:text-base text-sl-text-secondary text-center truncate mb-3">{user?.email}</p>
                   <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
                     <Badge variant="outline" className="gap-1.5">
                       <GraduationCap className="w-3 h-3" />

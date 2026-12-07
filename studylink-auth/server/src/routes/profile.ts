@@ -341,8 +341,9 @@ router.get('/:id', validateParams(profileParamsSchema), asyncHandler(async (req,
 /**
  * PATCH /api/profile
  * Update current user's profile
+ * Accepts multipart/form-data for avatar upload (field: 'photo')
  */
-router.patch('/', authenticate, validateBody(updateProfileSchema), asyncHandler(async (req, res) => {
+router.patch('/', authenticate, upload.single('photo'), validateBody(updateProfileSchema), asyncHandler(async (req, res) => {
   const userId = parseInt(req.user!.id, 10)
   const data = req.body
 
@@ -374,7 +375,7 @@ router.patch('/', authenticate, validateBody(updateProfileSchema), asyncHandler(
   const yearLevel = data.yearLevel ? parseInt(data.yearLevel, 10) : undefined
 
   // Update user profile
-  const updatedProfile = await prisma.user_profiles.update({
+  let updatedProfile = await prisma.user_profiles.update({
     where: { user_id: userId },
     data: {
       ...(firstName !== undefined && { first_name: firstName }),
@@ -393,11 +394,66 @@ router.patch('/', authenticate, validateBody(updateProfileSchema), asyncHandler(
       learning_goal: true,
       bio: true,
       college_id: true,
+      profile_picture: true,
       colleges: {
         select: { college_code: true, college_name: true },
       },
     },
   })
+
+  // If photo uploaded as part of multipart request, upload and update profile picture
+  if (req.file) {
+    let fileUrl: string
+
+    if (UPLOAD_STORAGE === 'supabase' && SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
+      const { createClient } = await import('@supabase/supabase-js')
+      const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+
+      const ext = req.file.mimetype === 'image/png' ? '.png' : '.webp'
+      const fileName = `${userId}/${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`
+      const filePath = `avatars/${fileName}`
+
+      const { error: uploadError } = await supabase.storage
+        .from(SUPABASE_BUCKET)
+        .upload(filePath, req.file.buffer, {
+          contentType: req.file.mimetype,
+          upsert: false,
+        })
+
+      if (uploadError) {
+        throw ApiError.internal('Failed to upload to Supabase Storage: ' + uploadError.message)
+      }
+
+      const { data: { publicUrl } } = supabase.storage
+        .from(SUPABASE_BUCKET)
+        .getPublicUrl(filePath)
+
+      fileUrl = publicUrl
+    } else {
+      const fileName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(req.file.originalname).toLowerCase()}`
+      const filePath = path.join(uploadDir, fileName)
+      fs.writeFileSync(filePath, req.file.buffer)
+      fileUrl = `/uploads/${fileName}`
+    }
+
+    updatedProfile = await prisma.user_profiles.update({
+      where: { user_id: userId },
+      data: { profile_picture: fileUrl },
+      select: {
+        first_name: true,
+        last_name: true,
+        program: true,
+        year_level: true,
+        learning_goal: true,
+        bio: true,
+        college_id: true,
+        profile_picture: true,
+        colleges: {
+          select: { college_code: true, college_name: true },
+        },
+      },
+    })
+  }
 
   const collegeDisplay = updatedProfile.colleges
     ? `${updatedProfile.colleges.college_code} - ${updatedProfile.colleges.college_name}`
@@ -413,7 +469,8 @@ router.patch('/', authenticate, validateBody(updateProfileSchema), asyncHandler(
       college: collegeDisplay,
       learningGoal: updatedProfile.learning_goal,
       bio: updatedProfile.bio,
-      tutorBio: updatedProfile.bio, // bio is in user_profiles, not tutor_profiles
+      tutorBio: updatedProfile.bio,
+      profilePicture: updatedProfile.profile_picture,
     },
     message: 'Profile updated successfully',
   })
@@ -422,8 +479,9 @@ router.patch('/', authenticate, validateBody(updateProfileSchema), asyncHandler(
 /**
  * PATCH /api/profile/tutor
  * Update tutor profile (tutor/both only)
+ * Accepts multipart/form-data for avatar upload (field: 'photo')
  */
-router.patch('/tutor', authenticate, authorize('tutor', 'both'), validateBody(updateTutorProfileSchema), asyncHandler(async (req, res) => {
+router.patch('/tutor', authenticate, authorize('tutor', 'both'), upload.single('photo'), validateBody(updateTutorProfileSchema), asyncHandler(async (req, res) => {
   const userId = parseInt(req.user!.id, 10)
   const data = req.body
 

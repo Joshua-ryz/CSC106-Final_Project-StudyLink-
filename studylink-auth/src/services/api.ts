@@ -121,12 +121,15 @@ class ApiClient {
       const timeoutId = timeout > 0 ? setTimeout(() => controller.abort(), timeout) : null
 
       try {
+        // Don't set Content-Type for FormData - let browser set it with boundary
+        const isFormData = fetchOptions.body instanceof FormData
+        const requestHeaders = isFormData
+          ? { ...headers }
+          : { ...this.defaultHeaders, ...headers }
+
         const response = await fetch(url, {
           ...fetchOptions,
-          headers: {
-            ...this.defaultHeaders,
-            ...headers,
-          },
+          headers: requestHeaders,
           credentials: 'include',
           signal: controller.signal,
         })

@@ -81,9 +81,19 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
 })
 
-// Body parsing
-app.use(express.json({ limit: '10mb' }))
-app.use(express.urlencoded({ extended: true, limit: '10mb' }))
+// Body parsing - apply globally but skip for multipart/form-data (handled by multer)
+// Use a custom middleware to conditionally parse JSON
+app.use((req, res, next) => {
+  // Skip JSON parsing for multipart/form-data (file uploads)
+  const contentType = req.headers['content-type'] || ''
+  if (contentType.startsWith('multipart/form-data')) {
+    return next()
+  }
+  express.json({ limit: '10mb' })(req, res, (err) => {
+    if (err) return next(err)
+    express.urlencoded({ extended: true, limit: '10mb' })(req, res, next)
+  })
+})
 app.use(cookieParser())
 
 // Static file serving for uploads

@@ -265,6 +265,32 @@ export const resetPasswordSchema = z.object({
 export type ResetPasswordFormData = z.infer<typeof resetPasswordSchema>
 
 /**
+ * Zod schema for the Reset Password PAGE form (password + confirm only).
+ * The token comes from the URL and is passed to the API separately.
+ * Password rules are identical to registration.
+ */
+export const resetPasswordFormSchema = z
+  .object({
+    password: z
+      .string()
+      .min(1, 'Password is required')
+      .min(MIN_PASSWORD_LENGTH, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`)
+      .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+      .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
+      .regex(/[0-9]/, 'Password must contain at least one number')
+      .regex(/[^A-Za-z0-9]/, 'Password must contain at least one special character'),
+    confirmPassword: z
+      .string()
+      .min(1, 'Please confirm your password'),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Passwords do not match',
+    path: ['confirmPassword'],
+  })
+
+export type ResetPasswordFormFormData = z.infer<typeof resetPasswordFormSchema>
+
+/**
  * Password requirements - re-exported for components that need them
  */
 export { PASSWORD_REQUIREMENTS }

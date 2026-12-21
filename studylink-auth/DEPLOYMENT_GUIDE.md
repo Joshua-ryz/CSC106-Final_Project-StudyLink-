@@ -62,12 +62,13 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 | `JWT_EXPIRES_IN` | `15m` | |
 | `REFRESH_TOKEN_SECRET` | **64+ char random string (DIFFERENT from JWT_SECRET)** | Generate separately |
 | `REFRESH_TOKEN_EXPIRES_IN` | `7d` | |
-| `FRONTEND_URL` | `https://your-app.vercel.app` | **Exact Vercel deployment URL** |
-| `SMTP_HOST` | `smtp.your-provider.com` | Optional - for password reset emails |
-| `SMTP_PORT` | `587` | |
-| `SMTP_USER` | `your-email@domain.com` | |
-| `SMTP_PASS` | `your-email-password` | |
-| `EMAIL_FROM` | `StudyLink <noreply@studylink.edu.ph>` | |
+| `FRONTEND_URL` | `https://studylink-orpin.vercel.app` | **Exact Vercel deployment URL — also used to build reset-password links in emails** |
+| `EMAIL_PROVIDER` | `brevo` | `auto` (default) picks Brevo when `BREVO_API_KEY` is set; SMTP is NEVER auto-used in production because Render blocks ports 25/465/587 |
+| `BREVO_API_KEY` | `xkeysib-...` | Brevo Dashboard → SMTP & API → API Keys. **Required for password reset emails on Render** |
+| `EMAIL_FROM_NAME` | `StudyLink Support` | Display name on outgoing emails |
+| `EMAIL_FROM_EMAIL` | `studylink.support.csu@gmail.com` | Must be a **verified sender** in Brevo (Dashboard → Senders) |
+| `RESET_TOKEN_TTL_MINUTES` | `30` | Reset link lifetime (optional, default 30) |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | — | **Local development only** (Gmail App Password). Do not rely on these for Render — outbound SMTP is blocked |
 | `UPLOAD_STORAGE` | `supabase` | **Required for persistent uploads on Render** |
 | `SUPABASE_URL` | `https://[PROJECT_REF].supabase.co` | From Supabase Settings → API |
 | `SUPABASE_SERVICE_ROLE_KEY` | `your-service-role-key` | From Supabase Settings → API (keep secret!) |
@@ -204,12 +205,15 @@ JWT_SECRET="[64+ CHAR RANDOM STRING]"
 JWT_EXPIRES_IN="15m"
 REFRESH_TOKEN_SECRET="[DIFFERENT 64+ CHAR RANDOM STRING]"
 REFRESH_TOKEN_EXPIRES_IN="7d"
-FRONTEND_URL="https://your-app.vercel.app"
-SMTP_HOST="smtp.example.com"
-SMTP_PORT=587
-SMTP_USER="your-email@domain.com"
-SMTP_PASS="your-email-password"
-EMAIL_FROM="StudyLink <noreply@studylink.edu.ph>"
+FRONTEND_URL="https://studylink-orpin.vercel.app"
+EMAIL_PROVIDER="brevo"
+BREVO_API_KEY="[BREVO API KEY]"
+EMAIL_FROM_NAME="StudyLink Support"
+EMAIL_FROM_EMAIL="studylink.support.csu@gmail.com"
+RESET_TOKEN_TTL_MINUTES=30
+# NOTE: SMTP_* vars are for LOCAL development only (Gmail App Password).
+# Render blocks outbound SMTP ports 25/465/587 — password reset emails on
+# Render MUST go through Brevo (HTTPS API, port 443).
 UPLOAD_STORAGE="supabase"
 SUPABASE_URL="https://[PROJECT_REF].supabase.co"
 SUPABASE_SERVICE_ROLE_KEY="[SERVICE ROLE KEY]"

@@ -11,6 +11,7 @@ import { NotificationProvider } from '@/context/NotificationContext'
 import { Login } from '@/pages/Login'
 import { SignUp } from '@/pages/SignUp'
 import { ForgotPassword } from '@/pages/ForgotPassword'
+import { ResetPassword } from '@/pages/ResetPassword'
 import { Dashboard } from '@/pages/Dashboard'
 import { FindTutor } from '@/pages/FindTutor'
 import { BookSession } from '@/pages/BookSession'
@@ -33,6 +34,7 @@ function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<SignUp />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
         </Route>
 
         {/* Protected routes (require authentication) - all roles */}

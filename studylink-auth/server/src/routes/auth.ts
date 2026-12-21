@@ -13,6 +13,12 @@ import { authenticate, generateTokens, verifyRefreshToken, requireAdmin } from '
 import { ApiError } from '../middleware/errorHandler'
 import prisma from '../config/database'
 import { env } from '../config/env'
+import {
+  sendPasswordResetEmail,
+  resolveProvider,
+  EmailConfigError,
+  EmailSendError,
+} from '../services/emailService'
 
 const router = Router()
 
@@ -163,6 +169,7 @@ const registerSchema = z.object({
 const forgotPasswordSchema = z.object({
   email: z
     .string()
+    .trim()
     .email('Invalid email format')
     .toLowerCase()
     .refine((email) => email.endsWith(CSU_EMAIL_DOMAIN), CSU_EMAIL_ERROR),
@@ -839,13 +846,85 @@ router.get('/me', authenticate, asyncHandler(async (req, res) => {
 }))
 
 /**
+ * Password-reset request rate limiting (in-memory sliding window).
+ * - Per email: stops someone spamming one inbox with reset emails.
+ * - Per IP: stops scripted abuse from a single client.
+ * Development gets generous limits so the flow can be tested freely.
+ * NOTE: state lives in process memory — it resets on redeploy/restart, which is
+ * acceptable for a single Render instance.
+ */
+const resetRequestTimestamps = new Map<string, number[]>()
+
+const RESET_EMAIL_LIMIT_PER_HOUR = env.nodeEnv === 'development' ? 1000 : 5
+const RESET_IP_LIMIT_PER_HOUR = env.nodeEnv === 'development' ? 1000 : 10
+const RESET_WINDOW_MS = 60 * 60 * 1000
+
+function checkResetRateLimit(key: string, limit: number): { allowed: boolean; retryAfterSeconds: number } {
+  const now = Date.now()
+  const timestamps = (resetRequestTimestamps.get(key) || []).filter(t => now - t < RESET_WINDOW_MS)
+
+  if (timestamps.length >= limit) {
+    const oldest = timestamps[0]
+    const retryAfterSeconds = Math.ceil((oldest + RESET_WINDOW_MS - now) / 1000)
+    resetRequestTimestamps.set(key, timestamps)
+    return { allowed: false, retryAfterSeconds }
+  }
+
+  timestamps.push(now)
+  resetRequestTimestamps.set(key, timestamps)
+  return { allowed: true, retryAfterSeconds: 0 }
+}
+
+// Opportunistic cleanup so the map can't grow unbounded (runs at most every 5 min)
+let lastRateLimitCleanup = Date.now()
+function cleanupResetRateLimits() {
+  const now = Date.now()
+  if (now - lastRateLimitCleanup < 5 * 60 * 1000) return
+  lastRateLimitCleanup = now
+  for (const [key, timestamps] of resetRequestTimestamps) {
+    const fresh = timestamps.filter(t => now - t < RESET_WINDOW_MS)
+    if (fresh.length === 0) resetRequestTimestamps.delete(key)
+    else resetRequestTimestamps.set(key, fresh)
+  }
+}
+
+const GENERIC_RESET_MESSAGE =
+  'If an account exists with that email, you will receive a password reset link shortly.'
+
+/**
  * POST /api/auth/forgot-password
  * Request password reset email
+ *
+ * Security notes:
+ * - The response is identical whether or not the account exists (no enumeration).
+ * - The email is only actually sent when the account exists.
+ * - The plain reset token is NEVER logged; only its hash is stored.
  */
 router.post('/forgot-password', validateBody(forgotPasswordSchema), asyncHandler(async (req, res) => {
-  const { email } = req.body
+  cleanupResetRateLimits()
 
-  // Find user (but don't reveal if exists)
+  const email = String(req.body.email).trim().toLowerCase()
+  const ip = req.ip || req.socket?.remoteAddress || 'unknown'
+
+  // Rate limit per email and per IP before touching the database
+  const emailLimit = checkResetRateLimit(`email:${email}`, RESET_EMAIL_LIMIT_PER_HOUR)
+  if (!emailLimit.allowed) {
+    console.warn(`[Reset] Rate limit hit for email ${email} (retry in ${emailLimit.retryAfterSeconds}s)`)
+    throw new ApiError(
+      'Too many reset requests for this email address. Please try again later.',
+      429
+    )
+  }
+  const ipLimit = checkResetRateLimit(`ip:${ip}`, RESET_IP_LIMIT_PER_HOUR)
+  if (!ipLimit.allowed) {
+    console.warn(`[Reset] Rate limit hit for IP ${ip} (retry in ${ipLimit.retryAfterSeconds}s)`)
+    throw new ApiError(
+      'Too many reset requests from this network. Please try again later.',
+      429
+    )
+  }
+
+  // Find user (case-insensitive; emails are normalized + trimmed above and on registration)
   const user = await prisma.user.findFirst({
     where: {
       email: {
@@ -853,23 +932,28 @@ router.post('/forgot-password', validateBody(forgotPasswordSchema), asyncHandler
         mode: 'insensitive',
       },
     },
+    select: { user_id: true, email: true },
   })
 
-  // Always return success to prevent email enumeration
+  // Always return the same message whether or not the account exists
   if (!user) {
-    return res.json({
-      message: 'If an account exists with that email, you will receive a password reset link shortly.',
-    })
+    console.log(`[Reset] No account found for ${email} — sending generic response, no email`)
+    return res.json({ message: GENERIC_RESET_MESSAGE })
   }
 
-  // Generate reset token
+  // Invalidate any previous unused tokens for this user (only one active link at a time)
+  await prisma.passwordResetToken.updateMany({
+    where: { user_id: user.user_id, used_at: null },
+    data: { used_at: new Date() },
+  })
+
+  // Generate a secure random reset token; store only its SHA-256 hash
   const resetToken = crypto.randomBytes(32).toString('hex')
   const tokenHash = hashToken(resetToken)
 
-  const expiresAt = new Date()
-  expiresAt.setHours(expiresAt.getHours() + 1) // 1 hour expiry
+  const ttlMinutes = env.email.resetTokenTtlMinutes
+  const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000)
 
-  // Store reset token hash
   await prisma.passwordResetToken.create({
     data: {
       user_id: user.user_id,
@@ -878,18 +962,43 @@ router.post('/forgot-password', validateBody(forgotPasswordSchema), asyncHandler
     },
   })
 
-  // TODO: Send email with reset link
-  // const resetUrl = `${env.frontendUrl}/reset-password?token=${resetToken}`
-  // await sendPasswordResetEmail(user.email, resetUrl)
+  const resetUrl = `${env.frontendUrl.replace(/\/+$/, '')}/reset-password?token=${resetToken}`
 
-  // For development, log the token
-  if (env.nodeEnv === 'development') {
-    console.log(`🔑 Password reset token for ${email}: ${resetToken}`)
+  console.log(
+    `[Reset] Token created for user ${user.user_id} (${user.email}); ` +
+    `expires_at=${expiresAt.toISOString()}; resetUrl host=${new URL(resetUrl).host}`
+  )
+
+  // Actually send the email. On provider failure, surface a generic error so the
+  // user isn't shown a fake success (the exact cause goes to the server logs only).
+  try {
+    const provider = resolveProvider()
+    console.log(`[Reset] Attempting to send reset email to ${user.email} via provider '${provider}' ` +
+      `(from: "${env.email.fromName}" <${env.email.fromEmail || env.smtp.user || '?'}>)`)
+
+    const result = await sendPasswordResetEmail({
+      to: user.email,
+      resetUrl,
+    })
+
+    console.log(`[Reset] SUCCESS: password reset email sent to ${user.email} via ${result.provider}` +
+      (result.messageId ? ` (messageId: ${result.messageId})` : ''))
+  } catch (err) {
+    if (err instanceof EmailConfigError) {
+      console.error(`[Reset] CONFIGURATION ERROR — email NOT sent to ${user.email}: ${err.message}`)
+    } else if (err instanceof EmailSendError) {
+      console.error(`[Reset] SEND FAILED via ${err.provider} — email NOT delivered to ${user.email}: ${err.message}`)
+      if (err.detail) console.error(`[Reset] Provider detail: ${err.detail}`)
+    } else {
+      console.error(`[Reset] UNEXPECTED ERROR — email NOT sent to ${user.email}:`, err)
+    }
+    throw new ApiError(
+      "We couldn't send the reset email right now. Please try again in a few minutes.",
+      503
+    )
   }
 
-  res.json({
-    message: 'If an account exists with that email, you will receive a password reset link shortly.',
-  })
+  res.json({ message: GENERIC_RESET_MESSAGE })
 }))
 
 /**
@@ -899,21 +1008,27 @@ router.post('/forgot-password', validateBody(forgotPasswordSchema), asyncHandler
 router.post('/reset-password', validateBody(resetPasswordSchema), asyncHandler(async (req, res) => {
   const { token, password } = req.body
 
-  // Hash the provided token to compare with stored hash
+  // Hash the provided token to compare with stored hash (plain token never stored/logged)
   const tokenHash = hashToken(token)
 
-  // Find valid reset token
+  // Look up the token WITHOUT filtering by expiry/used status, so we can tell the
+  // user precisely why it failed. Someone who can guess a token hash this way
+  // already possesses the link, so these messages leak nothing new.
   const resetToken = await prisma.passwordResetToken.findFirst({
-    where: {
-      token_hash: tokenHash,
-      expires_at: { gt: new Date() },
-      used_at: null,
-    },
-    include: { users: true },
+    where: { token_hash: tokenHash },
+    orderBy: { created_at: 'desc' },
   })
 
   if (!resetToken) {
-    throw ApiError.badRequest('Invalid or expired reset token')
+    throw ApiError.badRequest('This reset link is invalid. Please request a new one.')
+  }
+
+  if (resetToken.used_at) {
+    throw ApiError.badRequest('This reset link has already been used. Please request a new one.')
+  }
+
+  if (resetToken.expires_at.getTime() <= Date.now()) {
+    throw ApiError.badRequest('This reset link has expired. Please request a new one.')
   }
 
   // Hash new password
@@ -925,17 +1040,21 @@ router.post('/reset-password', validateBody(resetPasswordSchema), asyncHandler(a
     data: { password_hash: passwordHash },
   })
 
-  // Mark token as used
-  await prisma.passwordResetToken.update({
-    where: { reset_id: resetToken.reset_id },
+  // Mark this token as used AND invalidate every other unused token for the user,
+  // so only the link that was just consumed can ever have worked.
+  await prisma.passwordResetToken.updateMany({
+    where: { user_id: resetToken.user_id, used_at: null },
     data: { used_at: new Date() },
   })
 
-  // Revoke all refresh tokens for this user (force re-login)
+  // Revoke all refresh tokens for this user (old sessions cannot continue)
   await prisma.refreshToken.updateMany({
     where: { user_id: resetToken.user_id },
     data: { revoked_at: new Date() },
   })
+
+  console.log(`[Reset] Password changed successfully for user ${resetToken.user_id}; ` +
+    `reset token consumed, refresh tokens revoked`)
 
   res.json({ message: 'Password reset successfully. Please log in with your new password.' })
 }))

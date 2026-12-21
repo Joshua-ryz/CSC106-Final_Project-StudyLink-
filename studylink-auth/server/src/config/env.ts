@@ -23,6 +23,31 @@ interface EnvConfig {
     pass: string
     from: string
   }
+  email: {
+    /** 'auto' | 'brevo' | 'smtp' | 'console' — see services/emailService.ts */
+    provider: string
+    brevoApiKey: string
+    fromName: string
+    fromEmail: string
+    /** Password reset token lifetime in minutes (default 30) */
+    resetTokenTtlMinutes: number
+  }
+}
+
+/**
+ * Parse a "Display Name <address@domain>" style EMAIL_FROM value.
+ * Returns [name, address]; either can be '' when not provided.
+ */
+function parseEmailFrom(raw: string): [string, string] {
+  const match = raw.match(/^\s*"?([^"<]*)"?\s*<\s*([^>]+)\s*>\s*$/)
+  if (match) {
+    return [match[1].trim(), match[2].trim()]
+  }
+  // Bare address, no display name
+  if (/^\S+@\S+$/.test(raw.trim())) {
+    return ['', raw.trim()]
+  }
+  return ['', '']
 }
 
 function getEnv(key: string, defaultValue?: string): string {
@@ -34,6 +59,9 @@ function getEnv(key: string, defaultValue?: string): string {
   return value
 }
 
+const rawEmailFrom = getEnv('EMAIL_FROM', '')
+const [parsedFromName, parsedFromEmail] = parseEmailFrom(rawEmailFrom)
+
 export const env: EnvConfig = {
   port: parseInt(getEnv('PORT', '3001'), 10),
   nodeEnv: getEnv('NODE_ENV', 'development'),
@@ -44,11 +72,21 @@ export const env: EnvConfig = {
   refreshTokenExpiresIn: getEnv('REFRESH_TOKEN_EXPIRES_IN', '7d'),
   frontendUrl: getEnv('FRONTEND_URL', 'http://localhost:5173'),
   smtp: {
-    host: getEnv('SMTP_HOST', 'smtp.example.com'),
+    host: getEnv('SMTP_HOST', 'smtp.gmail.com'),
     port: parseInt(getEnv('SMTP_PORT', '587'), 10),
     user: getEnv('SMTP_USER', ''),
     pass: getEnv('SMTP_PASS', ''),
-    from: getEnv('EMAIL_FROM', 'StudyLink <noreply@studylink.edu.ph>'),
+    from: rawEmailFrom || 'StudyLink <noreply@studylink.edu.ph>',
+  },
+  email: {
+    // 'auto' (default) picks brevo → smtp → console(dev only); see emailService.ts
+    provider: getEnv('EMAIL_PROVIDER', 'auto').toLowerCase(),
+    brevoApiKey: getEnv('BREVO_API_KEY', ''),
+    // Dedicated vars win; fall back to parsing EMAIL_FROM; final default is the
+    // StudyLink support sender name required by the product.
+    fromName: getEnv('EMAIL_FROM_NAME', '') || parsedFromName || 'StudyLink Support',
+    fromEmail: getEnv('EMAIL_FROM_EMAIL', '') || parsedFromEmail || '',
+    resetTokenTtlMinutes: parseInt(getEnv('RESET_TOKEN_TTL_MINUTES', '30'), 10) || 30,
   },
 }
 

@@ -228,7 +228,7 @@ VITE_API_URL="https://your-backend.onrender.com/api"
 ### GitHub Actions Example (`.github/workflows/deploy.yml`)
 ```yaml
 name: Deploy
-on:
+on
   push:
     branches: [main]
 

@@ -622,8 +622,8 @@ export function SignUp() {
     const showCollege = isSeeker || isTutor || isBoth
 
     return (
-      <div className="space-y-4 sm:space-y-5 animate-in slide-up" ref={formPanelRef}>
-        <p className="text-sm text-sl-text-secondary mb-2">{subtitle}</p>
+      <div className="space-y-5 sm:space-y-6 animate-in slide-up" ref={formPanelRef}>
+        <p className="text-sm text-sl-text-secondary">{subtitle}</p>
 
         {/* College / Academic Affiliation - shown for all roles */}
         {showCollege && (
@@ -644,11 +644,16 @@ export function SignUp() {
 
         {/* Student Details Section - shown for seeker and both */}
         {(isSeeker || isBoth) && (
-          <fieldset className="space-y-4 p-3 sm:p-4 bg-sl-bg-input/30 border border-sl-border/50 rounded-xl" data-error-path="subjectsNeedHelp">
-            <legend className="flex items-center gap-2 text-base font-semibold text-sl-text-primary mb-2">
+          <div
+            role="group"
+            aria-labelledby="student-details-heading"
+            className="space-y-4 sm:space-y-5 p-4 sm:p-5 bg-sl-bg-input/30 border border-sl-border/50 rounded-xl"
+            data-error-path="subjectsNeedHelp"
+          >
+            <div id="student-details-heading" className="flex items-center gap-2 text-base font-semibold text-sl-text-primary">
               <GraduationCap className="w-5 h-5 text-sl-accent-primary" aria-hidden="true" />
               Student Details
-            </legend>
+            </div>
 
             <YearLevelSelect
               label="Year Level"
@@ -703,16 +708,21 @@ export function SignUp() {
                 </p>
               )}
             </div>
-          </fieldset>
+          </div>
         )}
 
         {/* Tutor Details Section - shown for tutor and both */}
         {(isTutor || isBoth) && (
-          <fieldset className="space-y-4 p-3 sm:p-4 bg-sl-bg-input/30 border border-sl-border/50 rounded-xl" data-error-path="subjectsCanTutor">
-            <legend className="flex items-center gap-2 text-base font-semibold text-sl-text-primary mb-2">
+          <div
+            role="group"
+            aria-labelledby="tutor-details-heading"
+            className="space-y-4 sm:space-y-5 p-4 sm:p-5 bg-sl-bg-input/30 border border-sl-border/50 rounded-xl"
+            data-error-path="subjectsCanTutor"
+          >
+            <div id="tutor-details-heading" className="flex items-center gap-2 text-base font-semibold text-sl-text-primary">
               <UserCheck className="w-5 h-5 text-sl-accent-secondary" aria-hidden="true" />
               Tutor Details
-            </legend>
+            </div>
 
             <YearLevelSelect
               label="Year Level"
@@ -774,7 +784,7 @@ export function SignUp() {
                 </p>
               )}
             </div>
-          </fieldset>
+          </div>
         )}
       </div>
     )

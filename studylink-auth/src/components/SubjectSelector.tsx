@@ -177,7 +177,7 @@ export const SubjectSelector = forwardRef<HTMLDivElement, SubjectSelectorProps>(
 
         {/* Predefined subject chips - responsive grid */}
         <div
-          className="grid grid-cols-1 min-[341px]:grid-cols-2 gap-3 mb-4"
+          className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-3 mb-4"
           role="listbox"
           aria-label="Available subjects"
         >

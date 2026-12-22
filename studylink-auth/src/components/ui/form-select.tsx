@@ -1,6 +1,6 @@
 import * as React from 'react'
 import * as SelectPrimitive from '@radix-ui/react-select'
-import { Check, ChevronDown, ChevronUp } from 'lucide-react'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { cn } from '@/utils'
 
 const Select = SelectPrimitive.Root
@@ -63,30 +63,42 @@ const SelectScrollDownButton = React.forwardRef<
 ))
 SelectScrollDownButton.displayName = SelectPrimitive.ScrollDownButton.displayName
 
+/**
+ * Minimum usable list height in px. If less than this fits below the field,
+ * the list opens upward instead (where there is usually more room).
+ */
+const MIN_LIST_HEIGHT = 160
+
 const SelectContent = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content> & {
     maxHeight?: number
   }
->(({ className, maxHeight = 280, children, position = 'popper', sideOffset = 4, ...props }, ref) => (
+>(({ className, maxHeight = 280, children, position = 'popper', sideOffset = 4, style, ...props }, ref) => (
   <SelectPrimitive.Portal>
     <SelectPrimitive.Content
       ref={ref}
       className={cn(
-        'relative z-50 max-h-[280px] overflow-hidden rounded-xl border border-sl-border bg-sl-bg-card text-sl-text-primary shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
+        'relative z-50 overflow-hidden rounded-xl border border-sl-border bg-sl-bg-card text-sl-text-primary shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
         className
       )}
+      style={{
+        // Fit the list into the space available on the side it opens:
+        // - Radix prefers opening downward; the list shrinks to the available
+        //   height so it stays fully visible (and scrollable) instead of
+        //   covering the card above on small screens.
+        // - It only flips upward (Radix collision handling) when even the
+        //   minimum usable height does not fit below the field.
+        // --radix-select-content-available-height is provided by the Radix popper.
+        maxHeight: `min(${maxHeight}px, max(${MIN_LIST_HEIGHT}px, var(--radix-select-content-available-height, ${MIN_LIST_HEIGHT}px)))`,
+        ...style,
+      }}
       position={position}
       sideOffset={sideOffset}
       {...props}
     >
       <SelectScrollUpButton />
-      <SelectPrimitive.Viewport
-        className={cn(
-          'p-1',
-          maxHeight && `max-h-[${maxHeight}px]`
-        )}
-      >
+      <SelectPrimitive.Viewport className="p-1">
         <SelectGroup>{children}</SelectGroup>
       </SelectPrimitive.Viewport>
       <SelectScrollDownButton />
@@ -119,7 +131,11 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex w-full cursor-default select-none items-center rounded-lg py-2.5 px-3 text-sm outline-none transition-colors focus:bg-sl-accent-primary/10 focus:text-sl-accent-primary data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-sl-accent-primary/10 data-[highlighted]:text-sl-accent-primary',
+      'relative flex w-full cursor-default select-none items-center rounded-lg py-2.5 px-3 text-sm outline-none transition-colors',
+      'focus:bg-sl-accent-primary/10 focus:text-sl-accent-primary',
+      'data-[highlighted]:bg-sl-accent-primary/10 data-[highlighted]:text-sl-accent-primary',
+      'data-[state=checked]:bg-sl-accent-primary/10 data-[state=checked]:text-sl-accent-primary',
+      'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
       inset && 'pl-8',
       className
     )}
@@ -127,11 +143,6 @@ const SelectItem = React.forwardRef<
     {...props}
   >
     {leadingIcon && <span className="mr-3 flex-shrink-0 text-sl-text-muted">{leadingIcon}</span>}
-    <span className="absolute left-3 flex h-5 w-5 items-center justify-center">
-      <SelectPrimitive.ItemIndicator>
-        <Check className="h-4 w-4 text-sl-accent-primary" />
-      </SelectPrimitive.ItemIndicator>
-    </span>
     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
   </SelectPrimitive.Item>
 ))
@@ -183,12 +194,10 @@ const FormSelect = React.forwardRef<HTMLButtonElement, FormSelectProps>(
           highlight={highlight}
           className={className}
         />
+        {/* SelectContent renders its own scroll buttons + viewport + group,
+            so options are passed through directly (no nested viewport). */}
         <SelectContent position="popper" sideOffset={4}>
-          <SelectScrollUpButton />
-          <SelectPrimitive.Viewport className="p-1 max-h-[280px]">
-            <SelectGroup>{children}</SelectGroup>
-          </SelectPrimitive.Viewport>
-          <SelectScrollDownButton />
+          {children}
         </SelectContent>
       </Select>
     )

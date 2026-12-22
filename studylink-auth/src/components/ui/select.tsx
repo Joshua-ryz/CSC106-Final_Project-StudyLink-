@@ -1,6 +1,6 @@
 import * as React from 'react'
 import * as SelectPrimitive from '@radix-ui/react-select'
-import { Check, ChevronDown, ChevronUp } from 'lucide-react'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { cn } from '@/utils'
 
 const Select = SelectPrimitive.Root
@@ -117,18 +117,17 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex w-full cursor-default select-none items-center rounded-lg py-2.5 px-3 text-sm outline-none transition-colors focus:bg-sl-accent-primary/10 focus:text-sl-accent-primary data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-sl-accent-primary/10 data-[highlighted]:text-sl-accent-primary',
+      'relative flex w-full cursor-default select-none items-center rounded-lg py-2.5 px-3 text-sm outline-none transition-colors',
+      'focus:bg-sl-accent-primary/10 focus:text-sl-accent-primary',
+      'data-[highlighted]:bg-sl-accent-primary/10 data-[highlighted]:text-sl-accent-primary',
+      'data-[state=checked]:bg-sl-accent-primary/10 data-[state=checked]:text-sl-accent-primary',
+      'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
       inset && 'pl-8',
       className
     )}
     disabled={disabled}
     {...props}
   >
-    <span className="absolute left-3 flex h-5 w-5 items-center justify-center">
-      <SelectPrimitive.ItemIndicator>
-        <Check className="h-4 w-4 text-sl-accent-primary" />
-      </SelectPrimitive.ItemIndicator>
-    </span>
     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
   </SelectPrimitive.Item>
 ))

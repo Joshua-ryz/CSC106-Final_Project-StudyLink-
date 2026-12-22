@@ -256,18 +256,16 @@ export function TutorProfile() {
           <div className="flex flex-col md:flex-row md:items-center gap-5 sm:gap-6">
             {/* Avatar with enhanced styling */}
             <div className="relative flex-shrink-0 mx-auto md:mx-0">
-              <div className="relative">
-                <Avatar
-                  src={tutor.profilePicture || undefined}
-                  alt={tutor.name}
-                  fallback={getInitials(tutor.name)}
-                  size="xl"
-                  className="ring-4 ring-sl-bg-card shadow-[0_0_0_1px_rgba(119,117,245,0.3),_0_20px_40px_rgba(0,0,0,0.3)] transition-all duration-300 hover:ring-4 hover:ring-sl-accent-primary/50 hover:scale-[1.02]"
-                />
-                {/* Online/Verified indicator */}
-                <div className="absolute -bottom-1 -right-1 w-7 h-7 bg-sl-success text-white rounded-full flex items-center justify-center ring-4 ring-sl-bg-card shadow-glow-primary">
-                  <Check className="w-4 h-4" />
-                </div>
+              <Avatar
+                src={tutor.profilePicture || undefined}
+                alt={tutor.name}
+                fallback={getInitials(tutor.name)}
+                size="xl"
+                className="ring-4 ring-sl-bg-card shadow-[0_0_0_1px_rgba(119,117,245,0.3),_0_20px_40px_rgba(0,0,0,0.3)] transition-all duration-300 hover:ring-4 hover:ring-sl-accent-primary/50 hover:scale-[1.02]"
+              />
+              {/* Verified indicator — sits on the avatar's bottom-right edge, above it */}
+              <div className="absolute bottom-0 right-0 z-20 w-5 h-5 bg-sl-success text-white rounded-full flex items-center justify-center ring-2 ring-sl-bg-card shadow-glow-primary">
+                <Check className="w-3 h-3" aria-hidden="true" />
               </div>
             </div>
 

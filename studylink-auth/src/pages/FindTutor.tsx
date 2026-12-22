@@ -691,7 +691,7 @@ export function FindTutor() {
                   <CardContent className="p-5 flex flex-col h-full">
                     {/* Tutor Header - Centered Stacked Layout */}
                     <div className="flex flex-col items-center text-center mb-4">
-                      {/* Avatar with verified badge */}
+                      {/* Avatar with sessions badge */}
                       <div className="relative mb-3">
                         <Avatar
                           src={tutor.profilePicture || undefined}
@@ -701,8 +701,8 @@ export function FindTutor() {
                           shape="circle"
                         />
                         {tutor.sessionsCount > 0 && (
-                          <span className="absolute -bottom-1 -right-1 w-6 h-6 bg-sl-accent-primary text-white text-[10px] font-medium rounded-full flex items-center justify-center ring-2 ring-sl-bg-card">
-                            <Award className="w-4 h-4" />
+                          <span className="absolute bottom-0 right-0 z-20 w-6 h-6 bg-sl-accent-primary text-white rounded-full flex items-center justify-center ring-2 ring-sl-bg-card">
+                            <Award className="w-3.5 h-3.5" aria-hidden="true" />
                           </span>
                         )}
                       </div>

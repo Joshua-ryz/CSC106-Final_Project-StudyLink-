@@ -382,29 +382,27 @@ export function BookSession() {
               }}
             >
               <div className="flex items-start gap-3 p-4">
-                {/* Avatar with gradient ring */}
+                {/* Avatar with gradient ring and verified badge */}
                 <div className="relative flex-shrink-0">
-                  <div className="relative">
-                    <Avatar
-                      src={selectedTutor.profilePicture || undefined}
-                      fallback={getInitials(selectedTutor.name)}
-                      size="xl"
-                      className="relative z-10 ring-2 ring-sl-bg-card"
+                  <Avatar
+                    src={selectedTutor.profilePicture || undefined}
+                    fallback={getInitials(selectedTutor.name)}
+                    size="xl"
+                    className="relative z-10 ring-2 ring-sl-bg-card"
+                  />
+                  {!selectedTutor.profilePicture && (
+                    <div
+                      className="absolute inset-0 rounded-full opacity-20 pointer-events-none"
+                      style={{
+                        background: `linear-gradient(135deg, hsl(${Math.abs(selectedTutor.name.split('').reduce((a, c) => a + c.charCodeAt(0), 0)) % 360}, 70%, 55%), hsl(${(Math.abs(selectedTutor.name.split('').reduce((a, c) => a + c.charCodeAt(0), 0)) + 40) % 360}, 70%, 55%))`,
+                      }}
+                      aria-hidden="true"
                     />
-                    {!selectedTutor.profilePicture && (
-                      <div
-                        className="absolute inset-0 rounded-full opacity-20 pointer-events-none"
-                        style={{
-                          background: `linear-gradient(135deg, hsl(${Math.abs(selectedTutor.name.split('').reduce((a, c) => a + c.charCodeAt(0), 0)) % 360}, 70%, 55%), hsl(${(Math.abs(selectedTutor.name.split('').reduce((a, c) => a + c.charCodeAt(0), 0)) + 40) % 360}, 70%, 55%))`,
-                        }}
-                        aria-hidden="true"
-                      />
-                    )}
-                    {/* Verified check badge */}
-                    <span className="absolute -bottom-1 -right-1 flex items-center justify-center w-5 h-5 rounded-full bg-sl-accent-primary text-white ring-2 ring-sl-bg-card">
-                      <CheckCircle className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
+                  )}
+                  {/* Verified check badge — sits on the avatar's bottom-right edge, above it */}
+                  <span className="absolute bottom-0 right-0 z-20 flex items-center justify-center w-5 h-5 rounded-full bg-sl-accent-primary text-white ring-2 ring-sl-bg-card">
+                    <CheckCircle className="w-3 h-3" aria-hidden="true" />
+                  </span>
                 </div>
 
                 {/* Info */}

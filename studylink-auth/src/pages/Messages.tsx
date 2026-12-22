@@ -42,7 +42,6 @@ import {
   type Message,
 } from '@/services/conversationService'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -231,58 +230,56 @@ interface MessageGroupProps {
 
 function MessageGroup({ messages, isOwn, participantName, participantAvatar }: MessageGroupProps) {
   return (
-    <div className={cn('flex w-full', isOwn ? 'justify-end' : 'justify-start')}>
-      <div className="flex items-end gap-2 max-w-[80%] min-w-0">
+    <div className={cn('flex w-full items-end gap-2', isOwn ? 'justify-end' : 'justify-start')}>
+      {!isOwn && (
+        <div className="w-8 shrink-0">
+          <Avatar
+            src={participantAvatar}
+            alt={participantName || 'User'}
+            fallback={getInitials(participantName)}
+            size="sm"
+          />
+        </div>
+      )}
+      {/* Bubbles wrap at ~70% of the chat area instead of being squeezed narrow */}
+      <div className={cn('flex flex-col min-w-0 max-w-[70%]', isOwn ? 'items-end' : 'items-start')}>
         {!isOwn && (
-          <div className="w-8 shrink-0">
-            <Avatar
-              src={participantAvatar}
-              alt={participantName || 'User'}
-              fallback={getInitials(participantName)}
-              size="sm"
-            />
-          </div>
+          <p className="text-xs text-sl-text-muted mb-1 ml-1">{participantName}</p>
         )}
-        <div className={cn('flex flex-col min-w-0', isOwn ? 'items-end' : 'items-start')}>
-          {!isOwn && (
-            <p className="text-xs text-sl-text-muted mb-1 ml-1">{participantName}</p>
-          )}
-          {messages.map((message, msgIndex) => (
-            <div key={message.id} className="w-full">
+        {messages.map((message, msgIndex) => (
+          <div key={message.id} className="min-w-0">
+            <div
+              className={cn(
+                'px-4 py-2 rounded-2xl text-[15px] leading-relaxed whitespace-pre-wrap break-words',
+                isOwn
+                  ? 'bg-sl-accent-primary text-white rounded-br-md shadow-sm'
+                  : 'bg-sl-bg-secondary text-sl-text-primary rounded-bl-md border border-sl-border/50',
+                msgIndex > 0 && !isOwn
+                  ? 'rounded-tl-md'
+                  : msgIndex > 0 && isOwn
+                  ? 'rounded-tr-md'
+                  : ''
+              )}
+            >
+              {message.content}
+            </div>
+            {msgIndex === messages.length - 1 && (
               <div
                 className={cn(
-                  'px-4 py-2 rounded-2xl text-sm whitespace-pre-wrap break-words',
-                  isOwn
-                    ? 'bg-sl-accent-primary text-white rounded-br-md shadow-sm'
-                    : 'bg-sl-bg-secondary text-sl-text-primary rounded-bl-md border border-sl-border/50',
-                  msgIndex > 0 && !isOwn
-                    ? 'rounded-tl-md'
-                    : msgIndex > 0 && isOwn
-                    ? 'rounded-tr-md'
-                    : ''
+                  'flex items-center gap-1.5 mt-1 px-1 text-xs',
+                  isOwn ? 'text-sl-accent-primary/70 justify-end' : 'text-sl-text-muted justify-start'
                 )}
-                style={{ width: 'fit-content', maxWidth: '80%' }}
               >
-                {message.content}
+                {isOwn && (
+                  <CheckCheck
+                    className={cn('w-4 h-4', message.isRead && 'text-sl-accent-primary/90')}
+                  />
+                )}
+                <span>{safeMessageTime(message.sentAt)}</span>
               </div>
-              {msgIndex === messages.length - 1 && (
-                <div
-                  className={cn(
-                    'flex items-center gap-1.5 mt-1 px-1 text-[11px]',
-                    isOwn ? 'text-sl-accent-primary/70 justify-end' : 'text-sl-text-muted justify-start'
-                  )}
-                >
-                  {isOwn && (
-                    <CheckCheck
-                      className={cn('w-3.5 h-3.5', message.isRead && 'text-sl-accent-primary/90')}
-                    />
-                  )}
-                  <span>{safeMessageTime(message.sentAt)}</span>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
+            )}
+          </div>
+        ))}
       </div>
     </div>
   )
@@ -360,6 +357,39 @@ export function Messages() {
     window.addEventListener('resize', checkMobile)
     return () => window.removeEventListener('resize', checkMobile)
   }, [])
+
+  // On-screen keyboard inset (phones): the layout viewport does not shrink when
+  // the keyboard opens, so track the visual viewport and expose the keyboard
+  // height. The shell subtracts it (padding-bottom) so the message input row
+  // always stays visible above the keyboard instead of hidden behind it.
+  const [keyboardInset, setKeyboardInset] = useState(0)
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const update = () => {
+      const shrink = window.innerHeight - vv.height
+      // Only treat a large shrink as a keyboard (ignore browser-bar changes)
+      setKeyboardInset(shrink > 150 ? Math.round(shrink) : 0)
+    }
+    update()
+    vv.addEventListener('resize', update)
+    vv.addEventListener('scroll', update)
+    return () => {
+      vv.removeEventListener('resize', update)
+      vv.removeEventListener('scroll', update)
+    }
+  }, [])
+
+  // When the keyboard shrinks the panel, keep the newest message in view
+  // (only if the user was already at the bottom)
+  useEffect(() => {
+    const el = messagesContainerRef.current
+    if (keyboardInset > 0 && isNearBottom && el) {
+      requestAnimationFrame(() => {
+        el.scrollTop = el.scrollHeight
+      })
+    }
+  }, [keyboardInset, isNearBottom])
 
   /* ---------------------------------------------------------------- */
   /* Data loading                                                      */
@@ -659,18 +689,24 @@ export function Messages() {
   /* Render                                                            */
   /* ---------------------------------------------------------------- */
 
-  // This page manages its own full-viewport layout, not the DashboardLayout
-  // h-dvh flex flex-col overflow-hidden
-  // Header (Topbar) is handled by DashboardLayout, so we start from the page content
-  // We need: m-3, border all sides, rounded-2xl, overflow-hidden, flex-1 flex flex-col min-h-0
-
+  // This page fills the viewport below the sticky topbar. The reserved height
+  // (--messages-reserve) covers the topbar (h-16 = 64px), the DashboardLayout
+  // <main> padding for each breakpoint, and the safe-area insets. On phones an
+  // open keyboard is subtracted as padding-bottom so the input row stays above it.
   return (
-    <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-      {/* Full viewport panel with border on all sides */}
-      <div className="m-3 flex-1 flex flex-col min-h-0 bg-sl-bg-card border border-sl-border rounded-2xl overflow-hidden custom-scrollbar">
+    <div
+      className={cn(
+        'flex flex-col min-h-0 overflow-hidden',
+        '[--messages-reserve:5.75rem] sm:[--messages-reserve:9rem] lg:[--messages-reserve:9.5rem] xl:[--messages-reserve:10rem]',
+        'h-[calc(100dvh-var(--messages-reserve)-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))]'
+      )}
+      style={isMobile && keyboardInset > 0 ? { paddingBottom: `${keyboardInset}px` } : undefined}
+    >
+      {/* Bordered panel: list + chat side by side on desktop, one pane at a time on phones */}
+      <div className="m-3 flex-1 flex flex-col lg:flex-row min-h-0 bg-sl-bg-card border border-sl-border rounded-2xl overflow-hidden">
         {/* ===== CONVERSATION LIST (left pane on desktop, full on mobile when no chat) ===== */}
         {showList && (
-          <aside className="flex flex-col flex-1 min-h-0 w-full lg:flex-none lg:w-[340px] lg:shrink-0 border-r border-sl-border overflow-hidden custom-scrollbar">
+          <aside className="flex flex-col flex-1 min-h-0 w-full lg:flex-none lg:w-[340px] lg:shrink-0 lg:border-r lg:border-sl-border overflow-hidden">
             {/* Header */}
             <div className="flex items-center justify-between h-16 shrink-0 px-3 sm:px-4 border-b border-sl-border">
               <h2 className="text-lg font-semibold text-sl-text-primary">Messages</h2>
@@ -680,16 +716,16 @@ export function Messages() {
               </Button>
             </div>
 
-            {/* Search */}
+            {/* Search - single bordered box, equal padding, fits inside the panel */}
             <div className="p-3 sm:p-4 shrink-0 border-b border-sl-border">
-              <div className="flex items-center gap-3 h-13 px-4 border border-sl-border rounded-xl bg-sl-bg-input focus-within:ring-2 focus-within:ring-sl-accent-primary/50 focus-within:border-sl-accent-primary transition-all duration-200">
+              <div className="flex items-center gap-3 h-12 px-3 sm:px-4 rounded-xl border border-sl-border bg-sl-bg-input focus-within:ring-2 focus-within:ring-sl-accent-primary/50 focus-within:border-sl-accent-primary transition-all duration-200">
                 <Search className="shrink-0 w-4 h-4 text-sl-text-muted" aria-hidden="true" />
-                <Input
+                <input
                   type="text"
                   placeholder="Search conversations..."
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
-                  className="flex-1 min-w-0 bg-transparent border-0 placeholder-sl-text-secondary/60 text-sl-text-primary focus:ring-0 focus:border-0 focus:outline-none"
+                  className="flex-1 min-w-0 bg-transparent border-0 p-0 text-sm text-sl-text-primary placeholder:text-sl-text-secondary/60 focus:outline-none"
                 />
               </div>
             </div>
@@ -765,28 +801,26 @@ export function Messages() {
                                   {conversation.unreadCount > 9 ? '9+' : conversation.unreadCount}
                                 </span>
                               )}
-                              {otherUser?.role === 'tutor' && (
-                                <span
-                                  className="absolute -top-1 -right-1 w-4 h-4 bg-sl-accent-primary text-white text-[9px] font-medium rounded-full flex items-center justify-center ring-2 ring-sl-bg-card"
-                                  aria-label="Tutor"
-                                >
-                                  <Sparkles className="w-3 h-3" />
-                                </span>
-                              )}
                             </div>
 
                             {/* Info */}
                             <div className="flex-1 min-w-0">
                               <div className="flex items-start justify-between gap-2">
                                 <div className="flex-1 min-w-0">
-                                  <p
-                                    className={cn(
-                                      'font-semibold truncate text-sl-text-primary',
-                                      conversation.unreadCount > 0 && 'font-bold'
+                                  {/* Tutor marker sits beside the name so it never covers the avatar */}
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <p
+                                      className={cn(
+                                        'font-semibold truncate text-sl-text-primary',
+                                        conversation.unreadCount > 0 && 'font-bold'
+                                      )}
+                                    >
+                                      {otherUser?.fullName || 'Unknown User'}
+                                    </p>
+                                    {otherUser?.role === 'tutor' && (
+                                      <Sparkles className="w-3.5 h-3.5 shrink-0 text-sl-accent-primary" aria-hidden="true" />
                                     )}
-                                  >
-                                    {otherUser?.fullName || 'Unknown User'}
-                                  </p>
+                                  </div>
                                   {otherUser?.role && (
                                     <Badge
                                       variant={roleBadgeVariants[otherUser.role] || 'outline'}
@@ -835,13 +869,13 @@ export function Messages() {
           <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-sl-bg-main overflow-hidden">
             {selectedConversation ? (
               <>
-                {/* Chat Header */}
-                <div className="flex items-center justify-between h-16 shrink-0 px-2 sm:px-4 border-b border-sl-border bg-sl-bg-card">
+                {/* Chat Header - avatar, name and role on one row, menu on the right */}
+                <div className="flex items-center justify-between gap-2 h-16 shrink-0 px-2 sm:px-4 border-b border-sl-border bg-sl-bg-card">
                   <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                     <button
                       type="button"
                       onClick={handleBackToList}
-                      className="p-2 rounded-lg text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors lg:hidden"
+                      className="p-2 shrink-0 rounded-lg text-sl-text-secondary hover:text-sl-text-primary hover:bg-sl-bg-secondary transition-colors lg:hidden"
                       aria-label="Back to conversations"
                     >
                       <ChevronLeft className="w-5 h-5" />
@@ -852,14 +886,14 @@ export function Messages() {
                       fallback={getInitials(participant?.fullName)}
                       size="md"
                     />
-                    <div className="min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
                       <p className="font-semibold text-sl-text-primary truncate">
                         {participant?.fullName || (isLoadingConversations ? 'Loading...' : 'Conversation')}
                       </p>
                       {participant?.role && (
                         <Badge
                           variant={roleBadgeVariants[participant.role] || 'outline'}
-                          className="capitalize text-xs"
+                          className="capitalize text-xs shrink-0"
                         >
                           {participant.role}
                         </Badge>
@@ -867,6 +901,7 @@ export function Messages() {
                     </div>
                   </div>
 
+                  <div className="shrink-0">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost" size="sm" aria-label="More options">
@@ -896,6 +931,7 @@ export function Messages() {
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
+                  </div>
                 </div>
 
                 {/* Messages */}
@@ -969,12 +1005,12 @@ export function Messages() {
 
                 {/* Message Input */}
                 <div className="p-2 sm:p-4 shrink-0 border-t border-sl-border bg-sl-bg-card pb-safe">
-                  <form onSubmit={handleSendMessage} className="flex items-end gap-1 sm:gap-2">
+                  <form onSubmit={handleSendMessage} className="flex items-end gap-2">
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="hidden sm:inline-flex p-2 text-sl-text-muted hover:text-sl-accent-primary hover:bg-sl-accent-primary/10 transition-colors min-h-[44px] min-w-[44px]"
+                      className="inline-flex shrink-0 p-2 text-sl-text-muted hover:text-sl-accent-primary hover:bg-sl-accent-primary/10 transition-colors min-h-[44px] min-w-[44px]"
                       aria-label="Attach file"
                     >
                       <Paperclip className="w-5 h-5" />
@@ -998,7 +1034,7 @@ export function Messages() {
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="hidden sm:inline-flex p-2 text-sl-text-muted hover:text-sl-accent-primary hover:bg-sl-accent-primary/10 transition-colors min-h-[44px] min-w-[44px]"
+                      className="inline-flex shrink-0 p-2 text-sl-text-muted hover:text-sl-accent-primary hover:bg-sl-accent-primary/10 transition-colors min-h-[44px] min-w-[44px]"
                       aria-label="Add emoji"
                     >
                       <Smile className="w-5 h-5" />
@@ -1010,7 +1046,7 @@ export function Messages() {
                       loading={isSending}
                       disabled={!newMessage.trim() || isSending}
                       aria-label="Send message"
-                      className="h-12 w-12 lg:h-12 lg:w-12 p-0 flex-shrink-0 transition-all duration-200"
+                      className="h-12 w-12 shrink-0 p-0 transition-all duration-200"
                     >
                       <Send className="w-5 h-5" />
                     </Button>

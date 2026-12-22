@@ -284,12 +284,12 @@ export function TutorProfile() {
                 <div className="flex items-center gap-1.5 text-yellow-500">
                   <Star className="w-5 h-5 fill-current" />
                   <span className="font-semibold text-lg text-sl-text-primary">{tutor.rating.toFixed(1)}</span>
-                  <span className="text-sl-text-muted">({tutor.reviewCount} reviews)</span>
+                  <span className="text-sl-text-muted">({tutor.reviewCount} {tutor.reviewCount === 1 ? 'review' : 'reviews'})</span>
                 </div>
                 {tutor.sessionsCount > 0 && (
                   <div className="flex items-center gap-1.5 text-sl-accent-primary bg-sl-accent-primary/10 px-3 py-1.5 rounded-full">
                     <Award className="w-4 h-4" />
-                    <span className="font-medium text-sm">{tutor.sessionsCount} sessions completed</span>
+                    <span className="font-medium text-sm">{tutor.sessionsCount} {tutor.sessionsCount === 1 ? 'session' : 'sessions'} completed</span>
                   </div>
                 )}
               </div>
@@ -687,20 +687,24 @@ export function TutorProfile() {
             className="sticky top-24 bg-sl-bg-card border-sl-border/50 hover:border-sl-accent-primary/20 transition-all duration-300 animate-in slide-up"
             style={{ animationDelay: '250ms' }}
           >
-              {/* Trust Signals */}
+            {/* Trust Signals + Actions */}
+            <div className="space-y-6">
+              {/* Trust Signals - all four boxes share the same border, background, height and icon size */}
               <div className="space-y-3">
                 <div className="flex items-center gap-3 p-3 bg-sl-bg-secondary/50 rounded-xl border border-sl-border/50 transition-colors hover:border-sl-accent-primary/30">
                   <div className="w-10 h-10 rounded-xl bg-sl-accent-primary/15 flex items-center justify-center flex-shrink-0">
                     <UserCheck className="w-5 h-5 text-sl-accent-primary" />
                   </div>
-                  <span className="text-sl-text-secondary text-sm font-medium">Verified CSU Student</span>
+                  <span className="min-w-0 text-sl-text-secondary text-sm font-medium break-words">Verified CSU Student</span>
                 </div>
 
                 <div className="flex items-center gap-3 p-3 bg-sl-bg-secondary/50 rounded-xl border border-sl-border/50 transition-colors hover:border-sl-accent-primary/30">
                   <div className="w-10 h-10 rounded-xl bg-yellow-500/15 flex items-center justify-center flex-shrink-0">
                     <Star className="w-5 h-5 text-yellow-500" />
                   </div>
-                  <span className="text-sl-text-secondary text-sm font-medium">{tutor.rating.toFixed(1)} rating • {tutor.reviewCount} reviews</span>
+                  <span className="min-w-0 text-sl-text-secondary text-sm font-medium break-words">
+                    {tutor.rating.toFixed(1)} rating • {tutor.reviewCount} {tutor.reviewCount === 1 ? 'review' : 'reviews'}
+                  </span>
                 </div>
 
                 {tutor.sessionsCount > 0 && (
@@ -708,7 +712,9 @@ export function TutorProfile() {
                     <div className="w-10 h-10 rounded-xl bg-sl-accent-primary/15 flex items-center justify-center flex-shrink-0">
                       <Award className="w-5 h-5 text-sl-accent-primary" />
                     </div>
-                    <span className="text-sl-text-secondary text-sm font-medium">{tutor.sessionsCount} sessions completed</span>
+                    <span className="min-w-0 text-sl-text-secondary text-sm font-medium break-words">
+                      {tutor.sessionsCount} {tutor.sessionsCount === 1 ? 'session' : 'sessions'} completed
+                    </span>
                   </div>
                 )}
 
@@ -716,42 +722,47 @@ export function TutorProfile() {
                   <div className="w-10 h-10 rounded-xl bg-sl-accent-secondary/15 flex items-center justify-center flex-shrink-0">
                     <MessageSquare className="w-5 h-5 text-sl-accent-secondary" />
                   </div>
-                  <span className="text-sl-text-secondary text-sm font-medium">Responds within 24 hours</span>
+                  <span className="min-w-0 text-sl-text-secondary text-sm font-medium break-words">Responds within 24 hours</span>
                 </div>
               </div>
 
-              {/* Request Session Button */}
-              <Link
-                to={`/book-session?tutorId=${tutor.id}`}
-                className="w-full inline-flex items-center justify-center gap-2 px-6 py-4 text-base font-semibold rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card group"
-              >
-                <span>Request Session</span>
-                <MessageSquare className="w-4 h-4 group-hover:translate-x-1 transition-transform duration-200" />
-              </Link>
+              {/* Actions - equal width and height, comfortable tap targets on phones */}
+              <div className="space-y-3">
+                {/* Request Session Button */}
+                <Link
+                  to={`/book-session?tutorId=${tutor.id}`}
+                  className="w-full h-12 inline-flex items-center justify-center gap-2 px-4 text-base font-semibold whitespace-nowrap rounded-xl bg-sl-accent-primary text-white hover:bg-sl-accent-primary/90 hover:shadow-glow-primary hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card group"
+                >
+                  <span>Request Session</span>
+                  <MessageSquare className="w-4 h-4 flex-shrink-0 group-hover:translate-x-1 transition-transform duration-200" />
+                </Link>
 
-              {/* Message Button */}
-              <Button
-                onClick={handleMessage}
-                disabled={messaging || !user}
-                className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 text-base font-semibold rounded-xl bg-sl-bg-secondary text-sl-text-primary border border-sl-border hover:bg-sl-bg-input hover:border-sl-accent-primary/50 hover:text-sl-accent-primary active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card"
-              >
-                {messaging ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Starting chat...</span>
-                  </>
-                ) : (
-                  <>
-                    <MessageSquare className="w-4 h-4" />
-                    <span>Message</span>
-                  </>
+                {/* Message Button */}
+                <Button
+                  onClick={handleMessage}
+                  disabled={messaging || !user}
+                  variant="secondary"
+                  className="w-full h-12 px-4 py-0 text-base whitespace-nowrap"
+                >
+                  {messaging ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin flex-shrink-0" />
+                      <span>Starting chat...</span>
+                    </>
+                  ) : (
+                    <>
+                      <MessageSquare className="w-4 h-4 flex-shrink-0" />
+                      <span>Message</span>
+                    </>
+                  )}
+                </Button>
+                {!user && (
+                  <p className="text-xs text-center text-sl-text-muted">
+                    <a href="/login" className="text-sl-accent-primary hover:underline">Log in</a> to message this tutor
+                  </p>
                 )}
-              </Button>
-              {!user && (
-                <p className="text-xs text-center text-sl-text-muted">
-                  <a href="/login" className="text-sl-accent-primary hover:underline">Log in</a> to message this tutor
-                </p>
-              )}
+              </div>
+            </div>
             </SectionCard>
         </div>
       </div>

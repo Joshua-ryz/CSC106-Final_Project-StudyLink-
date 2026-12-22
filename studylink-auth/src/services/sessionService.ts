@@ -29,12 +29,14 @@ export interface Session {
     fullName: string
     email: string
     course: string
+    college: string
   }
   tutor: {
     id: string
     fullName: string
     email: string
     course: string
+    college: string
   }
   rating: Rating | null
   isStudent: boolean

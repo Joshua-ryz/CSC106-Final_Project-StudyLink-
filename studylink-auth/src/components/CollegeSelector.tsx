@@ -7,22 +7,7 @@
 import { forwardRef } from 'react'
 import { cn } from '@/utils'
 import { ChevronDown } from 'lucide-react'
-
-interface College {
-  code: string
-  name: string
-  display: string
-}
-
-const colleges: College[] = [
-  { code: 'CED', name: 'College of Education', display: 'CED - College of Education' },
-  { code: 'CAA', name: 'College of Agriculture and Agri-Industries', display: 'CAA - College of Agriculture and Agri-Industries' },
-  { code: 'CMNS', name: 'College of Mathematics and Natural Sciences', display: 'CMNS - College of Mathematics and Natural Sciences' },
-  { code: 'CHASS', name: 'College of Humanities and Social Sciences', display: 'CHASS - College of Humanities and Social Sciences' },
-  { code: 'CCIS', name: 'College of Computing and Information Sciences', display: 'CCIS - College of Computing and Information Sciences' },
-  { code: 'CEGS', name: 'College of Engineering and Geosciences', display: 'CEGS - College of Engineering and Geosciences' },
-  { code: 'COFES', name: 'College of Forestry and Environmental Sciences', display: 'COFES - College of Forestry and Environmental Sciences' },
-]
+import { colleges, type College } from '@/constants/colleges'
 
 interface CollegeSelectorProps {
   label: string

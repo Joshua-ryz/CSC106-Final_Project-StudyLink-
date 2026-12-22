@@ -17,6 +17,7 @@ import {
   MessageSquare,
   AlertCircle,
   Loader2,
+  School,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -156,6 +157,12 @@ function RequestCard({ request, statusConfig, onAccept, onDecline, onCancel, acc
                     <BookOpen className="w-3.5 h-3.5 flex-shrink-0" />
                     <span className="truncate max-w-[200px]">{request.subject}</span>
                   </span>
+                  {request.student.college && (
+                    <span className="flex items-center gap-1 min-w-0">
+                      <School className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span className="truncate max-w-[200px]">{request.student.college}</span>
+                    </span>
+                  )}
                   <span className="flex items-center gap-1">
                     <Calendar className="w-3.5 h-3.5 flex-shrink-0" />
                     {formatDate(request.scheduledAt)}

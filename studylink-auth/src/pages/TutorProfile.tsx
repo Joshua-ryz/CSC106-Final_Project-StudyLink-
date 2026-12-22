@@ -19,6 +19,7 @@ import {
   Loader2,
   Clock,
   GraduationCap,
+  School,
 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { SectionCard } from '@/components/ui/section-card'
@@ -293,11 +294,17 @@ export function TutorProfile() {
                 )}
               </div>
 
-              <div className="flex items-center justify-center md:justify-start gap-3 sm:gap-4 text-sl-text-secondary text-sm">
+              <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-3 gap-y-1.5 sm:gap-4 text-sl-text-secondary text-sm">
                 {tutor.course && (
-                  <span className="flex items-center gap-1.5">
-                    <BookOpen className="w-4 h-4" />
-                    {tutor.course}
+                  <span className="flex items-center gap-1.5 min-w-0 max-w-full">
+                    <BookOpen className="w-4 h-4 flex-shrink-0" />
+                    <span className="truncate">{tutor.course}</span>
+                  </span>
+                )}
+                {tutor.college && (
+                  <span className="flex items-center gap-1.5 min-w-0 max-w-full">
+                    <School className="w-4 h-4 flex-shrink-0" />
+                    <span className="truncate">{tutor.college}</span>
                   </span>
                 )}
                 {tutor.user.yearLevel && (
@@ -349,6 +356,19 @@ export function TutorProfile() {
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-sl-text-muted uppercase tracking-wide">Course</p>
                       <p className="text-sl-text-primary text-sm font-medium break-words mt-0.5">{tutor.course}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* College / Academic Affiliation */}
+                {tutor.college && (
+                  <div className="flex items-start gap-3 min-w-0 p-3 bg-sl-bg-secondary/30 rounded-xl border border-sl-border/50">
+                    <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-sl-accent-secondary/15 flex items-center justify-center">
+                      <School className="w-4 h-4 text-sl-accent-secondary" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-sl-text-muted uppercase tracking-wide">College</p>
+                      <p className="text-sl-text-primary text-sm font-medium break-words mt-0.5">{tutor.college}</p>
                     </div>
                   </div>
                 )}

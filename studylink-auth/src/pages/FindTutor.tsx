@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Home,
   GraduationCap,
+  School,
 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -722,9 +723,15 @@ export function FindTutor() {
                           </span>
                         )}
                         {tutor.course && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-full border border-sl-border bg-sl-bg-secondary text-sl-text-secondary">
-                            <GraduationCap className="w-3.5 h-3.5" />
-                            <span>{tutor.course}</span>
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-full border border-sl-border bg-sl-bg-secondary text-sl-text-secondary max-w-full">
+                            <GraduationCap className="w-3.5 h-3.5 flex-shrink-0" />
+                            <span className="truncate">{tutor.course}</span>
+                          </span>
+                        )}
+                        {tutor.college && (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-full border border-sl-border bg-sl-bg-secondary text-sl-text-secondary max-w-full">
+                            <School className="w-3.5 h-3.5 flex-shrink-0" />
+                            <span className="truncate">{tutor.college}</span>
                           </span>
                         )}
                       </div>

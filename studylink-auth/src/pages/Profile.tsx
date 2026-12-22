@@ -27,8 +27,10 @@ import {
   Zap,
   Target,
   ChevronDown,
+  School,
 } from 'lucide-react'
 import { SectionCard } from '@/components/ui/section-card'
+import { CollegeSelector } from '@/components/CollegeSelector'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -124,6 +126,7 @@ function buildFormValues(profile: UserProfile): ProfileFormData {
   return {
     fullName: profile.fullName || '',
     course: profile.course || '',
+    college: profile.college || '',
     bio: tutor?.bio || profile.bio || '',
     subjects: (tutor?.subjects || []).map((name: string) => ({
       id: generateId(),
@@ -184,6 +187,7 @@ export function Profile() {
   const watchedExpertise = (useWatch({ control, name: 'expertise' }) || 'intermediate') as ExpertiseLevel
   const watchedFullName = useWatch({ control, name: 'fullName' }) || ''
   const watchedCourse = useWatch({ control, name: 'course' }) || ''
+  const watchedCollege = useWatch({ control, name: 'college' }) || ''
 
   const isTutor = user?.role === 'tutor' || user?.role === 'both'
 
@@ -201,13 +205,14 @@ export function Profile() {
       const hasChanges =
         watchedFullName !== (original.fullName || '') ||
         watchedCourse !== (original.course || '') ||
+        watchedCollege !== (original.college || '') ||
         watchedBio !== (original.bio || '') ||
         signature(watchedSubjects) !== signature(original.subjects || []) ||
         watchedExpertise !== (original.expertise || 'intermediate') ||
         avatarFile !== null
       setDirty(hasChanges)
     }
-  }, [watchedFullName, watchedCourse, watchedBio, watchedSubjects, watchedExpertise, avatarFile, isEditing, profileData])
+  }, [watchedFullName, watchedCourse, watchedCollege, watchedBio, watchedSubjects, watchedExpertise, avatarFile, isEditing, profileData])
 
   // Fetch available subjects for searchable combobox
   useEffect(() => {
@@ -354,8 +359,14 @@ export function Profile() {
       }
 
       // 3. Refresh local state from response
-      setProfileData(response.profile)
-      reset(buildFormValues(response.profile))
+      // Merge (don't replace): PATCH /api/profile doesn't return role/tutorProfile,
+      // so keep existing fields to ensure the updated college shows immediately
+      // without blanking other sections.
+      const mergedProfile = profileData
+        ? { ...profileData, ...response.profile }
+        : response.profile
+      setProfileData(mergedProfile)
+      reset(buildFormValues(mergedProfile))
       updateUser({ fullName: data.fullName, course: data.course } as any)
 
       setIsEditing(false)
@@ -598,6 +609,18 @@ export function Profile() {
                       {errors.course.message}
                     </p>
                   )}
+                  {/* College / Academic Affiliation - same shared list as registration */}
+                  <div className="text-left">
+                    <CollegeSelector
+                      label="College"
+                      value={watchedCollege}
+                      onChange={(val) => setValue('college', val, { shouldValidate: true })}
+                      error={errors.college?.message}
+                      disabled={saving}
+                      placeholder="Select your college"
+                      id="profile-college"
+                    />
+                  </div>
                   <Button type="button" variant="ghost" size="sm" onClick={handleCancel} className="w-full min-h-[44px]" disabled={saving}>
                     <X className="w-4 h-4 mr-1" />
                     Cancel
@@ -608,10 +631,21 @@ export function Profile() {
                   <h2 className="text-xl sm:text-2xl font-bold text-sl-text-primary text-center break-words mb-1">{user?.fullName}</h2>
                   <p className="text-sm sm:text-base text-sl-text-secondary text-center truncate mb-3">{user?.email}</p>
                   <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
-                    <Badge variant="outline" className="gap-1.5">
-                      <GraduationCap className="w-3 h-3" />
-                      {user?.course}
+                    <Badge variant="outline" className="gap-1.5 max-w-full">
+                      <GraduationCap className="w-3 h-3 flex-shrink-0" />
+                      <span className="truncate">{user?.course}</span>
                     </Badge>
+                    {profileData?.college ? (
+                      <Badge variant="outline" className="gap-1.5 max-w-full">
+                        <School className="w-3 h-3 flex-shrink-0" />
+                        <span className="truncate">{profileData.college}</span>
+                      </Badge>
+                    ) : (
+                      <Badge variant="secondary" className="gap-1.5 text-sl-text-muted">
+                        <School className="w-3 h-3 flex-shrink-0" />
+                        College not set
+                      </Badge>
+                    )}
                     <Badge
                       variant={
                         user?.role === 'tutor' ? 'success' :

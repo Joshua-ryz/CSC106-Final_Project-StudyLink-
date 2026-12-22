@@ -476,9 +476,6 @@ export function SignUp() {
         return
       }
 
-      // NOTE: College field is not yet supported by the backend API.
-      // It is collected in the form for future use but not sent to the backend.
-
       // Build request based on selected role - only send fields for that role
       const role = data.role
       const isSeeker = role === 'seeker'
@@ -496,6 +493,7 @@ export function SignUp() {
         course: data.course,
         role: data.role,
         yearLevel: data.yearLevel || '',
+        college: data.college || '',
         termsAccepted: data.termsAccepted,
         privacyAccepted: data.privacyAccepted,
       }

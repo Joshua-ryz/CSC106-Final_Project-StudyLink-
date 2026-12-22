@@ -17,6 +17,7 @@ export interface Tutor {
   name: string
   email: string
   course: string
+  college: string | null
   role: 'tutor' | 'both'
   subjects: string[]
   expertise: 'beginner' | 'intermediate' | 'advanced' // Overall expertise (highest across subjects)

@@ -9,6 +9,7 @@ export interface UserProfile {
   fullName: string
   role: 'seeker' | 'tutor' | 'both'
   course: string | null
+  college: string | null
   yearLevel: string | null
   bio: string | null
   subjectsNeedHelp: string | null

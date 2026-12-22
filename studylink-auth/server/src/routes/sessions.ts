@@ -66,6 +66,16 @@ function parseQueryParam(value: string | string[] | undefined): string | undefin
 }
 
 /**
+ * Format a user_profiles row's college as a display string
+ * e.g., "CCIS - College of Computing and Information Sciences"
+ */
+function formatCollege(profile: any): string {
+  return profile?.colleges
+    ? `${profile.colleges.college_code} - ${profile.colleges.college_name}`
+    : ''
+}
+
+/**
  * Convert tutoring_request to frontend session format
  */
 function convertRequestToSession(request: any, userId: number) {
@@ -140,12 +150,14 @@ function convertRequestToSession(request: any, userId: number) {
       fullName: request.users.user_profiles ? `${request.users.user_profiles.first_name} ${request.users.user_profiles.last_name}`.trim() : '',
       email: request.users.email,
       course: request.users.user_profiles?.program || '',
+      college: formatCollege(request.users.user_profiles),
     } : null,
     tutor: request.tutor_profiles?.users ? {
       id: String(request.tutor_profiles.users.user_id),
       fullName: request.tutor_profiles.users.user_profiles ? `${request.tutor_profiles.users.user_profiles.first_name} ${request.tutor_profiles.users.user_profiles.last_name}`.trim() : '',
       email: request.tutor_profiles.users.email,
       course: request.tutor_profiles.users.user_profiles?.program || '',
+      college: formatCollege(request.tutor_profiles.users.user_profiles),
     } : null,
     rating,
     isStudent,
@@ -224,7 +236,7 @@ router.get('/', authenticate, validateQuery(sessionQuerySchema), asyncHandler(as
           select: {
             user_id: true,
             email: true,
-            user_profiles: { select: { first_name: true, last_name: true, program: true } }
+            user_profiles: { select: { first_name: true, last_name: true, program: true, colleges: { select: { college_code: true, college_name: true } } } }
           }
         },
         tutor_profiles: {
@@ -235,7 +247,7 @@ router.get('/', authenticate, validateQuery(sessionQuerySchema), asyncHandler(as
               select: {
                 user_id: true,
                 email: true,
-                user_profiles: { select: { first_name: true, last_name: true, program: true } }
+                user_profiles: { select: { first_name: true, last_name: true, program: true, colleges: { select: { college_code: true, college_name: true } } } }
               }
             },
           },
@@ -279,7 +291,7 @@ router.get('/:id', authenticate, validateParams(sessionParamsSchema), asyncHandl
         select: {
           user_id: true,
           email: true,
-          user_profiles: { select: { first_name: true, last_name: true, program: true, year_level: true } }
+          user_profiles: { select: { first_name: true, last_name: true, program: true, year_level: true, colleges: { select: { college_code: true, college_name: true } } } }
         }
       },
       tutor_profiles: {
@@ -290,7 +302,7 @@ router.get('/:id', authenticate, validateParams(sessionParamsSchema), asyncHandl
             select: {
               user_id: true,
               email: true,
-              user_profiles: { select: { first_name: true, last_name: true, program: true } }
+              user_profiles: { select: { first_name: true, last_name: true, program: true, colleges: { select: { college_code: true, college_name: true } } } }
             }
           },
         },
@@ -425,7 +437,7 @@ router.post('/', authenticate, authorize('seeker', 'both'), validateBody(createS
         select: {
           user_id: true,
           email: true,
-          user_profiles: { select: { first_name: true, last_name: true, program: true } }
+          user_profiles: { select: { first_name: true, last_name: true, program: true, colleges: { select: { college_code: true, college_name: true } } } }
         }
       },
       tutor_profiles: {
@@ -436,7 +448,7 @@ router.post('/', authenticate, authorize('seeker', 'both'), validateBody(createS
             select: {
               user_id: true,
               email: true,
-              user_profiles: { select: { first_name: true, last_name: true, program: true } }
+              user_profiles: { select: { first_name: true, last_name: true, program: true, colleges: { select: { college_code: true, college_name: true } } } }
             }
           },
         },
@@ -663,7 +675,7 @@ router.patch('/:id', authenticate, validateParams(sessionParamsSchema), validate
           select: {
             user_id: true,
             email: true,
-            user_profiles: { select: { first_name: true, last_name: true, program: true } }
+            user_profiles: { select: { first_name: true, last_name: true, program: true, colleges: { select: { college_code: true, college_name: true } } } }
           }
         },
         tutor_profiles: {
@@ -674,7 +686,7 @@ router.patch('/:id', authenticate, validateParams(sessionParamsSchema), validate
               select: {
                 user_id: true,
                 email: true,
-                user_profiles: { select: { first_name: true, last_name: true, program: true } }
+                user_profiles: { select: { first_name: true, last_name: true, program: true, colleges: { select: { college_code: true, college_name: true } } } }
               }
             },
           },
@@ -769,7 +781,7 @@ router.patch('/:id', authenticate, validateParams(sessionParamsSchema), validate
         select: {
           user_id: true,
           email: true,
-          user_profiles: { select: { first_name: true, last_name: true, program: true } }
+          user_profiles: { select: { first_name: true, last_name: true, program: true, colleges: { select: { college_code: true, college_name: true } } } }
         }
       },
       tutor_profiles: {
@@ -780,7 +792,7 @@ router.patch('/:id', authenticate, validateParams(sessionParamsSchema), validate
             select: {
               user_id: true,
               email: true,
-              user_profiles: { select: { first_name: true, last_name: true, program: true } }
+              user_profiles: { select: { first_name: true, last_name: true, program: true, colleges: { select: { college_code: true, college_name: true } } } }
             }
           },
         },

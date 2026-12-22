@@ -100,12 +100,10 @@ function convertTutorToFrontend(tutor: any, availability: any[], ratingSummary?:
     }
   }
 
-  // Get college info
+  // Get college info (display format: "CODE - Full name", matches frontend)
   let college = ''
   if (tutor.users.user_profiles?.colleges) {
     college = `${tutor.users.user_profiles.colleges.college_code} - ${tutor.users.user_profiles.colleges.college_name}`
-  } else if (tutor.users.user_profiles?.college_id) {
-    college = `College ID: ${tutor.users.user_profiles.college_id}`
   }
 
   return {
@@ -114,6 +112,7 @@ function convertTutorToFrontend(tutor: any, availability: any[], ratingSummary?:
     name: `${tutor.users.user_profiles?.first_name || ''} ${tutor.users.user_profiles?.last_name || ''}`.trim(),
     email: tutor.users.email,
     course: tutor.users.user_profiles?.program || '',
+    college,
     role: 'tutor' as 'tutor' | 'both',
     subjects,
     expertise: overallExpertise,
@@ -615,6 +614,7 @@ router.get('/:id', validateParams(tutorParamsSchema), asyncHandler(async (req, r
       name: `${tutor.users.user_profiles?.first_name || ''} ${tutor.users.user_profiles?.last_name || ''}`.trim(),
       email: tutor.users.email,
       course: tutor.users.user_profiles?.program || '',
+      college,
       role: 'tutor' as 'tutor' | 'both',
       subjects,
       expertise: overallExpertise,

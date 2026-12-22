@@ -71,6 +71,7 @@ interface RegisterRequest {
   role: UserRole
   // Student details (for seeker/both)
   yearLevel?: string
+  college?: string
   subjectsNeedHelp?: string
   // Tutor details (for tutor/both)
   subjectsCanTutor?: string
@@ -93,6 +94,7 @@ export async function register(data: RegisterRequest): Promise<RegisterResponse>
       course: data.course,
       role: data.role,
       yearLevel: data.yearLevel,
+      college: data.college,
       // Backend splits by comma only (no space), so use ',' not ', '
       subjectsNeedHelp: data.subjectsNeedHelp,
       subjectsCanTutor: data.subjectsCanTutor,

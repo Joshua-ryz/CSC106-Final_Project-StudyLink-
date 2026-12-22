@@ -34,6 +34,7 @@ export interface TutorRequest {
     fullName: string
     email: string
     course: string
+    college: string
     yearLevel: string | null
     subjectsNeedHelp: string | null
     goal: string | null

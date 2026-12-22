@@ -48,6 +48,16 @@ function parseQueryParam(value: string | string[] | undefined): string | undefin
 }
 
 /**
+ * Format a user_profiles row's college as a display string
+ * e.g., "CCIS - College of Computing and Information Sciences"
+ */
+function formatCollege(profile: any): string {
+  return profile?.colleges
+    ? `${profile.colleges.college_code} - ${profile.colleges.college_name}`
+    : ''
+}
+
+/**
  * Convert tutoring_request to frontend tutor request format
  */
 function convertRequestToTutorRequest(request: any) {
@@ -82,6 +92,7 @@ function convertRequestToTutorRequest(request: any) {
       fullName: studentProfile ? `${studentProfile.first_name} ${studentProfile.last_name}`.trim() : '',
       email: request.users.email,
       course: studentProfile?.program || '',
+      college: formatCollege(studentProfile),
       yearLevel: studentProfile?.year_level?.toString() || '',
     },
     subject: request.subjects?.subject_name || '',
@@ -159,7 +170,7 @@ router.get('/', authenticate, authorize('tutor', 'both'), validateQuery(requestQ
             select: {
               user_id: true,
               email: true,
-              user_profiles: { select: { first_name: true, last_name: true, program: true, year_level: true } }
+              user_profiles: { select: { first_name: true, last_name: true, program: true, year_level: true, colleges: { select: { college_code: true, college_name: true } } } }
             }
           },
           subjects: { select: { subject_name: true } },
@@ -289,7 +300,7 @@ router.get('/:id', authenticate, authorize('tutor', 'both'), validateParams(requ
         select: {
           user_id: true,
           email: true,
-          user_profiles: { select: { first_name: true, last_name: true, program: true, year_level: true, bio: true } }
+          user_profiles: { select: { first_name: true, last_name: true, program: true, year_level: true, bio: true, colleges: { select: { college_code: true, college_name: true } } } }
         }
       },
       subjects: { select: { subject_name: true } },
@@ -355,7 +366,7 @@ router.patch('/:id', authenticate, authorize('tutor', 'both'), validateParams(re
         select: {
           user_id: true,
           email: true,
-          user_profiles: { select: { first_name: true, last_name: true, program: true, year_level: true } }
+          user_profiles: { select: { first_name: true, last_name: true, program: true, year_level: true, colleges: { select: { college_code: true, college_name: true } } } }
         }
       },
       subjects: { select: { subject_name: true } },
@@ -431,7 +442,7 @@ router.patch('/:id', authenticate, authorize('tutor', 'both'), validateParams(re
         select: {
           user_id: true,
           email: true,
-          user_profiles: { select: { first_name: true, last_name: true, program: true, year_level: true } }
+          user_profiles: { select: { first_name: true, last_name: true, program: true, year_level: true, colleges: { select: { college_code: true, college_name: true } } } }
         }
       },
       subjects: { select: { subject_name: true } },
@@ -478,7 +489,7 @@ router.get('/schedule/upcoming', authenticate, authorize('tutor', 'both'), async
         select: {
           user_id: true,
           email: true,
-          user_profiles: { select: { first_name: true, last_name: true, program: true } }
+          user_profiles: { select: { first_name: true, last_name: true, program: true, colleges: { select: { college_code: true, college_name: true } } } }
         }
       },
       subjects: { select: { subject_name: true } },

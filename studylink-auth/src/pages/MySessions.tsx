@@ -560,15 +560,25 @@ export function MySessions() {
                             <span>{formatTime(session.scheduledAt)} • {session.duration}min</span>
                           </div>
                           {session.isStudent && session.tutor && (
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
                               <User className="w-4 h-4 flex-shrink-0" />
-                              <span className="truncate">with {session.tutor.fullName}</span>
+                              <span className="truncate">
+                                with {session.tutor.fullName}
+                                {session.tutor.college && (
+                                  <span className="text-sl-text-muted"> · {session.tutor.college}</span>
+                                )}
+                              </span>
                             </div>
                           )}
                           {session.isTutor && session.student && (
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
                               <User className="w-4 h-4 flex-shrink-0" />
-                              <span className="truncate">with {session.student.fullName}</span>
+                              <span className="truncate">
+                                with {session.student.fullName}
+                                {session.student.college && (
+                                  <span className="text-sl-text-muted"> · {session.student.college}</span>
+                                )}
+                              </span>
                             </div>
                           )}
                         </div>

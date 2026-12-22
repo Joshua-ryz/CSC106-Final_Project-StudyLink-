@@ -69,6 +69,20 @@ export function TimeSlotGrid({ value, onChange, availableSlots, selectedDate, di
     group.slots.some(slot => isSlotAvailable(slot) && !isSlotInPast(slot))
   )
 
+  // No date chosen yet: show a placeholder instead of rendering an empty section
+  if (!selectedDate) {
+    return (
+      <div className={cn('w-full py-8 px-4 text-center', className)}>
+        <div className="flex flex-col items-center gap-2 text-sl-text-muted">
+          <Clock className="w-8 h-8 opacity-50" aria-hidden="true" />
+          <p className="text-sm font-medium">
+            {disabled ? 'Select a tutor and a date to see available times' : 'Select a date to see available times'}
+          </p>
+        </div>
+      </div>
+    )
+  }
+
   if (!hasAnyAvailableSlots && selectedDate) {
     return (
       <div className={cn('w-full py-8 text-center', className)}>

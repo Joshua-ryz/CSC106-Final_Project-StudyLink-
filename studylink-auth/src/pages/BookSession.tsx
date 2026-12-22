@@ -613,7 +613,7 @@ export function BookSession() {
             </div>
 
             <div className="sm:col-span-2">
-              <Label htmlFor="startTime">Start Time</Label>
+              <Label htmlFor="startTime" className="block mb-3">Start Time</Label>
               <TimeSlotGrid
                 value={watchedStartTime}
                 onChange={(time) => setValue('startTime', time)}
@@ -632,12 +632,14 @@ export function BookSession() {
             </div>
 
             <div>
-              <Label htmlFor="duration">Duration</Label>
+              <Label htmlFor="duration" className="block mb-3">Duration</Label>
               <ToggleGroup
                 value={watchedDuration}
                 onValueChange={(v: string) => setValue('duration', v as '60' | '90' | '120')}
                 items={durationItems as unknown as SegmentedControlItem[]}
                 variant="grid"
+                showSubLabelOnMobile
+                className="border border-sl-border p-2"
               />
               {errors.duration && <p className="mt-1 text-sm text-sl-error">{errors.duration.message}</p>}
             </div>

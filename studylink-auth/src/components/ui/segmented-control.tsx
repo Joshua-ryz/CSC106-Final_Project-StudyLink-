@@ -21,12 +21,14 @@ export interface SegmentedControlProps {
   className?: string
   'aria-label'?: string
   variant?: SegmentedControlVariant
+  /** Show item sub-labels on small screens too (default: hidden below the sm breakpoint) */
+  showSubLabelOnMobile?: boolean
 }
 
 const ToggleGroup = React.forwardRef<
   HTMLDivElement,
   SegmentedControlProps
->(({ className, items, value, onValueChange, disabled, variant = 'flex', ...props }, ref) => {
+>(({ className, items, value, onValueChange, disabled, variant = 'flex', showSubLabelOnMobile = false, ...props }, ref) => {
   const isGrid = variant === 'grid'
 
   return (
@@ -52,6 +54,7 @@ const ToggleGroup = React.forwardRef<
           subLabel={item.subLabel}
           icon={item.icon}
           isGrid={isGrid}
+          showSubLabelOnMobile={showSubLabelOnMobile}
         />
       ))}
     </ToggleGroupPrimitive.Root>
@@ -66,12 +69,13 @@ interface ToggleGroupItemProps {
   icon?: React.ReactNode
   className?: string
   isGrid?: boolean
+  showSubLabelOnMobile?: boolean
 }
 
 const ToggleGroupItem = React.forwardRef<
   React.ElementRef<typeof ToggleGroupPrimitive.Item>,
   ToggleGroupItemProps
->(({ className, value, label, subLabel, icon, isGrid = false, ...props }, ref) => (
+>(({ className, value, label, subLabel, icon, isGrid = false, showSubLabelOnMobile = false, ...props }, ref) => (
   <ToggleGroupPrimitive.Item
     ref={ref}
     value={value}
@@ -92,7 +96,7 @@ const ToggleGroupItem = React.forwardRef<
     {icon && <span className={cn('flex-shrink-0', isGrid && 'mb-1')} aria-hidden="true">{icon}</span>}
     <div className={cn('flex flex-col items-center leading-tight', isGrid && 'w-full')}>
       <span className={cn(isGrid ? 'font-semibold text-sm' : 'font-medium text-sm')}>{label}</span>
-      {subLabel && <span className={cn('hidden sm:block text-[11px] font-normal opacity-80', isGrid && 'mt-0.5')}>{subLabel}</span>}
+      {subLabel && <span className={cn('hidden sm:block text-[11px] font-normal opacity-80', showSubLabelOnMobile && 'block', isGrid && 'mt-0.5')}>{subLabel}</span>}
     </div>
   </ToggleGroupPrimitive.Item>
 ))

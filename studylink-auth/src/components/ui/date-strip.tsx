@@ -85,70 +85,75 @@ export function DateStrip({ value, onChange, disabled, minDate, maxDate, classNa
 
   return (
     <div className={cn('w-full', className)}>
-      {/* Horizontal Chip Strip */}
+      {/* Horizontal Chip Strip
+          - px-4 py-3: equal breathing room on every side so the selected border + glow are never clipped
+          - w-max + mx-auto on the inner row: centers the chips when they fit (desktop) and
+            degrades to normal left-aligned sideways scrolling on small screens
+          - scroll-smooth + snap-proximity + scroll-padding: smooth, unclipped snapping on phones */}
       <div
-        className="flex gap-2 overflow-x-auto pb-2 snap-x mandatory no-scrollbar"
+        className="overflow-x-auto scroll-smooth snap-x snap-proximity px-4 py-3 [scroll-padding-inline:1rem] no-scrollbar"
         role="group"
         aria-label="Available dates"
         aria-disabled={disabled}
       >
-        {chips.map((chip, index) => (
-          <button
-            key={chip.toISOString()}
-            type="button"
-            onClick={() => handleChipSelect(chip)}
-            disabled={disabled || isDateDisabled(chip)}
-            className={cn(
-              'flex-shrink-0 flex flex-col items-center gap-1 px-3 py-2.5 rounded-xl border transition-all duration-200',
-              'min-w-[64px] touch-target',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card',
-              isDateDisabled(chip)
-                ? 'opacity-40 cursor-not-allowed border-sl-border bg-sl-bg-secondary text-sl-text-muted'
-                : isSelected(chip)
-                  ? 'border-sl-accent-primary bg-sl-accent-primary/10 text-sl-accent-primary shadow-glow-primary'
-                  : isToday(chip)
-                    ? 'border-sl-accent-primary/50 bg-sl-accent-primary/5 text-sl-text-primary'
-                    : 'border-sl-border bg-sl-bg-input text-sl-text-primary hover:border-sl-accent-primary/50 hover:bg-sl-accent-primary/5',
-              index === 0 && 'ml-1'
-            )}
-            aria-pressed={isSelected(chip) ? 'true' : 'false'}
-            aria-disabled={disabled || isDateDisabled(chip)}
-            aria-label={format(chip, 'EEEE, MMMM d')}
-          >
-            <span className="text-xs font-medium text-sl-text-secondary uppercase tracking-wider">
-              {format(chip, 'EEE')}
-            </span>
-            <span className={cn(
-              'text-2xl font-bold tabular-nums',
-              isSelected(chip) ? 'text-sl-accent-primary' : 'text-sl-text-primary'
-            )}>
-              {format(chip, 'd')}
-            </span>
-            <span className="text-xs font-medium text-sl-text-secondary uppercase tracking-wider">
-              {format(chip, 'MMM')}
-            </span>
-          </button>
-        ))}
+        <div className="flex w-max mx-auto gap-2">
+          {chips.map((chip) => (
+            <button
+              key={chip.toISOString()}
+              type="button"
+              onClick={() => handleChipSelect(chip)}
+              disabled={disabled || isDateDisabled(chip)}
+              className={cn(
+                'flex-shrink-0 flex flex-col items-center justify-center gap-1 snap-start rounded-xl border transition-all duration-200',
+                'w-[72px] h-[88px] touch-target',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card',
+                isDateDisabled(chip)
+                  ? 'opacity-40 cursor-not-allowed border-sl-border bg-sl-bg-secondary text-sl-text-muted'
+                  : isSelected(chip)
+                    ? 'border-sl-accent-primary bg-sl-accent-primary/10 text-sl-accent-primary shadow-glow-primary'
+                    : isToday(chip)
+                      ? 'border-sl-accent-primary/50 bg-sl-accent-primary/5 text-sl-text-primary'
+                      : 'border-sl-border bg-sl-bg-input text-sl-text-primary hover:border-sl-accent-primary/50 hover:bg-sl-accent-primary/5'
+              )}
+              aria-pressed={isSelected(chip) ? 'true' : 'false'}
+              aria-disabled={disabled || isDateDisabled(chip)}
+              aria-label={format(chip, 'EEEE, MMMM d')}
+            >
+              <span className="text-xs font-medium text-sl-text-secondary uppercase tracking-wider">
+                {format(chip, 'EEE')}
+              </span>
+              <span className={cn(
+                'text-2xl font-bold tabular-nums',
+                isSelected(chip) ? 'text-sl-accent-primary' : 'text-sl-text-primary'
+              )}>
+                {format(chip, 'd')}
+              </span>
+              <span className="text-xs font-medium text-sl-text-secondary uppercase tracking-wider">
+                {format(chip, 'MMM')}
+              </span>
+            </button>
+          ))}
 
-        {/* More Dates Button */}
-        <button
-          type="button"
-          onClick={() => setIsCalendarOpen(true)}
-          disabled={disabled}
-          className={cn(
-            'flex-shrink-0 flex flex-col items-center gap-1 px-3 py-2.5 rounded-xl border transition-all duration-200',
-            'min-w-[64px] touch-target',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card',
-            disabled
-              ? 'opacity-50 cursor-not-allowed border-sl-border bg-sl-bg-secondary text-sl-text-muted'
-              : 'border-sl-border bg-sl-bg-input text-sl-text-primary hover:border-sl-accent-primary/50 hover:bg-sl-accent-primary/5'
-          )}
-          aria-label="Open calendar to select more dates"
-        >
-          <Calendar className="w-5 h-5 text-sl-text-secondary" aria-hidden="true" />
-          <span className="text-xs font-medium text-sl-text-secondary">More</span>
-          <span className="text-xs font-medium text-sl-text-secondary">Dates</span>
-        </button>
+          {/* More Dates Button - same size as the date cards, icon centered above the text */}
+          <button
+            type="button"
+            onClick={() => setIsCalendarOpen(true)}
+            disabled={disabled}
+            className={cn(
+              'flex-shrink-0 flex flex-col items-center justify-center gap-1 snap-start rounded-xl border transition-all duration-200',
+              'w-[72px] h-[88px] touch-target',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sl-bg-card',
+              disabled
+                ? 'opacity-50 cursor-not-allowed border-sl-border bg-sl-bg-secondary text-sl-text-muted'
+                : 'border-sl-border bg-sl-bg-input text-sl-text-primary hover:border-sl-accent-primary/50 hover:bg-sl-accent-primary/5'
+            )}
+            aria-label="Open calendar to select more dates"
+          >
+            <Calendar className="w-5 h-5 text-sl-text-secondary" aria-hidden="true" />
+            <span className="text-xs font-medium text-sl-text-secondary">More</span>
+            <span className="text-xs font-medium text-sl-text-secondary">Dates</span>
+          </button>
+        </div>
       </div>
 
       {/* Calendar Popover */}

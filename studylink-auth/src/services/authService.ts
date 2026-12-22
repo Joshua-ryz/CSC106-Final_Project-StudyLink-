@@ -76,7 +76,6 @@ interface RegisterRequest {
   subjectsCanTutor?: string
   expertiseLevels?: { beginner: boolean; intermediate: boolean; advanced: boolean }
   // Shared
-  availability: { morning: boolean; afternoon: boolean; evening: boolean }
   goal?: string
   about?: string
   // Legal consent (Step 4)
@@ -98,7 +97,6 @@ export async function register(data: RegisterRequest): Promise<RegisterResponse>
       subjectsNeedHelp: data.subjectsNeedHelp,
       subjectsCanTutor: data.subjectsCanTutor,
       expertiseLevels: data.expertiseLevels,
-      availability: data.availability,
       goal: data.goal,
       about: data.about,
       termsAccepted: data.termsAccepted,

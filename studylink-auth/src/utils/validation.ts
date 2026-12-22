@@ -14,16 +14,6 @@ const expertiseLevelsSchema = z.object({
   { message: 'Please select at least one expertise level', path: ['expertiseLevels'] }
 )
 
-// Helper to validate availability (at least one slot)
-const availabilitySchema = z.object({
-  morning: z.boolean().default(false),
-  afternoon: z.boolean().default(false),
-  evening: z.boolean().default(false),
-}).refine(
-  (data) => data.morning || data.afternoon || data.evening,
-  { message: 'Please select at least one availability slot', path: ['availability'] }
-)
-
 const CSU_EMAIL_DOMAIN = '@carsu.edu.ph'
 const CSU_EMAIL_ERROR = `Please use your official Caraga State University email address (${CSU_EMAIL_DOMAIN}) to register.`
 
@@ -92,7 +82,6 @@ export const studentDetailsSchema = z.object({
   yearLevel: z.string().min(1, 'Year level is required'),
   college: z.string().optional(),
   subjectsNeedHelp: subjectArraySchema,
-  studentAvailability: availabilitySchema,
   goal: z.string().optional(),
 })
 
@@ -105,7 +94,6 @@ export const tutorDetailsSchema = z.object({
   college: z.string().optional(),
   subjectsCanTutor: subjectArraySchema,
   expertiseLevels: expertiseLevelsSchema,
-  tutorAvailability: availabilitySchema,
   about: z.string().optional(),
 })
 
@@ -152,11 +140,6 @@ export const registerSchema = registerStep1Schema
     yearLevel: z.string().optional().default(''),
     college: z.string().optional(),
     subjectsNeedHelp: z.array(z.string()).default([]),
-    studentAvailability: z.object({
-      morning: z.boolean().default(false),
-      afternoon: z.boolean().default(false),
-      evening: z.boolean().default(false),
-    }).default({ morning: false, afternoon: false, evening: false }),
     goal: z.string().optional(),
     // Tutor fields (optional in base, required for tutor/both via refinement)
     subjectsCanTutor: z.array(z.string()).default([]),
@@ -165,11 +148,6 @@ export const registerSchema = registerStep1Schema
       intermediate: z.boolean().default(false),
       advanced: z.boolean().default(false),
     }).default({ beginner: false, intermediate: false, advanced: false }),
-    tutorAvailability: z.object({
-      morning: z.boolean().default(false),
-      afternoon: z.boolean().default(false),
-      evening: z.boolean().default(false),
-    }).default({ morning: false, afternoon: false, evening: false }),
     about: z.string().optional(),
   })
   .extend(registerStep4Schema.shape)
@@ -183,12 +161,10 @@ export const registerSchema = registerStep1Schema
       if (data.role === 'tutor' || data.role === 'both') {
         // At least one subject is required (array check)
         if (!data.subjectsCanTutor || data.subjectsCanTutor.length === 0) return false
-        // At least one availability slot is required
-        if (!data.tutorAvailability || (!data.tutorAvailability.morning && !data.tutorAvailability.afternoon && !data.tutorAvailability.evening)) return false
       }
       return true
     },
-    { message: 'Tutor role requires at least one subject and one availability slot', path: ['subjectsCanTutor'] }
+    { message: 'Tutor role requires at least one subject', path: ['subjectsCanTutor'] }
   )
   // Conditional validation: seeker and both roles require student fields
   .refine(
@@ -198,12 +174,10 @@ export const registerSchema = registerStep1Schema
         if (!data.subjectsNeedHelp || data.subjectsNeedHelp.length === 0) return false
         // Year level is required
         if (!data.yearLevel || data.yearLevel.trim() === '') return false
-        // At least one availability slot is required
-        if (!data.studentAvailability || (!data.studentAvailability.morning && !data.studentAvailability.afternoon && !data.studentAvailability.evening)) return false
       }
       return true
     },
-    { message: 'Student role requires year level, at least one subject, and one availability slot', path: ['subjectsNeedHelp'] }
+    { message: 'Student role requires year level and at least one subject', path: ['subjectsNeedHelp'] }
   )
   // Duplicate validation: when role is both, student subjects and tutor subjects must not have duplicates
   .refine(

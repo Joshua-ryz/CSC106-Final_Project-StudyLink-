@@ -96,11 +96,6 @@ const registerSchema = z.object({
     advanced: z.boolean().default(false),
   }).optional().default({ beginner: false, intermediate: true, advanced: false }),
   // Shared
-  availability: z.object({
-    morning: z.boolean().default(false),
-    afternoon: z.boolean().default(false),
-    evening: z.boolean().default(false),
-  }).optional().default({ morning: false, afternoon: false, evening: false }),
   goal: z.string().optional().default(''),
   about: z.string().optional().default(''),
   // College
@@ -119,17 +114,17 @@ const registerSchema = z.object({
   path: ['confirmPassword'],
 })
 // Conditional validation: tutor and both roles require tutor fields
+// NOTE: Availability is no longer collected at registration.
+// Users set their weekly availability later, inside the app (Availability page).
 .refine(
   (data) => {
     if (data.role === 'tutor' || data.role === 'both') {
       // At least one subject is required
       if (!data.subjectsCanTutor || data.subjectsCanTutor.trim() === '') return false
-      // At least one availability slot is required
-      if (!data.availability || (!data.availability.morning && !data.availability.afternoon && !data.availability.evening)) return false
     }
     return true
   },
-  { message: 'Tutor role requires at least one subject and one availability slot', path: ['subjectsCanTutor'] }
+  { message: 'Tutor role requires at least one subject', path: ['subjectsCanTutor'] }
 )
 // Conditional validation: seeker and both roles require student fields
 .refine(
@@ -139,12 +134,10 @@ const registerSchema = z.object({
       if (!data.yearLevel || data.yearLevel.trim() === '') return false
       // At least one subject is required
       if (!data.subjectsNeedHelp || data.subjectsNeedHelp.trim() === '') return false
-      // At least one availability slot is required
-      if (!data.availability || (!data.availability.morning && !data.availability.afternoon && !data.availability.evening)) return false
     }
     return true
   },
-  { message: 'Student role requires year level, at least one subject, and one availability slot', path: ['subjectsNeedHelp'] }
+  { message: 'Student role requires year level and at least one subject', path: ['subjectsNeedHelp'] }
 )
 // Duplicate validation: when role is both, student subjects and tutor subjects must not have duplicates
 .refine(
@@ -389,7 +382,6 @@ router.post('/register', validateBody(registerSchema), asyncHandler(async (req, 
     subjectsNeedHelp,
     subjectsCanTutor,
     expertiseLevels,
-    availability,
     goal,
     about,
     college,
@@ -438,15 +430,6 @@ router.post('/register', validateBody(registerSchema), asyncHandler(async (req, 
       }
     }
   }
-
-  // Get time_block_ids for morning, afternoon, evening
-  const timeBlocks = await prisma.time_blocks.findMany({
-    where: {
-      block_name: { in: ['morning', 'afternoon', 'evening'] },
-    },
-    select: { time_block_id: true, block_name: true },
-  })
-  const timeBlockMap = Object.fromEntries(timeBlocks.map(tb => [tb.block_name, tb.time_block_id]))
 
   // Parse subjects
   const parseSubjects = (subjectStr: string) => subjectStr
@@ -565,23 +548,9 @@ router.post('/register', validateBody(registerSchema), asyncHandler(async (req, 
       }
     }
 
-    // 5. Create user_availability for all roles
-    const availabilityEntries = []
-    if (availability.morning && timeBlockMap.morning) {
-      availabilityEntries.push({ user_id: newUser.user_id, time_block_id: timeBlockMap.morning, is_active: true })
-    }
-    if (availability.afternoon && timeBlockMap.afternoon) {
-      availabilityEntries.push({ user_id: newUser.user_id, time_block_id: timeBlockMap.afternoon, is_active: true })
-    }
-    if (availability.evening && timeBlockMap.evening) {
-      availabilityEntries.push({ user_id: newUser.user_id, time_block_id: timeBlockMap.evening, is_active: true })
-    }
-    if (availabilityEntries.length > 0) {
-      await tx.user_availability.createMany({
-        data: availabilityEntries,
-        skipDuplicates: true,
-      })
-    }
+    // 5. Availability is no longer created at registration.
+    // Users set their weekly availability later, inside the app (Availability page).
+    // Existing availability data is left untouched.
 
     // 6. Create welcome notification for new user
     const roleLabel = role === 'both' ? 'both seeking tutoring and tutoring others' :

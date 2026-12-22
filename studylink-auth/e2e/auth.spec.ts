@@ -149,11 +149,10 @@ test.describe('Authentication Flow', () => {
       await page.click('button:has-text("Continue")')
 
       // Fill step 3 - Details for Seeker
+      // NOTE: Availability is no longer part of registration (set later in the app)
       await page.selectOption('select[id*="yearLevel"]', '1st Year')
       // Click on a subject chip
       await page.click('button:has-text("Calculus")')
-      // Click on Morning availability
-      await page.click('label:has-text("Morning") >> input')
       await page.click('button:has-text("Continue")')
 
       // Step 4 - Security
@@ -176,7 +175,6 @@ test.describe('Authentication Flow', () => {
       // Fill step 3 - Details for Seeker
       await page.selectOption('select[id*="yearLevel"]', '1st Year')
       await page.click('button:has-text("Calculus")')
-      await page.click('label:has-text("Morning") >> input')
       await page.click('button:has-text("Continue")')
 
       // Step 4 - Security
@@ -198,7 +196,6 @@ test.describe('Authentication Flow', () => {
       // Fill step 3 - Details for Seeker
       await page.selectOption('select[id*="yearLevel"]', '1st Year')
       await page.click('button:has-text("Calculus")')
-      await page.click('label:has-text("Morning") >> input')
       await page.click('button:has-text("Continue")')
 
       // Step 4 - Security

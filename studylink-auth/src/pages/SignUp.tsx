@@ -31,7 +31,6 @@ import {
   RoleSelector,
   SubjectSelector,
   YearLevelSelect,
-  AvailabilityPicker,
   ExpertiseSelector,
   CollegeSelector,
   AuthTabs,
@@ -270,8 +269,6 @@ export function SignUp() {
       subjectsNeedHelp: [] as string[],
       subjectsCanTutor: [] as string[],
       expertiseLevels: { beginner: false, intermediate: false, advanced: false },
-      studentAvailability: { morning: false, afternoon: false, evening: false },
-      tutorAvailability: { morning: false, afternoon: false, evening: false },
       goal: '',
       about: '',
       termsAccepted: false,
@@ -282,8 +279,6 @@ export function SignUp() {
 
   const watchedPassword = watch('password')
   const watchedRole = watch('role')
-  const watchedStudentAvailability = watch('studentAvailability')
-  const watchedTutorAvailability = watch('tutorAvailability')
   const watchedExpertiseLevels = watch('expertiseLevels')
   const watchedSubjectsNeedHelp = watch('subjectsNeedHelp')
   const watchedSubjectsCanTutor = watch('subjectsCanTutor')
@@ -296,12 +291,10 @@ export function SignUp() {
       // Clear tutor-only fields
       setValue('subjectsCanTutor', [], { shouldValidate: true })
       setValue('expertiseLevels', { beginner: false, intermediate: false, advanced: false }, { shouldValidate: true })
-      setValue('tutorAvailability', { morning: false, afternoon: false, evening: false }, { shouldValidate: true })
       setValue('about', '', { shouldValidate: true })
     } else if (watchedRole === 'tutor') {
       // Clear seeker-only fields
       setValue('subjectsNeedHelp', [], { shouldValidate: true })
-      setValue('studentAvailability', { morning: false, afternoon: false, evening: false }, { shouldValidate: true })
       setValue('goal', '', { shouldValidate: true })
     } else if (watchedRole === 'both') {
       // For both, keep both sets - don't clear anything
@@ -359,14 +352,11 @@ export function SignUp() {
         break
       case 3:
         if (watchedRole === 'seeker') {
-          fieldsToValidate = ['yearLevel', 'subjectsNeedHelp', 'studentAvailability']
-          fieldsToValidate = [...fieldsToValidate, 'role', 'yearLevel', 'subjectsNeedHelp', 'studentAvailability']
+          fieldsToValidate = ['role', 'yearLevel', 'subjectsNeedHelp']
         } else if (watchedRole === 'tutor') {
-          fieldsToValidate = ['yearLevel', 'subjectsCanTutor', 'expertiseLevels', 'tutorAvailability']
-          fieldsToValidate = [...fieldsToValidate, 'role', 'subjectsCanTutor', 'expertiseLevels', 'tutorAvailability']
+          fieldsToValidate = ['role', 'subjectsCanTutor', 'expertiseLevels']
         } else if (watchedRole === 'both') {
-          fieldsToValidate = ['yearLevel', 'subjectsNeedHelp', 'studentAvailability', 'subjectsCanTutor', 'expertiseLevels', 'tutorAvailability']
-          fieldsToValidate = [...fieldsToValidate, 'role', 'subjectsNeedHelp', 'subjectsCanTutor', 'yearLevel', 'studentAvailability', 'tutorAvailability', 'expertiseLevels']
+          fieldsToValidate = ['role', 'yearLevel', 'subjectsNeedHelp', 'subjectsCanTutor', 'expertiseLevels']
         }
         break
       case 4:
@@ -403,7 +393,7 @@ export function SignUp() {
     const fieldToStep: Record<string, number> = {
       fullName: 1, email: 1, course: 1,
       role: 2,
-      yearLevel: 3, subjectsNeedHelp: 3, studentAvailability: 3, subjectsCanTutor: 3, expertiseLevels: 3, tutorAvailability: 3,
+      yearLevel: 3, subjectsNeedHelp: 3, subjectsCanTutor: 3, expertiseLevels: 3,
       password: 4, confirmPassword: 4, termsAccepted: 4, privacyAccepted: 4,
     }
 
@@ -495,10 +485,8 @@ export function SignUp() {
       const isTutor = role === 'tutor'
       const isBoth = role === 'both'
 
-      // Use role-specific availability, not merged
-      const availability = isSeeker
-        ? (data.studentAvailability || { morning: false, afternoon: false, evening: false })
-        : (data.tutorAvailability || { morning: false, afternoon: false, evening: false })
+      // NOTE: Availability is no longer collected during registration.
+      // Users set their weekly availability later, inside the app (Availability page).
 
       const requestData: any = {
         fullName: data.fullName,
@@ -508,7 +496,6 @@ export function SignUp() {
         course: data.course,
         role: data.role,
         yearLevel: data.yearLevel || '',
-        availability,
         termsAccepted: data.termsAccepted,
         privacyAccepted: data.privacyAccepted,
       }
@@ -672,15 +659,6 @@ export function SignUp() {
               ariaLabel="Select subjects you need help with"
             />
 
-            <AvailabilityPicker
-              label="Availability"
-              value={watchedStudentAvailability}
-              onChange={(avail) => setValue('studentAvailability', avail, { shouldValidate: true })}
-              error={errors.studentAvailability?.message}
-              helperText="Select when you're available for tutoring sessions"
-              ariaLabel="Select your available time slots as a student"
-            />
-
             <div className="space-y-2" data-error-path="goal">
               <label className="block mb-2 text-sm font-medium text-sl-text-primary">
                 Learning Goal (Optional)
@@ -746,15 +724,6 @@ export function SignUp() {
               onChange={(expertise) => setValue('expertiseLevels', expertise, { shouldValidate: true })}
               error={errors.expertiseLevels?.message}
               ariaLabel="Select your expertise levels"
-            />
-
-            <AvailabilityPicker
-              label="Tutor Availability"
-              value={watchedTutorAvailability}
-              onChange={(avail) => setValue('tutorAvailability', avail, { shouldValidate: true })}
-              error={errors.tutorAvailability?.message}
-              helperText="Select when you're available for tutoring sessions"
-              ariaLabel="Select your available time slots as a tutor"
             />
 
             <div className="space-y-2" data-error-path="about">
